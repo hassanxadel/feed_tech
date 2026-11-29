@@ -8,6 +8,7 @@ import 'package:feedtech/models/me.dart';
 import 'package:feedtech/presentation/screens/ads/ads_screens.dart';
 import 'package:feedtech/presentation/screens/deals/deals_screens.dart';
 import 'package:feedtech/presentation/screens/home/home_screens.dart';
+import 'package:feedtech/presentation/screens/profile/profile_screens.dart';
 import 'package:feedtech/presentation/screens/requests/requests_screens.dart';
 import 'package:feedtech/presentation/widgets/feedback.dart';
 import 'package:feedtech/services/firebase_service.dart';
@@ -43,6 +44,8 @@ const _icons = {
   'cancel': Icons.cancel_outlined,
   'order': Icons.receipt_long,
   'reminder': Icons.alarm,
+  'verified': Icons.verified,
+  'papers': Icons.upload_file,
 };
 
 class NotificationsScreen extends StatelessWidget {
@@ -57,6 +60,7 @@ class NotificationsScreen extends StatelessWidget {
       'negotiation' => NegotiationScreen(id: target),
       'order' => OrderScreen(id: target),
       'myAds' => const MyAdsScreen(),
+      'profile' => ProfileScreen(uid: myUid),
       _ => null,
     };
     if (screen != null) open(context, screen);
@@ -125,7 +129,7 @@ class _PushCardState extends State<_PushCard> {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 16),
         child: Card(
-          color: C.blueBg,
+          color: C.surface,
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

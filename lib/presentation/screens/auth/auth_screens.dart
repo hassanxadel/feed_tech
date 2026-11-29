@@ -1,15 +1,20 @@
+import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'package:feedtech/domain/market_rules.dart';
 import 'package:feedtech/models/me.dart';
+import 'package:feedtech/presentation/screens/verification/verification_screens.dart';
 import 'package:feedtech/presentation/widgets/app_logo.dart';
 import 'package:feedtech/presentation/widgets/feedback.dart';
 import 'package:feedtech/presentation/widgets/pickers.dart';
 import 'package:feedtech/presentation/widgets/step_flow.dart';
 import 'package:feedtech/services/drafts_service.dart';
 import 'package:feedtech/services/firebase_service.dart';
+import 'package:feedtech/services/verification_service.dart';
+import 'package:feedtech/shared/constants/app_constants.dart';
 import 'package:feedtech/shared/constants/app_theme.dart';
 
 // Sign-in is phone number + a 6-digit PIN the user chooses (no SMS: SMS sign-in needs the Blaze plan).
@@ -201,7 +206,8 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
       );
 }
 
-/// First-time profile: name, company, area, and whether the business mainly buys or sells.
+/// First-time profile, one question per step: name, who you are, business name, place,
+/// and (optional) the tax card and commercial register for the "موثّق" badge.
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
   @override
@@ -209,88 +215,110 @@ class SignUpScreen extends StatefulWidget {
 }
 
 class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
+  static const _steps = 5;
   bool _busy = false;
+  final _papers = <String, Uint8List>{}; // kept out of the draft: photos are too big for it
   @override
   String get draftKey => 'signup';
   @override
-  Json defaults() => {'name': '', 'company': '', 'area': null, 'role': null};
+  Json defaults() => {'name': '', 'kind': null, 'company': '', 'area': null};
 
-  Future<void> _next() async {
+  String? get _kind => v['kind'] as String?;
+  bool get _factory => _kind == 'factory';
+
+  Future<void> _next({bool sendPapers = true}) async {
     final missing = switch (step) {
       1 => (v['name'] as String).trim().length < 2 ? 'اكتب اسمك' : null,
-      2 => (v['company'] as String).trim().length < 2 ? 'اكتب اسم المصنع أو الشركة' : null,
-      3 => v['area'] == null ? 'اختار المكان' : null,
-      _ => v['role'] == null ? 'اختار نوع شغلكم' : null,
+      2 => _kind == null ? 'اختار إنت مين' : null,
+      3 => (v['company'] as String).trim().length < 2 ? (_factory ? 'اكتب اسم المصنع' : 'اكتب اسم المحل أو الشركة') : null,
+      4 => v['area'] == null ? 'اختار المكان' : null,
+      _ => sendPapers && missingPaper(_papers) != null ? 'ضيف صورة ${missingPaper(_papers)} كمان' : null,
     };
     if (missing != null) return showProblem(context, missing);
-    if (step < 4) return go(step + 1);
+    if (step < _steps) return go(step + 1);
     setState(() => _busy = true);
-    final ok = await attempt(context, () async {
-      await (db.batch()
-            ..set(db.doc('users/$myUid'), {
-              'name': (v['name'] as String).trim(),
-              'company': (v['company'] as String).trim(),
-              'area': v['area'],
-              'role': v['role'],
-              'materials': <String>[],
-              'gallery': <String>[],
-              'about': '',
-              'years': 0,
-              'createdAt': FieldValue.serverTimestamp(),
-            })
-            ..set(db.doc('users/$myUid/private/contact'), {'phone': Me.phone}))
-          .commit();
+    final ok = await attempt(context, () {
+      final b = db.batch()
+        ..set(db.doc('users/$myUid'), {
+          'name': (v['name'] as String).trim(),
+          'company': (v['company'] as String).trim(),
+          'area': v['area'],
+          'kind': _kind,
+          'role': kinds[_kind]!.role,
+          'materials': <String>[],
+          'gallery': <String>[],
+          'about': '',
+          'years': 0,
+          'createdAt': FieldValue.serverTimestamp(),
+        })
+        ..set(db.doc('users/$myUid/private/contact'), {'phone': Me.phone});
+      if (sendPapers) addPapers(b, _papers);
+      return b.commit();
     });
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {
       Drafts.clear(draftKey);
-      showDone(context, 'أهلاً بيك يا ${(v['name'] as String).trim()} ✓');
+      showDone(context,
+          'أهلاً بيك يا ${(v['name'] as String).trim()} ✓${sendPapers ? ' أوراقك وصلتنا وهنراجعها' : ''}');
     }
   }
 
-  Widget _text(String key, String label) => TextFormField(
+  Widget _text(String key, String hint) => TextFormField(
         key: ValueKey('$key$restored'),
         initialValue: v[key] as String,
         autofocus: true,
         style: tt(context).titleMedium,
-        decoration: InputDecoration(hintText: label),
+        decoration: InputDecoration(hintText: hint),
         onChanged: (t) => set(key, t),
         onFieldSubmitted: (_) => _next(),
       );
 
   @override
-  Widget build(BuildContext context) => StepFlow(
-        title: 'بيانات الشركة',
-        step: step,
-        total: 4,
-        busy: _busy,
-        banner: restoredBanner,
-        nextLabel: step == 4 ? 'ابدأ' : 'التالي',
-        onNext: _next,
-        onBack: step == 1 ? () => FirebaseAuth.instance.signOut() : back,
-        child: switch (step) {
-          1 => Column(children: [const Ask('اسمك إيه؟'), _text('name', 'مثال: محمود عبد الله')]),
-          2 => Column(children: [
-              const Ask('اسم المصنع أو الشركة', hint: 'ده الاسم اللي التجار والمصانع هيشوفوه'),
-              _text('company', 'مثال: مصنع النور للأعلاف'),
-            ]),
-          3 => Column(children: [
-              const Ask('المصنع أو المخزن فين؟'),
-              Options<String>(items: areaOptions(), selected: v['area'] as String?, onSelect: (a) => set('area', a)),
-            ]),
-          _ => Column(children: [
-              const Ask('شغلكم الأساسي إيه؟', hint: 'تقدر تشتري وتبيع في أي وقت مهما اخترت'),
-              Options<String>(
-                items: const [
-                  Opt('buy', 'بنشتري خامات', sub: 'مصنع أعلاف بيشتري ذرة وصويا وغيرهم', icon: Icons.factory),
-                  Opt('sell', 'بنبيع خامات', sub: 'تاجر أو مورد أو مصنع خامات', icon: Icons.storefront),
-                  Opt('both', 'بنشتري وبنبيع', icon: Icons.sync_alt),
-                ],
-                selected: v['role'] as String?,
-                onSelect: (r) => set('role', r),
-              ),
-            ]),
-        },
-      );
+  Widget build(BuildContext context) {
+    final last = step == _steps, anyPaper = _papers.isNotEmpty;
+    return StepFlow(
+      title: 'حساب جديد',
+      step: step,
+      total: _steps,
+      busy: _busy,
+      banner: restoredBanner,
+      // Last step: with papers → send them; without → start now. Both always reachable.
+      nextLabel: !last ? 'التالي' : (anyPaper ? 'ابعت الأوراق وابدأ' : 'ابدأ من غير توثيق'),
+      onNext: () => _next(sendPapers: anyPaper),
+      extra: last && anyPaper
+          ? TextButton(onPressed: _busy ? null : () => _next(sendPapers: false), child: const Text('ابدأ من غير توثيق'))
+          : null,
+      onBack: step == 1 ? () => FirebaseAuth.instance.signOut() : back,
+      child: switch (step) {
+        1 => Column(children: [const Ask('اسمك إيه؟'), _text('name', 'مثال: محمود عبد الله')]),
+        2 => Column(children: [
+            const Ask('إنت مين؟', hint: 'تقدر تشتري وتبيع في أي وقت، وتغيّر ده بعدين من حسابك'),
+            Options<String>(
+              items: [for (final k in kinds.entries) Opt(k.key, k.value.label, sub: k.value.sub, icon: k.value.icon)],
+              selected: _kind,
+              onSelect: (k) => set('kind', k),
+            ),
+          ]),
+        3 => Column(children: [
+            Ask(_factory ? 'اسم المصنع إيه؟' : 'اسم المحل أو الشركة إيه؟',
+                hint: 'ده الاسم اللي المصانع والتجار هيشوفوه'),
+            _text('company', switch (_kind) {
+              'factory' => 'مثال: مصنع النور للأعلاف',
+              'supplier' => 'مثال: المتحدة للزيوت والأكساب',
+              _ => 'مثال: الشرق لتجارة الحبوب',
+            }),
+          ]),
+        4 => Column(children: [
+            Ask(_factory ? 'المصنع فين؟' : 'المخزن أو المحل فين؟', hint: 'بيساعدنا نوريك الأقرب ليك'),
+            Options<String>(items: areaOptions(), selected: v['area'] as String?, onSelect: (a) => set('area', a)),
+          ]),
+        _ => Column(children: [
+            const Ask('وثّق حسابك (مش لازم)',
+                hint: 'صوّر البطاقة الضريبية والسجل التجاري. تقدر تبعتهم بعدين من حسابك.'),
+            PapersPicker(photos: _papers, onPick: (k, b) => setState(() => _papers[k] = b)),
+          ]),
+      },
+    );
+  }
 }

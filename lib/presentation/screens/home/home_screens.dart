@@ -11,7 +11,6 @@ import 'package:feedtech/presentation/screens/ads/ads_screens.dart';
 import 'package:feedtech/presentation/screens/deals/deals_screens.dart';
 import 'package:feedtech/presentation/screens/market/market_screens.dart';
 import 'package:feedtech/presentation/screens/notifications/notifications_screen.dart';
-import 'package:feedtech/presentation/screens/profile/profile_screens.dart';
 import 'package:feedtech/presentation/screens/requests/requests_screens.dart';
 import 'package:feedtech/presentation/widgets/app_logo.dart';
 import 'package:feedtech/presentation/widgets/feedback.dart';
@@ -69,25 +68,27 @@ class _HomeScreenState extends State<HomeScreen> {
     final buy = BigButton(
       icon: Icons.shopping_cart_outlined,
       title: 'اطلب بضاعة',
-      sub: 'اكتب اللي محتاجه، والتجار يبعتولك أسعارهم',
+      sub: 'والتجار يبعتولك أسعارهم',
       color: C.green,
+      onColor: Colors.white,
       onTap: () => open(context, const RequestFlow()),
     );
     final sell = BigButton(
-      icon: Icons.storefront,
+      icon: Icons.storefront_outlined,
       title: 'اعرض بضاعتك',
-      sub: 'اعرض منتجك وسعرك لكل المصانع',
-      color: C.blue,
+      sub: 'وكل المصانع تشوف سعرك',
+      color: C.gold,
+      onColor: C.ink, // dark text on gold: white on gold fails contrast
       onTap: () => open(context, const AdFlow()),
     );
-    final firstName = Me.name.trim();
+    final name = Me.name.trim();
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        toolbarHeight: 76,
+        toolbarHeight: 72,
         titleSpacing: 8,
+        // Right to left: notifications on the right, the logo on the left. Profile is in the bottom bar.
         title: Row(children: [
-          LabeledIcon(icon: Icons.account_circle_outlined, label: 'حسابي', onTap: () => open(context, ProfileScreen(uid: myUid))),
           Live(
             myNotifications.where('read', isEqualTo: false),
             loading: LabeledIcon(icon: Icons.notifications_none, label: 'التنبيهات', onTap: () {}),
@@ -99,35 +100,53 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           const Spacer(),
-          const AppLogo(),
+          Text('فيد تك', style: tt(context).titleLarge?.copyWith(color: C.green, fontWeight: FontWeight.w800)),
+          const SizedBox(width: 10),
+          const AppLogo(size: 40),
+          const SizedBox(width: 8),
         ]),
       ),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 32), children: [
-        Text(firstName.isEmpty ? 'أهلاً بيك' : 'أهلاً يا $firstName', style: tt(context).headlineSmall),
-        Text(Me.company, style: tt(context).bodyMedium?.copyWith(color: C.muted)),
-        const SizedBox(height: 12),
-        // The big buttons come first so nothing loads above them and moves them under a finger.
-        ...(Me.sells && !Me.buys ? [sell, const SizedBox(height: 12), buy] : [buy, const SizedBox(height: 12), sell]),
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 24), children: [
+        Text(name.isEmpty ? 'أهلاً بيك' : 'أهلاً يا $name', style: tt(context).headlineSmall),
+        Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text(Me.company, style: tt(context).bodyMedium?.copyWith(color: C.muted)),
+          if (Me.verified) const VerifiedBadge(),
+        ]),
+        const SizedBox(height: 14),
+        // The two main actions come first, so they sit above the fold even on a small phone
+        // and nothing that loads later moves them under a finger.
+        IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(child: Me.sells && !Me.buys ? sell : buy),
+            const SizedBox(width: 12),
+            Expanded(child: Me.sells && !Me.buys ? buy : sell),
+          ]),
+        ),
         const SizedBox(height: 20),
         const _NeedsReply(),
-        const SizedBox(height: 8),
-        const SectionTitle('أسعار النهارده', sub: 'متوسط سعر الطن من عروض التجار. اضغط على أي خامة تشوف آخر 30 يوم'),
+        const SectionTitle('أسعار اليوم', sub: 'متوسط سعر الطن. اضغط على الخامة تشوف آخر 30 يوم'),
         const _TodayPrices(),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: () => open(context, const MarketScreen()),
-          icon: const Icon(Icons.search),
-          label: const Text('دوّر على بضاعة في السوق'),
-        ),
-        const SizedBox(height: 24),
-        const SectionTitle('شغلك'),
-        const _MyWork(),
-        const SizedBox(height: 16),
-        const SectionTitle('فيد تك بتساعدك في إيه؟'),
+        const SizedBox(height: 20),
+        const SectionTitle('خدماتنا'),
         const _Services(),
       ]),
     );
   }
+}
+
+/// The "شغلي" tab: the user's ads, requests, negotiations and orders, with what needs a reply.
+class MyWorkScreen extends StatelessWidget {
+  const MyWorkScreen({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('شغلي')), // a back button only when opened from home
+        body: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
+          Text('إعلاناتك وطلباتك والمفاوضات والطلبيات في مكان واحد',
+              style: tt(context).bodyMedium?.copyWith(color: C.muted)),
+          const SizedBox(height: 14),
+          const _MyWork(),
+        ]),
+      );
 }
 
 /// Up to 3 things waiting for this user's answer, each one tap away.
@@ -161,9 +180,19 @@ class _NeedsReply extends StatelessWidget {
           ];
           if (items.isEmpty) return const SizedBox();
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('مستنيين ردك', style: tt(context).titleLarge?.copyWith(color: C.red)),
+            Row(children: [
+              const Icon(Icons.notifications_active_outlined, color: C.goldInk, size: 30),
+              const SizedBox(width: 8),
+              Text('محتاج ردك (${items.length})', style: tt(context).titleLarge),
+            ]),
             const SizedBox(height: 8),
-            ...items,
+            ...items.take(2), // the rest are one tap away, so the prices stay close
+            if (items.length > 2)
+              OutlinedButton(
+                onPressed: () => open(context, const MyWorkScreen()),
+                child: Text('شوف الكل (${items.length})'),
+              ),
+            const SizedBox(height: 10),
           ]);
         });
       });
@@ -177,9 +206,9 @@ class _ReplyCard extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Material(
-          color: C.amberBg,
+          color: C.goldBg,
           shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16), side: const BorderSide(color: C.amber, width: 1.5)),
+              borderRadius: BorderRadius.circular(18), side: const BorderSide(color: C.gold, width: 1.5)),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -218,15 +247,35 @@ class _TodayPrices extends StatelessWidget {
     }).catchError((_) => _saved.remove(sig));
   }
 
+  /// Two tiles per row. While loading, the same tiles show "…", so nothing below them jumps.
+  static Widget _grid(Iterable<_PriceTile> tiles) {
+    final t = tiles.toList();
+    return Column(children: [
+      for (var i = 0; i < t.length; i += 2)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(child: t[i]),
+              const SizedBox(width: 12),
+              Expanded(child: i + 1 < t.length ? t[i + 1] : const SizedBox()),
+            ]),
+          ),
+        ),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final yesterday = dayKey(DateTime.now().subtract(const Duration(days: 1)));
-    return Live(activeAds, loading: const LoadingView(text: 'بنجيب أسعار النهارده…'), builder: (context, ads) {
-      return Live(db.collection('dailyPrices').where('day', isEqualTo: yesterday), builder: (context, ys) {
+    final loading = _grid([for (final c in Catalog.all) _PriceTile(c: c, loading: true)]);
+    return Live(activeAds, loading: loading, builder: (context, ads) {
+      return Live(db.collection('dailyPrices').where('day', isEqualTo: yesterday), loading: loading,
+          builder: (context, ys) {
         final now = DateTime.now();
-        return Column(children: [
+        return _grid([
           for (final c in Catalog.all)
-            Builder(builder: (context) {
+            () {
               final s = statsOf([
                 for (final a in ads)
                   if (a.data()['materialId'] == c.id && !isStale(timeOf(a.data()['priceAt']), now))
@@ -234,59 +283,65 @@ class _TodayPrices extends StatelessWidget {
               ]);
               if (s != null) _saveToday(c.id, s);
               final y = ys.where((d) => d.data()['materialId'] == c.id).firstOrNull?.data()['avg'] as num?;
-              return _PriceRow(c: c, stats: s, change: s == null || y == null ? null : s.avg - y.toInt());
-            }),
+              return _PriceTile(c: c, stats: s, change: s == null || y == null ? null : s.avg - y.toInt());
+            }(),
         ]);
       });
     });
   }
 }
 
-class _PriceRow extends StatelessWidget {
-  const _PriceRow({required this.c, required this.stats, required this.change});
+/// One material's average price today, and how it moved since yesterday (green up, red down).
+class _PriceTile extends StatelessWidget {
+  const _PriceTile({required this.c, this.stats, this.change, this.loading = false});
   final Commodity c;
   final Stats? stats;
   final int? change;
+  final bool loading;
   @override
   Widget build(BuildContext context) {
     final ch = change;
     final (icon, color, text) = ch == null
         ? (Icons.remove, C.muted, '')
         : ch > 0
-            ? (Icons.arrow_upward, C.red, 'زاد ${fmt(ch)} عن امبارح')
+            ? (Icons.arrow_upward, C.green, 'زاد ${fmt(ch)} عن امبارح')
             : ch < 0
-                ? (Icons.arrow_downward, C.green, 'نزل ${fmt(-ch)} عن امبارح')
+                ? (Icons.arrow_downward, C.red, 'نزل ${fmt(-ch)} عن امبارح')
                 : (Icons.remove, C.muted, 'زي امبارح');
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => open(context, PriceScreen(c: c)),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(children: [
-              Icon(commodityIcon(c.icon), size: 36, color: C.green),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(c.name, style: tt(context).titleMedium),
-                  if (stats == null)
-                    Text('مفيش أسعار النهارده', style: tt(context).bodySmall)
-                  else ...[
-                    PriceText(stats!.avg),
-                    if (text.isNotEmpty)
-                      Row(children: [
-                        Icon(icon, color: color, size: 24),
-                        const SizedBox(width: 4),
-                        Flexible(child: Text(text, style: tt(context).labelMedium?.copyWith(color: color))),
-                      ]),
-                  ],
-                ]),
-              ),
-              const Icon(Icons.show_chart, size: 30, color: C.muted),
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => open(context, PriceScreen(c: c)),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              IconCircle(commodityIcon(c.icon), size: 40),
+              const SizedBox(width: 8),
+              Expanded(child: Text(c.name, style: tt(context).titleSmall, maxLines: 2)),
             ]),
-          ),
+            const SizedBox(height: 8),
+            if (loading)
+              Text('…', style: tt(context).headlineSmall?.copyWith(color: C.muted))
+            else if (stats == null)
+              Text('مفيش أسعار النهارده', style: tt(context).bodySmall)
+            else ...[
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(fmt(stats!.avg), style: tt(context).headlineSmall),
+              ),
+              Text('جنيه للطن', style: tt(context).bodySmall),
+              if (text.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Row(children: [
+                  Icon(icon, color: color, size: 22),
+                  const SizedBox(width: 4),
+                  Flexible(child: Text(text, style: tt(context).labelSmall?.copyWith(color: color))),
+                ]),
+              ],
+            ],
+          ]),
         ),
       ),
     );
@@ -324,7 +379,7 @@ class PriceScreen extends StatelessWidget {
                 Row(children: [
                   Expanded(child: _MiniStat('أقل سعر النهارده', today.min, C.green)),
                   const SizedBox(width: 10),
-                  Expanded(child: _MiniStat('أعلى سعر النهارده', today.max, C.red)),
+                  Expanded(child: _MiniStat('أعلى سعر النهارده', today.max, C.ink)),
                 ]),
               ],
               const SizedBox(height: 24),
@@ -523,6 +578,7 @@ class _Services extends StatelessWidget {
     (Icons.campaign_outlined, 'اطلب مرة واحدة', 'بدل ما تكلم 30 تاجر، اكتب طلبك والتجار يبعتولك'),
     (Icons.handshake_outlined, 'فاوض على السعر', 'ابعت سعرك واتفق من غير مكالمات كتير'),
     (Icons.local_shipping_outlined, 'تابع طلبيتك', 'من التأكيد لحد ما البضاعة توصل'),
+    (Icons.verified_outlined, 'تعامل مع ناس موثّقة', 'علامة موثّق يعني راجعنا البطاقة الضريبية والسجل التجاري'),
   ];
   @override
   Widget build(BuildContext context) => Column(children: [
@@ -530,7 +586,7 @@ class _Services extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(icon, size: 32, color: C.blue),
+              IconCircle(icon, size: 48),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

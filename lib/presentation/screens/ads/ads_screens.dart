@@ -333,7 +333,7 @@ class MyAdsScreen extends StatelessWidget {
                 ad: d.data(),
                 extra: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   if (d.data()['active'] != true)
-                    const Pill('الإعلان واقف، المصانع مش شايفاه', icon: Icons.pause, color: C.amber, bg: C.amberBg)
+                    const Pill('الإعلان واقف، المصانع مش شايفاه', icon: Icons.pause, color: C.goldInk, bg: C.goldBg)
                   else if (dayKey(timeOf(d.data()['priceAt'])) != today) ...[
                     FilledButton.icon(
                       onPressed: () async {

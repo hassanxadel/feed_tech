@@ -13,6 +13,7 @@ import 'package:feedtech/presentation/widgets/pickers.dart';
 import 'package:feedtech/services/deal_service.dart';
 import 'package:feedtech/services/firebase_service.dart';
 import 'package:feedtech/services/queries.dart';
+import 'package:feedtech/services/verification_service.dart';
 import 'package:feedtech/shared/constants/app_constants.dart';
 import 'package:feedtech/shared/constants/app_theme.dart';
 import 'package:feedtech/shared/utils/formatters.dart';
@@ -24,11 +25,11 @@ class StatusLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) => switch (n['status']) {
         'negotiating' => myTurn(n)
-            ? const Pill('دورك ترد على السعر ده', icon: Icons.reply, color: C.amber, bg: C.amberBg)
-            : Pill('مستني رد ${otherCompany(n)}', icon: Icons.hourglass_top, color: C.blue, bg: C.blueBg),
+            ? const Pill('دورك ترد على السعر ده', icon: Icons.reply, color: C.goldInk, bg: C.goldBg)
+            : Pill('مستني رد ${otherCompany(n)}', icon: Icons.hourglass_top, color: C.muted, bg: C.surface),
         'agreed' => Pill(n['orderId'] == null ? 'اتفقتوا ✓ فاضل الطلبية' : 'اتفقتوا ✓ واتعملت طلبية', icon: Icons.handshake),
         'declined' => const Pill('العرض اترفض', icon: Icons.block, color: C.red, bg: C.redBg),
-        _ => const Pill('التفاوض اتلغى', icon: Icons.cancel_outlined, color: C.muted, bg: Color(0xFFE2E8F0)),
+        _ => const Pill('التفاوض اتلغى', icon: Icons.cancel_outlined, color: C.muted, bg: C.surface),
       };
 }
 
@@ -108,7 +109,7 @@ class NegotiationScreen extends StatelessWidget {
                   InkWell(
                     onTap: () => open(context, ProfileScreen(uid: otherId(n))),
                     child: InfoRow(iAmBuyer ? Icons.storefront : Icons.factory_outlined, iAmBuyer ? 'التاجر' : 'المصنع',
-                        otherCompany(n)),
+                        otherCompany(n), verified: Verified.has(otherId(n))),
                   ),
                   InfoRow(commodityIcon(c.icon), 'الخامة', '${c.name} ${specText(c.id, n['specs'] as Map?)}'),
                   InfoRow(Icons.event, 'التسليم', dayLabel(timeOf(n['deliveryDate']))),
@@ -143,7 +144,7 @@ class NegotiationScreen extends StatelessWidget {
                         padding: const EdgeInsets.all(12),
                         constraints: const BoxConstraints(maxWidth: 320),
                         decoration: BoxDecoration(
-                          color: s.data()['by'] == myUid ? C.blueBg : Colors.white,
+                          color: s.data()['by'] == myUid ? C.greenBg : Colors.white,
                           border: Border.all(color: C.line, width: 1.5),
                           borderRadius: BorderRadius.circular(14),
                         ),
@@ -362,7 +363,8 @@ class OrderScreen extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(children: [
-                  InfoRow(isSeller ? Icons.factory_outlined : Icons.storefront, isSeller ? 'المصنع' : 'التاجر', otherCompany(o)),
+                  InfoRow(isSeller ? Icons.factory_outlined : Icons.storefront, isSeller ? 'المصنع' : 'التاجر', otherCompany(o),
+                      verified: Verified.has(otherId(o))),
                   InfoRow(commodityIcon(c.icon), 'الخامة', '${c.name} ${specText(c.id, o['specs'] as Map?)}'),
                   InfoRow(Icons.inventory_2_outlined, 'الكمية', tons(o['qty'] as num)),
                   InfoRow(Icons.sell_outlined, 'السعر', perTon(o['price'] as num)),
@@ -451,7 +453,7 @@ class _Contact extends StatelessWidget {
         final phone = s.data?.data()?['phone'] as String?;
         if (phone == null) return const SizedBox();
         return Card(
-          color: C.blueBg,
+          color: C.greenBg,
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-GREEN = (22, 101, 52, 255)
+GREEN = (27, 122, 67, 255)  # #1B7A43, C.green in app_theme.dart
 WHITE = (255, 255, 255, 255)
 WEB = Path(__file__).resolve().parent.parent / "web"
 

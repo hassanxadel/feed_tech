@@ -10,7 +10,7 @@
   <!-- Same as the tag Flutter installs at start-up, so the page never zooms or jumps. -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="description" content="فيد تك: سوق خامات الأعلاف. أسعار النهارده، اطلب بضاعة، اعرض بضاعتك، وفاوض على السعر.">
-  <meta name="theme-color" content="#166534">
+  <meta name="theme-color" content="#1B7A43">
 
   <!-- iPhone: "إضافة إلى الشاشة الرئيسية" opens it like an app -->
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -25,20 +25,20 @@
 
   <style>
     /* Shown while the app downloads (it can take a while on slow mobile data). */
-    html, body { margin: 0; background: #F8FAFC; width: 100%; height: 100%; overflow: hidden; }
+    html, body { margin: 0; background: #FFFFFF; width: 100%; height: 100%; overflow: hidden; }
     /* Flutter marks the page dir="rtl" (Arabic) at start-up. The app draws right-to-left by itself;
        keeping the page's own box left-to-right stops iPhone Safari from shifting the app sideways. */
     html { direction: ltr !important; }
     #loading {
       position: fixed; inset: 0; display: flex; flex-direction: column;
       align-items: center; justify-content: center; gap: 18px;
-      font-family: Tahoma, Arial, sans-serif; color: #0F172A; text-align: center; padding: 24px;
+      font-family: Tahoma, Arial, sans-serif; color: #1F2933; text-align: center; padding: 24px;
     }
     #loading img { width: 96px; height: 96px; border-radius: 22px; }
     #loading .title { font-size: 26px; font-weight: bold; }
-    #loading .hint { font-size: 19px; color: #475569; }
+    #loading .hint { font-size: 19px; color: #5F6B7A; }
     #loading .spin {
-      width: 44px; height: 44px; border: 5px solid #CBD5E1; border-top-color: #166534;
+      width: 44px; height: 44px; border: 5px solid #E8F5EC; border-top-color: #1B7A43;
       border-radius: 50%; animation: spin 0.9s linear infinite;
     }
     @keyframes spin { to { transform: rotate(360deg); } }

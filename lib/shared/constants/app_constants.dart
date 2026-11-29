@@ -36,7 +36,16 @@ String areaLabel(String area) {
 
 const payments = {'cash': 'كاش', 'transfer': 'تحويل بنكي', 'deferred': 'آجل'};
 const paymentIcons = {'cash': Icons.payments_outlined, 'transfer': Icons.account_balance, 'deferred': Icons.event_note};
-const roles = {'buy': 'بنشتري خامات', 'sell': 'بنبيع خامات', 'both': 'بنشتري وبنبيع'};
+/// Who the business is, chosen at sign-up. Each kind sets `role` (buy / sell / both), which matching uses.
+const kinds = {
+  'factory': (label: 'صاحب مصنع', sub: 'بتشتري خامات لمصنع الأعلاف بتاعك', role: 'buy', icon: Icons.factory_outlined),
+  'trader': (label: 'تاجر', sub: 'بتشتري وبتبيع خامات الأعلاف', role: 'both', icon: Icons.storefront_outlined),
+  'supplier': (label: 'مورد', sub: 'بتورّد خامات للمصانع والتجار', role: 'sell', icon: Icons.local_shipping_outlined),
+};
+
+/// Profiles made before `kind` existed only have `role`.
+String kindOf(Map<String, dynamic> user) =>
+    (user['kind'] as String?) ?? switch (user['role']) { 'buy' => 'factory', 'sell' => 'supplier', _ => 'trader' };
 
 /// Delivery choices shown as big buttons (days from today).
 const deliveryChoices = <(int, String)>[

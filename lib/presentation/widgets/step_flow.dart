@@ -80,7 +80,8 @@ class Ask extends StatelessWidget {
   final String title;
   final String? hint;
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => Container(
+        width: double.infinity, // questions line up at the start (right), not centred
         padding: const EdgeInsets.only(bottom: 18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title, style: tt(context).headlineSmall),
@@ -136,12 +137,12 @@ mixin DraftForm<T extends StatefulWidget> on State<T> {
 
   Widget? get restoredBanner => restored
       ? Container(
-          color: C.blueBg,
+          color: C.goldBg,
           padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
           child: Row(children: [
-            const Icon(Icons.history, color: C.blue),
+            const Icon(Icons.history, color: C.goldInk),
             const SizedBox(width: 8),
-            Expanded(child: Text('رجّعنالك اللي كنت كاتبه', style: tt(context).labelMedium?.copyWith(color: C.blue))),
+            Expanded(child: Text('رجّعنالك اللي كنت كاتبه', style: tt(context).labelMedium?.copyWith(color: C.goldInk))),
             TextButton(onPressed: startOver, child: const Text('ابدأ من الأول')),
           ]),
         )

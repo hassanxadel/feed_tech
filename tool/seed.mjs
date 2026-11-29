@@ -105,13 +105,18 @@ const sellers = [
   ['الرواد للاستيراد والتصدير', 'العبور'], ['الخير للحبوب', 'السادات'], ['الصفوة لكسب الصويا', 'برج العرب'],
   ['العربي للتجارة والتوريدات', 'العاشر من رمضان'], ['البركة للخامات', 'العبور'], ['المستقبل للأعلاف', '6 أكتوبر'],
   ['الحرمين للحبوب', 'السادات'], ['الجوهرة للاستيراد', 'برج العرب'], ['الريادة لتجارة الذرة', 'العبور'],
-].map(([company, area], i) => ({ id: `seller_${String(i + 1).padStart(2, '0')}`, company, area, role: 'sell', phone: `+2010000001${String(i + 10)}` }));
+].map(([company, area], i) => {
+  const kind = company.includes('تجارة') ? 'trader' : 'supplier'; // traders buy and sell
+  return { id: `seller_${String(i + 1).padStart(2, '0')}`, company, area, kind, role: kind === 'trader' ? 'both' : 'sell',
+    verified: i % 2 === 0, phone: `+2010000001${String(i + 10)}` };
+});
 const buyers = [
   ['مصنع الريف للأعلاف', 'السادات'], ['مصنع الفيروز للأعلاف', 'العاشر من رمضان'], ['مصنع الأمل لأعلاف الدواجن', 'العبور'],
   ['مصنع الصقر للأعلاف', '6 أكتوبر'], ['مصنع البحيرة للأعلاف', 'برج العرب'], ['مصنع الشروق للأعلاف', 'السادات'],
   ['مصنع الندى لأعلاف المواشي', 'العاشر من رمضان'], ['مصنع الواحة للأعلاف', '6 أكتوبر'], ['مصنع الحصاد للأعلاف', 'العبور'],
   ['مصنع الضحى للأعلاف السمكية', 'برج العرب'],
-].map(([company, area], i) => ({ id: `buyer_${String(i + 1).padStart(2, '0')}`, company, area, role: 'buy', phone: `+2010000002${String(i + 10)}` }));
+].map(([company, area], i) => ({ id: `buyer_${String(i + 1).padStart(2, '0')}`, company, area, kind: 'factory', role: 'buy',
+  verified: i % 3 === 0, phone: `+2010000002${String(i + 10)}` }));
 
 // What each seller trades (the soybean-meal sellers come first so test-buyer offers have senders).
 const sells = ['soybean_meal', 'yellow_corn', 'soybean_meal', 'yellow_corn', 'bran', 'soybean_meal', 'soybeans', 'yellow_corn',
@@ -154,9 +159,9 @@ async function wipe() {
 
 // ── Data ────────────────────────────────────────────────────────────────────
 function build(buyerUid, sellerUid) {
-  const testBuyer = { id: buyerUid, company: 'مصنع النور للأعلاف', area: 'السادات', role: 'buy', phone: BUYER_PHONE,
+  const testBuyer = { id: buyerUid, company: 'مصنع النور للأعلاف', area: 'السادات', kind: 'factory', role: 'buy', phone: BUYER_PHONE,
     name: 'الحاج محمود عبد الله', years: 18, about: 'مصنع أعلاف دواجن ومواشي بطاقة 200 طن في اليوم. بنشتري ذرة صفراء وكسب صويا وردة بشكل يومي.' };
-  const testSeller = { id: sellerUid, company: 'الدلتا لكسب الصويا', area: 'العاشر من رمضان', role: 'sell', phone: SELLER_PHONE,
+  const testSeller = { id: sellerUid, company: 'الدلتا لكسب الصويا', area: 'العاشر من رمضان', kind: 'supplier', role: 'sell', verified: true, phone: SELLER_PHONE,
     name: 'م. أحمد سالم', years: 12, about: 'مصنع استخلاص زيت وكسب صويا. بنورّد كسب صويا 44% و46% وفول صويا مستورد لمصانع الأعلاف في الدلتا والقاهرة.' };
   const company = Object.fromEntries([...sellers, ...buyers, testBuyer, testSeller].map((c) => [c.id, c]));
 
@@ -171,7 +176,8 @@ function build(buyerUid, sellerUid) {
 
   for (const c of [...sellers, ...buyers, testBuyer, testSeller]) {
     put(`users/${c.id}`, {
-      name: c.name ?? pick(owners), company: c.company, area: c.area, role: c.role,
+      name: c.name ?? pick(owners), company: c.company, area: c.area, kind: c.kind, role: c.role,
+      ...(c.verified ? { verified: true, papers: 'approved' } : {}), // the test buyer is left unverified to show the invitation
       materials: sellerMaterials[c.id] ?? [], gallery: [], about: c.about ?? '', years: c.years ?? 3 + Math.floor(rand() * 25),
       createdAt: ts(dayStart(40 + Math.floor(rand() * 60))),
     });

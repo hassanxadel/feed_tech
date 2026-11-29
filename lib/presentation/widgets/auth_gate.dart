@@ -4,9 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:feedtech/models/commodity.dart';
 import 'package:feedtech/models/me.dart';
 import 'package:feedtech/presentation/screens/auth/auth_screens.dart';
-import 'package:feedtech/presentation/screens/home/home_screens.dart';
+import 'package:feedtech/presentation/screens/main_shell.dart';
 import 'package:feedtech/presentation/widgets/feedback.dart';
 import 'package:feedtech/services/firebase_service.dart';
+import 'package:feedtech/services/verification_service.dart';
 
 /// Signed out → phone sign-in. Signed in → profile (sign-up if new) → home. Users stay signed in.
 class AuthGate extends StatelessWidget {
@@ -37,14 +38,15 @@ class ProfileGate extends StatefulWidget {
 }
 
 class _ProfileGateState extends State<ProfileGate> {
-  late Future<void> _catalog = Catalog.load();
+  static Future<void> _load() => Future.wait([Catalog.load(), Verified.load()]);
+  late Future<void> _catalog = _load();
 
   @override
   Widget build(BuildContext context) => FutureBuilder<void>(
         future: _catalog,
         builder: (context, c) {
           if (c.hasError) {
-            return Scaffold(body: errorView(() => setState(() => _catalog = Catalog.load())));
+            return Scaffold(body: errorView(() => setState(() => _catalog = _load())));
           }
           if (c.connectionState != ConnectionState.done) return const Scaffold(body: LoadingView());
           return StreamBuilder<Doc>(
@@ -54,7 +56,7 @@ class _ProfileGateState extends State<ProfileGate> {
               if (!s.hasData) return const Scaffold(body: LoadingView());
               if (!s.data!.exists) return const SignUpScreen();
               Me.data = s.data!.data()!;
-              return HomeScreen(profile: Me.data);
+              return MainShell(profile: Me.data);
             },
           );
         },
