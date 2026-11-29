@@ -221,7 +221,7 @@ class AdCard extends StatelessWidget {
                 ),
               ]),
               const SizedBox(height: 8),
-              Text('${ad['company']} · ${ad['area']}', style: tt(context).titleSmall),
+              CompanyName(ad['sellerId'] as String?, '${ad['company']} · ${ad['area']}'),
               Text('متاح ${tons(ad['qty'] as num)} · أقل طلبية ${tons(ad['minOrder'] as num)}', style: tt(context).bodyMedium),
               const SizedBox(height: 8),
               Freshness(ad['priceAt']),
@@ -261,7 +261,7 @@ class AdScreen extends StatelessWidget {
             Freshness(a['priceAt']),
             if (a['active'] != true) ...[
               const SizedBox(height: 8),
-              const Pill('الإعلان ده واقف دلوقتي', icon: Icons.pause_circle_outline, color: C.amber, bg: C.amberBg),
+              const Pill('الإعلان ده واقف دلوقتي', icon: Icons.pause_circle_outline, color: C.goldInk, bg: C.goldBg),
             ],
             const SizedBox(height: 12),
             Card(
@@ -291,8 +291,8 @@ class AdScreen extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               child: ListTile(
                 contentPadding: const EdgeInsets.all(12),
-                leading: const Icon(Icons.storefront, size: 36),
-                title: Text(a['company'] as String),
+                leading: const IconCircle(Icons.storefront_outlined),
+                title: CompanyName(a['sellerId'] as String?, a['company'] as String),
                 subtitle: Text('${a['area']} · اضغط تشوف صفحة الشركة وصورها'),
                 onTap: () => open(context, ProfileScreen(uid: a['sellerId'] as String)),
               ),
@@ -357,7 +357,7 @@ class MatchesList extends StatelessWidget {
                 for (final g in [...m.gaps, if (!m.payOk) 'مش بيقبل ${payments[want.payment]}'])
                   Padding(
                     padding: const EdgeInsets.only(top: 6),
-                    child: Pill(g, icon: Icons.info_outline, color: C.amber, bg: C.amberBg),
+                    child: Pill(g, icon: Icons.info_outline, color: C.goldInk, bg: C.goldBg),
                   ),
               ]),
             ),

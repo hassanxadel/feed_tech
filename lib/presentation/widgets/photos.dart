@@ -10,14 +10,14 @@ import 'package:feedtech/presentation/widgets/pickers.dart';
 import 'package:feedtech/services/photo_service.dart';
 import 'package:feedtech/shared/constants/app_theme.dart';
 
-/// Lets the user take or choose a photo; it is resized and compressed before upload.
-Future<String?> addPhoto(BuildContext context) async {
+/// Lets the user take or choose a photo, resized and compressed (≤ 500 KB). Returns its bytes.
+Future<Uint8List?> pickPhoto(BuildContext context, {double maxSide = 1000}) async {
   final source = await pickOption<ImageSource>(context, 'منين الصورة؟', const [
     Opt(ImageSource.camera, 'صوّر بالكاميرا', icon: Icons.photo_camera),
     Opt(ImageSource.gallery, 'اختار من الصور', icon: Icons.photo_library),
   ], null);
   if (source == null) return null;
-  final x = await ImagePicker().pickImage(source: source, maxWidth: 1000, maxHeight: 1000, imageQuality: 70);
+  final x = await ImagePicker().pickImage(source: source, maxWidth: maxSide, maxHeight: maxSide, imageQuality: 70);
   if (x == null) return null;
   final bytes = await x.readAsBytes();
   if (!context.mounted) return null;
@@ -25,6 +25,13 @@ Future<String?> addPhoto(BuildContext context) async {
     showProblem(context, 'الصورة كبيرة قوي. جرّب صورة تانية.');
     return null;
   }
+  return bytes;
+}
+
+/// Picks a photo and saves it to the shared `photos` collection; returns its id.
+Future<String?> addPhoto(BuildContext context) async {
+  final bytes = await pickPhoto(context);
+  if (bytes == null || !context.mounted) return null;
   String? id;
   await attempt(context, () async => id = await savePhoto(bytes));
   return id;
@@ -46,7 +53,10 @@ class PhotoBox extends StatelessWidget {
       );
 
   Widget _placeholder(BuildContext context) => _frame(Container(
-        color: const Color(0xFFE2E8F0),
+        decoration: BoxDecoration(
+            color: C.surface,
+            border: Border.all(color: C.line, width: 1.5),
+            borderRadius: BorderRadius.circular(circle ? size : 12)),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           Icon(icon, size: size * 0.38, color: C.muted),
           if (size >= 80 && !circle) Text(label, style: tt(context).labelSmall?.copyWith(color: C.muted)),
@@ -61,7 +71,7 @@ class PhotoBox extends StatelessWidget {
       builder: (context, s) => s.data == null
           ? (s.connectionState == ConnectionState.done
               ? _placeholder(context)
-              : _frame(const ColoredBox(color: Color(0xFFE2E8F0))))
+              : _frame(const ColoredBox(color: C.surface)))
           : _frame(Image.memory(s.data!, fit: BoxFit.cover, semanticLabel: 'صورة')),
     );
   }

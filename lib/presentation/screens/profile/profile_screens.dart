@@ -9,6 +9,7 @@ import 'package:feedtech/presentation/screens/deals/deals_screens.dart';
 import 'package:feedtech/presentation/screens/home/home_screens.dart';
 import 'package:feedtech/presentation/screens/market/market_screens.dart';
 import 'package:feedtech/presentation/screens/requests/requests_screens.dart';
+import 'package:feedtech/presentation/screens/verification/verification_screens.dart';
 import 'package:feedtech/presentation/widgets/feedback.dart';
 import 'package:feedtech/presentation/widgets/info_widgets.dart';
 import 'package:feedtech/presentation/widgets/photos.dart';
@@ -17,6 +18,7 @@ import 'package:feedtech/presentation/widgets/step_flow.dart';
 import 'package:feedtech/services/drafts_service.dart';
 import 'package:feedtech/services/firebase_service.dart';
 import 'package:feedtech/services/queries.dart';
+import 'package:feedtech/services/verification_service.dart';
 import 'package:feedtech/shared/constants/app_constants.dart';
 import 'package:feedtech/shared/constants/app_theme.dart';
 
@@ -40,6 +42,7 @@ class ProfileScreen extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text((u['company'] ?? '') as String, style: tt(context).headlineSmall),
+                  if (u['verified'] == true) const VerifiedBadge(),
                   Text((u['name'] ?? '') as String, style: tt(context).bodyMedium),
                   Text(areaLabel((u['area'] ?? '') as String), style: tt(context).bodySmall),
                 ]),
@@ -47,7 +50,7 @@ class ProfileScreen extends StatelessWidget {
             ]),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              Pill(roles[u['role']] ?? '', icon: Icons.business_center_outlined, color: C.blue, bg: C.blueBg),
+              Pill(kinds[kindOf(u)]!.label, icon: kinds[kindOf(u)]!.icon),
               if (((u['years'] ?? 0) as num) > 0) Pill('في السوق من ${u['years']} سنة', icon: Icons.history_edu),
               for (final m in mats) Pill(Catalog.byId(m).name, icon: commodityIcon(Catalog.byId(m).icon)),
             ]),
@@ -58,11 +61,22 @@ class ProfileScreen extends StatelessWidget {
             ],
             if (mine) ...[
               const SizedBox(height: 16),
+              VerificationCard(user: u),
+              const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: () => open(context, EditProfileScreen(profile: u)),
                 icon: const Icon(Icons.edit),
                 label: const Text('عدّل بيانات الشركة'),
               ),
+              if (Verified.isAdmin) ...[
+                const SizedBox(height: 12),
+                ActionRow(
+                  icon: Icons.fact_check_outlined,
+                  title: 'مراجعة أوراق التوثيق',
+                  sub: 'للمسؤولين بس',
+                  onTap: () => open(context, const ReviewPapersScreen()),
+                ),
+              ],
             ],
             const SizedBox(height: 24),
             Text('صور المنتجات', style: tt(context).titleLarge),
@@ -159,7 +173,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
         'company': widget.profile['company'] ?? '',
         'name': widget.profile['name'] ?? '',
         'area': widget.profile['area'] ?? Me.area,
-        'role': widget.profile['role'] ?? 'both',
+        'kind': kindOf(widget.profile),
         'years': ((widget.profile['years'] ?? 0) as num).toInt(),
         'about': widget.profile['about'] ?? '',
         'materials': List<String>.from((widget.profile['materials'] ?? const []) as List),
@@ -184,7 +198,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
           'company': (v['company'] as String).trim(),
           'name': (v['name'] as String).trim(),
           'area': v['area'],
-          'role': v['role'],
+          'kind': v['kind'],
+          'role': kinds[v['kind']]!.role,
           'years': v['years'],
           'about': (v['about'] as String).trim(),
           'materials': v['materials'],
@@ -218,7 +233,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
                 ),
               ),
               const SizedBox(height: 16),
-              _field('company', 'اسم الشركة أو المصنع'),
+              _field('company', 'اسم المصنع أو المحل أو الشركة'),
               _field('name', 'اسمك'),
               OptionTile(
                 icon: Icons.place_outlined,
@@ -230,12 +245,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
                   if (a != null) set('area', a);
                 },
               ),
-              Text('شغلكم', style: tt(context).titleMedium),
+              Text('إنت مين؟', style: tt(context).titleMedium),
               const SizedBox(height: 8),
-              ChipPick<String>(
-                items: [for (final r in roles.entries) Opt(r.key, r.value)],
-                selected: v['role'] as String?,
-                onSelect: (r) => set('role', r),
+              Options<String>(
+                items: [for (final k in kinds.entries) Opt(k.key, k.value.label, sub: k.value.sub, icon: k.value.icon)],
+                selected: v['kind'] as String?,
+                onSelect: (k) => set('kind', k),
               ),
               const SizedBox(height: 16),
               Text('الخامات اللي بتتعاملوا فيها', style: tt(context).titleMedium),

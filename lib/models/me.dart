@@ -3,6 +3,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'package:feedtech/services/firebase_service.dart';
+import 'package:feedtech/shared/constants/app_constants.dart';
 
 /// The signed-in business's profile, kept current by the app shell.
 class Me {
@@ -11,6 +12,8 @@ class Me {
   static String get name => (data['name'] ?? '') as String;
   static String get area => (data['area'] ?? 'السادات') as String;
   static String get role => (data['role'] ?? 'both') as String;
+  static String get kind => kindOf(data);
+  static bool get verified => data['verified'] == true;
   static bool get sells => role != 'buy';
   static bool get buys => role != 'sell';
   static List<String> get materials => List<String>.from((data['materials'] ?? const []) as List);

@@ -29,12 +29,23 @@ service cloud.firestore {
         && id == request.resource.data.materialId + '_' + request.resource.data.day;
     }
 
-    // Company profiles are public to signed-in users; the phone number lives in /private and is never shared directly.
+    // Admins review verification papers. Added by hand in the console: admins/{uid}.
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(me())); }
+    match /admins/{uid} {
+      allow read: if signedIn() && me() == uid;
+    }
+
+    // Company profiles are public to signed-in users; the phone number and the verification papers
+    // live in /private and are never shared. Nobody can set `verified` on their own profile: only an admin.
     match /users/{uid} {
       allow read: if signedIn();
-      allow create, update: if me() == uid;
+      allow create: if signedIn() && me() == uid && !('verified' in request.resource.data);
+      allow update: if signedIn() && (
+        (me() == uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verified']))
+        || (isAdmin() && changesOnly(['verified', 'papers'])));
       match /private/{docId} {
-        allow read, write: if me() == uid;
+        allow read, write: if signedIn() && me() == uid;
+        allow read: if isAdmin() && docId in ['taxCard', 'register'];
       }
     }
 

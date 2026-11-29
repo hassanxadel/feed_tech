@@ -220,10 +220,11 @@ class _RequestSummary extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${tons(r['qty'] as num)} ${c.name}', style: tt(context).headlineSmall),
-          Text('${r['company']} · ${ago(timeOf(r['createdAt']))}', style: tt(context).bodySmall),
+          CompanyName(r['buyerId'] as String?, '${r['company']} · ${ago(timeOf(r['createdAt']))}',
+              style: tt(context).bodySmall),
           if (r['open'] != true) ...[
             const SizedBox(height: 6),
-            const Pill('الطلب ده اتقفل', icon: Icons.lock_outline, color: C.muted, bg: Color(0xFFE2E8F0)),
+            const Pill('الطلب ده اتقفل', icon: Icons.lock_outline, color: C.muted, bg: C.surface),
           ],
           const Divider(height: 20),
           InfoRow(Icons.science_outlined, 'المواصفات', specText(c.id, r['specs'] as Map?, request: true)),
