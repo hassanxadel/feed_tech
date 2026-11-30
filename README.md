@@ -1,8 +1,9 @@
 # فيد تك (FeedTech): Egyptian feed-materials marketplace
 
-A mobile-first Flutter **web** app (Arabic, right-to-left) where feed factories and raw-material
-suppliers trade soybean meal, yellow corn, soybeans and bran. Built for older users who rarely use
-smartphones: 18px+ text, 56–60px buttons, one question per screen, pickers and steppers instead of typing.
+A mobile-first Flutter **web** app (Arabic, right-to-left) where feed factories, traders and suppliers trade
+20 feed materials (yellow corn, soybean meal 44/46/47%, wheat, bran, oils…). Built for older users who rarely
+use smartphones: simple Modern Standard Arabic, 18px+ text, 56–60px buttons, one question per screen,
+pickers and steppers instead of typing.
 
 Live: https://feedtech-fabe2.web.app
 
@@ -15,66 +16,78 @@ components and the reasons behind them are in [DESIGN.md](DESIGN.md).
 | Buyer (factory) | 01000000001 | 123456 | مصنع النور للأعلاف |
 | Seller (supplier) | 01000000002 | 123456 | الدلتا لكسب الصويا |
 
-Each account opens with things to do: offers to compare and accept, a counter-offer to answer,
-an order to confirm, a stale price to update. After `seed.mjs` the seller is verified ("موثّق") and the
-buyer is not, so the buyer's profile shows the invitation to send papers.
+After `seed.mjs` each account opens with things to do. The buyer has offers to compare, a counter-offer,
+an order to complete and a private price answered on a hidden-price ad. The seller has requests to quote,
+a counter-offer, an order to confirm, a price request to answer, an ad expiring within hours (a reminder
+arrives) and an expired ad to renew. The seller is verified ("موثّق"); the buyer is not.
 
 ## What the app does
-- **Bottom bar** (4 tabs, always labelled): الرئيسية (home) · السوق (browse ads) · شغلي (my ads, requests,
-  negotiations and orders, with a badge for what needs a reply) · حسابي (profile).
-- **Sign-up**: phone + PIN, then one question per step: name → who you are (صاحب مصنع / تاجر / مورد,
-  which sets whether you mainly buy, sell or both) → factory, shop or company name → place →
-  optional photos of the tax card (بطاقة ضريبية) and commercial register (سجل تجاري).
-- **Verification**: the papers stay private (only the owner and admins can read them). An admin checks them
-  in the app and the business gets the gold "موثّق" badge next to its name on ads, requests, negotiations,
-  orders and its profile. Nobody can give themselves the badge (`firestore.rules`). See "Verifying businesses".
-- **Home**: two big side-by-side buttons (اطلب بضاعة / اعرض بضاعتك), up to two "محتاج ردك" cards,
-  today's average price per material as tiles with the change from yesterday (tap for a 30-day chart,
-  today's low/high), and a short "خدماتنا" list.
-- **Request goods** (8 short steps, saved as a draft on every tap): sellers of that material are notified,
-  and matching sellers are shown right away. Offers on a request are compared cheapest first, with the
-  difference from the budget, and can be accepted, countered or declined in place.
-- **Show your goods** (8 steps): one-tap "price unchanged" or a quick price/quantity update from إعلاناتي.
-  Every update is saved in `priceHistory`. A price older than 48 hours shows "سعر قديم", drops to the end
-  of results and leaves the daily average. Sellers get a daily in-app reminder.
-- **Market**: material chips, sort (cheapest / nearest / largest quantity), filter (max price, place, min quantity).
-- **Negotiation**: every offer/counter/accept/decline is a new step; nothing is overwritten. After
-  agreement the buyer completes the order (payment, day, place). Orders go new → confirmed → delivered (or
-  cancelled); each side's phone and a call button appear only after the seller confirms.
-- **Profile**: company info, business type, verification status, logo, years, about, materials,
-  product photos (compressed), lists, logout.
+- **Bottom bar** (floating, 4 labelled tabs): الرئيسية · السوق · طلباتي (requests, offers, negotiations,
+  orders, and the "إعلاناتي" tab) · حسابي. A badge counts what waits for a reply.
+- **Home**, top to bottom: logo and "FeedTech" (right), notifications (left); the two main buttons
+  (اطلب بضاعة / اعرض بضاعتك); a one-line "بانتظار ردك" strip when something waits; **أسعار اليوم** like a
+  stock market (a 30-day chart with a product selector, then the five most-traded products with
+  sparkline, today's average and the change in EGP and %); "عرض الكل" opens the **price analysis page**
+  (every product: 30-day chart, today's average, lowest, highest, average by origin); a **banner carousel**;
+  the 3 **latest ads**; **خدماتنا**.
+- **Products**: 20 products stored in `materials`; the grade is part of the product ("كسب صويا 46%").
+  Each product has its own origin/type options (e.g. ذرة صفراء: أرجنتيني، برازيلي، أوكراني، أمريكي).
+- **Request goods** (up to 10 short steps, draft saved on every tap): product cards → origin (or "إظهار الكل")
+  → quantity → free-text specifications → packaging and delivery (صب أرضه / معبأ أرضه / معبأ واصل) → target
+  price → day → place → payment → review. Matching sellers are shown right away.
+- **Show your goods** (up to 9 steps): product → actual origin → specs → quantity → minimum order → price
+  (or "إخفاء السعر", after a short note on why a visible price works better) → packaging and payment →
+  place → review with photos. Steps with a single option (e.g. a product with one origin) are skipped.
+- **Ads last 24 hours** from their last publish or price update, then leave the market. They stay in
+  "إعلاناتي" marked "منتهي" with one-tap "تجديد"; updating the price also renews. Sellers get a reminder
+  4 hours before expiry. Every price is kept in `priceHistory`; the charts use the daily averages.
+- **Hidden prices**: the ad shows "السعر عند الطلب" and "اطلب السعر". The seller is notified and answers
+  with a price only that buyer sees (`priceRequests`); the buyer can then make an offer as usual.
+  Hidden prices are left out of all averages and sort after priced ads.
+- **Market**: product picker, two big sort buttons (الأقل سعراً / الأقرب لي: same city, then same
+  governorate), and a filter sheet (max price, governorate, minimum quantity, packaging) with
+  "تطبيق" and "مسح الكل"; the filter button shows how many filters are on.
+- **Places**: two-level searchable picker, all 27 governorates and their cities and industrial areas
+  (`lib/shared/constants/egypt_places.dart`). Typing a city finds it in any governorate.
+- **Sign-up**: phone + PIN, then name → who you are (صاحب مصنع / تاجر / مورد) → business name → place →
+  optional profile photo or logo (camera or gallery, cropped to a circle, compressed) → optional tax card
+  and commercial register for the "موثّق" badge. The photo shows on the profile and on the user's ads.
+- **Negotiation and orders**: every offer/counter/accept/decline is a new step; after agreement the buyer
+  completes the order; each side's phone appears only after the seller confirms.
 - **Notifications**: stored in Firestore; optional phone push (needs the Blaze plan, see below).
 
-### Smart matching rules (`lib/domain/market_rules.dart`, tested in `test/market_rules_test.dart`)
-A seller ad is a full match when: same material; specs meet the request (protein at least the minimum,
-moisture at most the maximum, origin/type equal; "مش فارقة" = any); enough quantity; the buyer reaches the
-seller's minimum order; the seller can deliver by the requested day; price at most 10% above the budget.
-Ranking: 100 points, −4 per % above budget, +1 per % below it (up to +10), −20 for a stale price,
-−10 if the seller doesn't take the buyer's payment method, +5 for the same area (transport).
-If nothing fully matches, the 5 closest ads are shown with what's missing ("متاح 40 طن بس").
+### Smart matching (`lib/domain/market_rules.dart`, tested in `test/market_rules_test.dart`)
+A live ad fully matches when: same product; the wanted origin (any, with "إظهار الكل"); the wanted
+packaging/delivery; enough quantity; the buyer reaches the minimum order; delivery by the requested day;
+price at most 10% above the budget. Ranking: 100 points, −4 per % above budget, +1 per % below it (up
+to +10), −5 for a hidden price, −10 if the seller does not take the buyer's payment, +5 same city or +3
+same governorate. With no full match, the 5 closest ads are shown with what differs.
 
 ## Code layout (`lib/`)
 ```
 main.dart, firebase_options.dart
-domain/        pure business rules, no UI or network: market_rules.dart, deal_rules.dart (unit-tested)
-models/        commodity.dart (materials catalogue), me.dart (signed-in business)
-services/      Firestore reads and writes: queries, market (requests/ads), deals (negotiations/orders),
-               notifications, drafts, photos, verification (papers, badges, admin review),
-               firebase_service (db, myUid, Json types)
-shared/        constants/ (app_theme, app_constants: places, payments, business types), utils/formatters.dart
-presentation/  widgets/ (shared UI, auth_gate), screens/main_shell.dart (bottom bar) and
-               screens/<feature>/ (auth, home, market, ads, requests, deals, profile, notifications, verification)
+domain/        pure business rules: market_rules.dart (expiry, matching, stats), deal_rules.dart (unit-tested)
+models/        commodity.dart (product catalogue), me.dart (signed-in business)
+services/      Firestore reads and writes: queries, market (requests, ads, renewals, price requests,
+               expiry reminders), price (daily averages), deals, notifications, drafts, photos, verification
+shared/        constants/ (app_theme, app_constants: payments, packaging, business types; egypt_places),
+               utils/formatters.dart (numbers, dates, Arabic counting)
+presentation/  widgets/ (pickers incl. place picker and product cards, charts, info widgets, photos, auth_gate),
+               screens/main_shell.dart (bottom bar) and screens/<feature>/ (auth, home + banners, prices,
+               market, ads, requests, my_orders, deals, profile, notifications, verification)
 ```
 `domain/`, `models/`, `services/` and `shared/` never import from `presentation/`.
 
 ## Data model (Firestore)
-`materials` (catalogue + spec definitions) · `users/{uid}` (`kind`: factory / trader / supplier, `role`,
-`papers`: sent / approved / rejected, `verified` set by admins only; `private/contact` phone,
-`private/taxCard`, `private/register` paper photos) · `admins/{uid}` · `photos` ·
-`ads` · `priceHistory` · `dailyPrices/{material}_{day}` · `requests` · `negotiations` (+ `steps`) ·
-`orders` (+ `contacts`, readable only after confirmation) · `notifications`.
-Security: `firestore.rules` (only the two parties see a negotiation or order; state changes mirror
-`lib/domain/deal_rules.dart` and `orderMoves()`).
+`materials` (name, icon, order, origins) · `prices/{materialId}` ({days: {"2026-11-30": 24200}}) ·
+`banners` (image, title?, sub?, button?, link, order, active, start?, end?) · `users/{uid}` (`kind`, `role`,
+`area` (city) + `gov`, `logo`, `papers`, `verified` set by admins only; `private/contact` phone,
+`private/taxCard`, `private/register`) · `admins/{uid}` · `photos` · `ads` (origin, free-text specs,
+packaging, hidePrice, price, publishedAt, expiresAt, sellerLogo, area + gov) · `priceHistory` ·
+`priceRequests/{adId}_{buyerId}` · `requests` (origin or null = any, packaging) · `negotiations` (+ `steps`) ·
+`orders` (+ `contacts`) · `notifications`.
+Security: `firestore.rules`. Notably: an ad cannot be set to last more than ~24 hours; a hidden price is
+never stored in the ad; only the two sides read a price request; only admins edit banners.
 
 ## Commands
 ```
@@ -82,31 +95,44 @@ flutter test
 flutter build web --release --pwa-strategy=none
 firebase deploy --only hosting,firestore:rules --project feedtech-fabe2
 ```
-`--pwa-strategy=none` matters: Flutter's own service worker delayed start-up by ~6 s and kept serving old
-builds after updates. The app still installs to the home screen (manifest + icons).
+`--pwa-strategy=none` matters: Flutter's own service worker delayed start-up and kept serving old builds.
 
-**Seed / reset the demo data** (replaces all app data; both test accounts must exist):
+**Test locally without touching live data** (needs JDK 21 for the Firestore emulator):
+```
+firebase emulators:start --only auth,firestore --project feedtech-fabe2
+cd tool && node seed.mjs --emulator
+flutter build web --release --pwa-strategy=none --dart-define=EMULATOR=true -o <absolute path>/build/web_emu
+```
+Then serve `build/web_emu` (e.g. `python -m http.server 8094 --directory build/web_emu`) and sign in with
+the test accounts. The emulator build never talks to the live database. Never deploy `build/web_emu`.
+
+**Seed / refresh the demo data** (both test accounts must exist on the live project):
 ```
 cd tool && npm install && node seed.mjs
 ```
-It signs in anonymously, deploys a temporary rule that lets only that sign-in write, writes 30 days of
-data (18 sellers, 10 factories, 26 ads, ~600 price updates, requests, negotiations, orders, notifications),
-and always redeploys `firestore.rules`. App icons: `python tool/make_icons.py`.
+It replaces only the demo data (the `seller_`/`buyer_` companies, the two test accounts, and everything
+between them), writes the catalogue, banners, 30 days of prices and ads published "now", and moves real
+users' data to the new product ids. Demo ads expire 24 hours later, so run it again before a demo.
+It opens a temporary rule for its own anonymous sign-in and always restores `firestore.rules`.
+
+## Banners
+Home banners are documents in `banners`. Ours are a photo with a headline and a button; a paid banner can
+be a single finished image (leave `title` empty). `link` is `app:prices`, `app:request`, `app:sell`,
+`app:market` or an `https://` page; `start`/`end` (timestamps) limit the dates; `order` sets the order.
+Admins (see below) can add them from the Firebase console. Our photos are in `web/banners/` (Unsplash
+License, sources in `web/banners/CREDITS.txt`).
 
 ## Verifying businesses (admins)
-1. Make yourself an admin once: Firebase console → Firestore → start collection `admins` → document ID =
-   your user's UID (Authentication tab) → any field, e.g. `name: "..."`.
-2. Sign in to the app with that account → حسابي → **مراجعة أوراق التوثيق**. Each business that sent papers
-   shows both photos (pinch to zoom) with **وثّق الحساب** or **الصور مش واضحة، رجّعها**. The business gets a
-   notification either way; a returned one can send new photos from its profile.
-3. Badges on other people's screens refresh when they next open the app.
-
-`firestore.rules` must be deployed for this: it is what stops users verifying themselves and lets admins
-read the papers.
+1. Make yourself an admin once: Firebase console → Firestore → collection `admins` → document ID = your
+   user's UID (Authentication tab) → any field, e.g. `name: "..."`.
+2. Sign in with that account → حسابي → **مراجعة أوراق التوثيق**: approve, or send back for clearer photos.
 
 ## Free-plan limits and how to lift them (Blaze plan)
-- **Sign-in**: phone + PIN without SMS (Firebase SMS needs Blaze). Switch to SMS codes after upgrading.
-- **Photos**: stored compressed in Firestore (`photos`); move to Firebase Storage after upgrading.
-- **Phone push**: `functions/index.js` sends a push for each notification. Deploy with
-  `cd functions && npm install && cd .. && firebase deploy --only functions --project feedtech-fabe2`.
-- **Daily averages** are recomputed by the app on open; a scheduled Cloud Function would be stricter.
+- **Sign-in**: phone + PIN without SMS (Firebase SMS needs Blaze).
+- **Photos** (products, profile photos, papers): stored compressed in Firestore because Firebase Storage
+  needs Blaze for new projects. Move them to Storage after upgrading.
+- **Expiry reminders** are created when the seller opens the app; a scheduled Cloud Function would also
+  reach sellers who do not open it.
+- **Daily averages** are saved by the app when it computes them; a scheduled Cloud Function would be stricter.
+- **Phone push**: `functions/index.js` sends a push for each notification
+  (`cd functions && npm install && cd .. && firebase deploy --only functions --project feedtech-fabe2`).
