@@ -1,20 +1,31 @@
-// Pure business rules (no UI, no network): matching, price freshness, daily stats, order steps.
+// Pure business rules (no UI, no network): ad expiry, matching, daily stats, order steps.
 import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-/// A seller's price counts as current for 48 hours after its last update; after that the ad
-/// shows "سعر قديم", drops below fresh ads and leaves the daily average.
-const staleAfter = Duration(hours: 48);
+/// A product ad shows in the market for 24 hours after it is published, renewed or its price updated.
+const adLife = Duration(hours: 24);
 
-bool isStale(DateTime priceAt, DateTime now) => now.difference(priceAt) > staleAfter;
+/// Sellers are reminded this long before an ad expires.
+const expiryWarning = Duration(hours: 4);
 
 /// Firestore time → DateTime. A write still waiting for the server counts as "now".
 DateTime timeOf(Object? t) => t is Timestamp ? t.toDate() : (t is DateTime ? t : DateTime.now());
 
+/// When an ad stops showing. Ads saved before expiry existed expire 24 hours after their last price.
+DateTime expiryOf(Map ad) => ad['expiresAt'] != null ? timeOf(ad['expiresAt']) : timeOf(ad['priceAt']).add(adLife);
+
+/// When an ad was last published (renewal and price updates count).
+DateTime publishedOf(Map ad) => timeOf(ad['publishedAt'] ?? ad['priceAt']);
+
+bool isLive(Map ad, DateTime now) => ad['active'] != false && expiryOf(ad).isAfter(now);
+
+/// Ads with a hidden price show "السعر عند الطلب" and are left out of the averages.
+int? priceOf(Map ad) => ad['hidePrice'] == true ? null : (ad['price'] as num?)?.toInt();
+
 String _two(int n) => n.toString().padLeft(2, '0');
 
-/// Calendar day key used for daily price documents, e.g. "2026-11-27".
+/// Calendar day key used for daily prices, e.g. "2026-11-27".
 String dayKey(DateTime d) => '${d.year}-${_two(d.month)}-${_two(d.day)}';
 
 /// Whole calendar days from [now] until [date] (0 = today), never negative.
@@ -32,31 +43,6 @@ int? parseAmount(String text) {
   return RegExp(r'^\d+$').hasMatch(t) ? int.tryParse(t) : null;
 }
 
-/// One specification field of a material, defined in the `materials` collection.
-/// kind: "min" (higher is better, e.g. protein), "max" (lower is better, e.g. moisture), "choice" (e.g. origin).
-class SpecDef {
-  const SpecDef(this.key, this.label, this.kind, this.unit, this.options);
-  factory SpecDef.fromMap(Map m) =>
-      SpecDef(m['key'], m['label'], m['kind'], (m['unit'] ?? '') as String, List<Object>.from(m['options']));
-  final String key, label, kind, unit;
-  final List<Object> options;
-
-  String show(Object v) => unit.isEmpty ? '$v' : '$v$unit';
-}
-
-/// Does a seller's product ([have]) meet a buyer's requirements ([want])? A null requirement means "any".
-bool specsMeet(List<SpecDef> defs, Map have, Map want) => defs.every((d) {
-      final w = want[d.key];
-      if (w == null) return true;
-      final h = have[d.key];
-      if (h == null) return false;
-      return switch (d.kind) {
-        'min' => (h as num) >= (w as num),
-        'max' => (h as num) <= (w as num),
-        _ => h == w,
-      };
-    });
-
 class Stats {
   const Stats(this.avg, this.min, this.max, this.count);
   final int avg, min, max, count;
@@ -70,75 +56,93 @@ Stats? statsOf(Iterable<int> prices) {
   return Stats((avg / 10).round() * 10, l.reduce(math.min), l.reduce(math.max), l.length);
 }
 
-/// What a buyer is looking for (the request form).
+/// Today's figures per product from the live ads that show a price.
+Map<String, Stats> statsByProduct(Iterable<Map> ads, DateTime now) {
+  final prices = <String, List<int>>{};
+  for (final a in ads) {
+    final p = priceOf(a);
+    if (p != null && isLive(a, now)) (prices[a['materialId'] as String] ??= []).add(p);
+  }
+  return {for (final e in prices.entries) e.key: statsOf(e.value)!};
+}
+
+/// What a buyer is looking for (the request form). A null [origin] means any origin ("إظهار الكل").
 class Want {
   const Want({
     required this.materialId,
     required this.qty,
     required this.budget,
-    required this.specs,
+    required this.origin,
+    required this.packaging,
     required this.deliveryDate,
     required this.payment,
     required this.area,
+    required this.gov,
   });
-  final String materialId, payment, area;
+  final String materialId, payment, area, gov;
+  final String? origin, packaging; // null = any
   final int qty, budget;
-  final Map specs;
   final DateTime deliveryDate;
 }
 
 class AdMatch {
-  const AdMatch(this.id, this.ad, this.score, this.overBudget, this.gaps, {required this.stale, required this.payOk});
+  const AdMatch(this.id, this.ad, this.score, this.overBudget, this.gaps, {required this.payOk});
   final String id;
   final Map<String, dynamic> ad;
-  final int score, overBudget; // overBudget: price minus budget (negative = cheaper than budget)
+  final int score;
+  final int? overBudget; // price minus budget (negative = cheaper); null when the price is hidden
   final List<String> gaps; // why it is not a full match (empty = full match)
-  final bool stale, payOk;
+  final bool payOk;
 }
 
-/// Smart matching. A full match has: the same material, specs that meet the request,
-/// enough quantity, a minimum order the buyer reaches, delivery by the requested day,
-/// and a price at most 10% above the budget. Ranking (higher first, then cheaper):
-/// start at 100, −4 per % above budget, +1 per % below it (up to +10), −20 if the price is stale,
-/// −10 if the seller does not take the buyer's payment method, +5 in the same area.
+/// Smart matching over live ads. A full match has: the same product, the wanted origin (or any),
+/// the wanted packaging and delivery, enough quantity, a minimum order the buyer reaches,
+/// delivery by the requested day, and a price at most 10% above the budget.
+/// Ranking (higher first, then cheaper): start at 100, −4 per % above budget, +1 per % below it (up to +10),
+/// −5 for a hidden price, −10 if the seller does not take the buyer's payment method,
+/// +5 in the same city or +3 in the same governorate.
 /// When nothing matches fully, the 5 closest ads are returned with what is missing (gaps).
-List<AdMatch> matchAds(Iterable<MapEntry<String, Map<String, dynamic>>> ads, Want w, List<SpecDef> defs, DateTime now) {
+List<AdMatch> matchAds(
+    Iterable<MapEntry<String, Map<String, dynamic>>> ads, Want w, DateTime now, String Function(String) packagingName) {
   final days = daysUntil(w.deliveryDate, now);
   final full = <AdMatch>[], near = <AdMatch>[];
   for (final e in ads) {
     final a = e.value;
-    if (a['materialId'] != w.materialId || a['active'] != true) continue;
-    final price = (a['price'] as num).toInt();
-    final over = price - w.budget;
-    final overPct = w.budget > 0 ? over * 100 / w.budget : 0.0;
+    if (a['materialId'] != w.materialId || !isLive(a, now)) continue;
+    final price = priceOf(a);
+    final over = price == null ? null : price - w.budget;
+    final overPct = over == null || w.budget <= 0 ? 0.0 : over * 100 / w.budget;
     final qty = (a['qty'] as num).toInt();
     final minOrder = ((a['minOrder'] ?? 0) as num).toInt();
     final gaps = <String>[
-      if (!specsMeet(defs, (a['specs'] ?? const {}) as Map, w.specs)) 'المواصفات مش زي طلبك',
-      if (qty < w.qty) 'متاح $qty طن بس',
-      if (minOrder > w.qty) 'أقل طلبية عنده $minOrder طن',
-      if (((a['deliveryDays'] ?? 0) as num) > days) 'مش هيلحق ميعاد التسليم',
-      if (overPct > 10) 'السعر أعلى من ميزانيتك بكتير',
+      if (w.origin != null && a['origin'] != null && a['origin'] != w.origin) 'المنشأ: ${a['origin']}',
+      if (w.packaging != null && a['packaging'] != null && a['packaging'] != w.packaging) 'التعبئة: ${packagingName(a['packaging'] as String)}',
+      if (qty < w.qty) 'المتاح $qty طن فقط',
+      if (minOrder > w.qty) 'أقل كمية للطلب $minOrder طن',
+      if (((a['deliveryDays'] ?? 0) as num) > days) 'لن يصل في موعد التسليم',
+      if (overPct > 10) 'السعر أعلى كثيراً من ميزانيتك',
     ];
-    final stale = isStale(timeOf(a['priceAt']), now);
     final payOk = List<String>.from((a['payments'] ?? const []) as List).contains(w.payment);
+    final sameCity = a['area'] == w.area;
+    final sameGov = !sameCity && w.gov.isNotEmpty && a['gov'] == w.gov;
     final score = 100 -
         math.max(overPct, 0) * 4 +
         math.min(math.max(-overPct, 0), 10) -
-        (stale ? 20 : 0) -
+        (price == null ? 5 : 0) -
         (payOk ? 0 : 10) +
-        (a['area'] == w.area ? 5 : 0) -
+        (sameCity ? 5 : (sameGov ? 3 : 0)) -
         gaps.length * 25;
-    (gaps.isEmpty ? full : near).add(AdMatch(e.key, a, score.round(), over, gaps, stale: stale, payOk: payOk));
+    (gaps.isEmpty ? full : near).add(AdMatch(e.key, a, score.round(), over, gaps, payOk: payOk));
   }
-  int byScore(AdMatch x, AdMatch y) =>
-      y.score != x.score ? y.score.compareTo(x.score) : (x.ad['price'] as num).compareTo(y.ad['price'] as num);
+  int byScore(AdMatch x, AdMatch y) => y.score != x.score
+      ? y.score.compareTo(x.score)
+      : (priceOf(x.ad) ?? 1 << 30).compareTo(priceOf(y.ad) ?? 1 << 30);
   full.sort(byScore);
   near.sort(byScore);
   return full.isNotEmpty ? full : near.take(5).toList();
 }
 
-const orderLabels = {'new': 'جديدة', 'confirmed': 'مؤكدة', 'delivered': 'اتسلمت', 'cancelled': 'اتلغت'};
+const orderLabels = {'new': 'جديدة', 'confirmed': 'مؤكدة', 'delivered': 'تم التسليم', 'cancelled': 'ملغاة'};
 
 /// Where an order can go next. The seller confirms a new order; either side marks delivery
 /// or cancels before delivery. firestore.rules enforces the same table.

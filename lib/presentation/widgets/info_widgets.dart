@@ -1,4 +1,4 @@
-// Layout pieces: titles, info rows, prices, freshness, big buttons, action rows.
+// Layout pieces: titles, info rows, prices, ad times, big buttons, action rows.
 
 import 'package:flutter/material.dart';
 
@@ -9,15 +9,25 @@ import 'package:feedtech/shared/constants/app_theme.dart';
 import 'package:feedtech/shared/utils/formatters.dart';
 
 class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.title, {super.key, this.sub});
+  const SectionTitle(this.title, {super.key, this.sub, this.action, this.onAction});
   final String title;
-  final String? sub;
+  final String? sub, action;
+  final VoidCallback? onAction;
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 8, bottom: 10),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: tt(context).titleLarge),
-          if (sub != null) Text(sub!, style: tt(context).bodySmall),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: tt(context).titleLarge),
+              if (sub != null) Text(sub!, style: tt(context).bodySmall),
+            ]),
+          ),
+          if (action != null)
+            TextButton(
+              onPressed: onAction,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [Text(action!), const Icon(Icons.chevron_right, size: 26)]),
+            ),
         ]),
       );
 }
@@ -61,28 +71,41 @@ class Pill extends StatelessWidget {
       );
 }
 
-/// "آخر تحديث للسعر من ساعتين" or, after 48 hours, "سعر قديم".
-class Freshness extends StatelessWidget {
-  const Freshness(this.priceAt, {super.key});
-  final Object? priceAt;
+/// When an ad was posted, and (for its owner) how long it stays in the market.
+class AdTime extends StatelessWidget {
+  const AdTime(this.ad, {super.key, this.owner = false});
+  final Map ad;
+  final bool owner;
   @override
   Widget build(BuildContext context) {
-    final t = timeOf(priceAt);
-    return isStale(t, DateTime.now())
-        ? Pill('سعر قديم · آخر تحديث ${ago(t)}', icon: Icons.warning_amber, color: C.goldInk, bg: C.goldBg)
-        : Pill('السعر متحدّث ${ago(t)}', icon: Icons.update);
+    final now = DateTime.now();
+    if (!isLive(ad, now)) {
+      return const Pill('منتهي · لا يظهر في السوق', icon: Icons.timer_off_outlined, color: C.red, bg: C.redBg);
+    }
+    final end = expiryOf(ad);
+    if (owner) {
+      final soon = end.difference(now) <= expiryWarning;
+      return Pill('نشط · ${timeLeft(end)}',
+          icon: soon ? Icons.timer_outlined : Icons.check_circle_outline,
+          color: soon ? C.goldInk : C.green,
+          bg: soon ? C.goldBg : C.greenBg);
+    }
+    return Text('نُشر ${ago(publishedOf(ad))}', style: tt(context).bodySmall);
   }
 }
 
+/// A price per ton, or "السعر عند الطلب" when the seller hid it.
 class PriceText extends StatelessWidget {
   const PriceText(this.price, {super.key, this.big = false});
-  final num price;
+  final num? price;
   final bool big;
   @override
-  Widget build(BuildContext context) => Text.rich(TextSpan(children: [
-        TextSpan(text: fmt(price), style: (big ? tt(context).headlineMedium : tt(context).headlineSmall)),
-        TextSpan(text: ' جنيه للطن', style: tt(context).bodyMedium),
-      ]));
+  Widget build(BuildContext context) => price == null
+      ? Text('السعر عند الطلب', style: (big ? tt(context).headlineSmall : tt(context).titleMedium)?.copyWith(color: C.goldInk))
+      : Text.rich(TextSpan(children: [
+          TextSpan(text: fmt(price!), style: (big ? tt(context).headlineMedium : tt(context).headlineSmall)),
+          TextSpan(text: ' جنيه للطن', style: tt(context).bodyMedium),
+        ]));
 }
 
 /// Icon with its label underneath (icons are never shown alone).
@@ -150,19 +173,18 @@ class IconCircle extends StatelessWidget {
       );
 }
 
-/// One of the two big home actions (اطلب بضاعة / اعرض بضاعتك), shown side by side.
+/// One of the two home actions (اطلب بضاعة / اعرض بضاعتك), shown side by side.
 class BigButton extends StatelessWidget {
   const BigButton({
     super.key,
     required this.icon,
     required this.title,
-    required this.sub,
     required this.color,
     required this.onColor,
     required this.onTap,
   });
   final IconData icon;
-  final String title, sub;
+  final String title;
   final Color color, onColor;
   final VoidCallback onTap;
   @override
@@ -170,29 +192,29 @@ class BigButton extends StatelessWidget {
         button: true,
         child: Material(
           color: color,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(18),
           child: InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(20),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  IconCircle(icon, size: 56, color: onColor, bg: const Color(0x40FFFFFF)),
-                  const Spacer(),
-                  Icon(Icons.arrow_forward_ios, color: onColor, size: 22),
+            borderRadius: BorderRadius.circular(18),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 64),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Row(children: [
+                  Icon(icon, color: onColor, size: 30),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(title, style: tt(context).titleSmall?.copyWith(color: onColor, fontWeight: FontWeight.w800)),
+                  ),
                 ]),
-                const SizedBox(height: 14),
-                Text(title, style: tt(context).titleLarge?.copyWith(color: onColor, fontWeight: FontWeight.w800)),
-                Text(sub, style: tt(context).bodySmall?.copyWith(color: onColor)),
-              ]),
+              ),
             ),
           ),
         ),
       );
 }
 
-/// A full-width tappable row with a count and an optional "needs your reply" badge.
+/// A full-width tappable row with a count and an optional "waiting for your reply" badge.
 class ActionRow extends StatelessWidget {
   const ActionRow(
       {super.key, required this.icon, required this.title, required this.sub, required this.onTap, this.badge = 0});
@@ -221,9 +243,9 @@ class ActionRow extends StatelessWidget {
                     ]),
                   ),
                   if (badge > 0)
-                    Pill('محتاج ردك ($badge)', color: C.ink, bg: C.gold)
+                    Pill('بانتظار ردك ($badge)', color: C.ink, bg: C.gold)
                   else
-                    const Icon(Icons.arrow_forward_ios, size: 22, color: C.muted),
+                    const Icon(Icons.chevron_right, size: 28, color: C.muted),
                 ]),
               ),
             ),

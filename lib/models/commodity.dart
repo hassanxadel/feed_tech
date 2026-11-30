@@ -1,17 +1,18 @@
-// The materials catalogue (the `materials` collection) and how specs are written out.
+// The product catalogue (the `materials` collection). A grade such as 44% is part of the product,
+// so "كسب صويا 44%" and "كسب صويا 46%" are separate products, each with its own origin/type options.
 
 import 'package:flutter/material.dart';
 
-import 'package:feedtech/domain/market_rules.dart';
 import 'package:feedtech/services/firebase_service.dart';
+import 'package:feedtech/shared/constants/app_theme.dart';
 
 class Commodity {
   Commodity(this.id, Json m)
-      : name = m['name'] as String,
+      : name = (m['name'] ?? id) as String,
         icon = (m['icon'] ?? '') as String,
-        specs = [for (final s in (m['specs'] ?? const []) as List) SpecDef.fromMap(s as Map)];
+        origins = List<String>.from((m['origins'] ?? const []) as List);
   final String id, name, icon;
-  final List<SpecDef> specs;
+  final List<String> origins; // origin or type, e.g. أرجنتيني / برازيلي, or خام / مكرر for oils
 }
 
 class Catalog {
@@ -25,24 +26,27 @@ class Catalog {
 }
 
 IconData commodityIcon(String key) => switch (key) {
-      'eco' => Icons.eco,
-      'grain' => Icons.grain,
-      'grass' => Icons.grass,
+      'corn' => Icons.grass,
+      'soy' => Icons.eco,
+      'meal' => Icons.grain,
+      'wheat' => Icons.agriculture,
+      'flour' => Icons.bakery_dining_outlined,
+      'oil' => Icons.water_drop_outlined,
       'bran' => Icons.scatter_plot,
-      _ => Icons.inventory_2,
+      _ => Icons.inventory_2_outlined,
     };
 
-/// "بروتين 46% · رطوبة 12% · برازيلي". For a request, limits read "أو أكتر" / "أو أقل".
-String specText(String materialId, Map? specs, {bool request = false}) {
-  final parts = <String>[];
-  for (final d in Catalog.byId(materialId).specs) {
-    final v = specs?[d.key];
-    if (v == null) continue;
-    parts.add(switch (d.kind) {
-      'min' => '${d.label} ${d.show(v)}${request ? ' أو أكتر' : ''}',
-      'max' => '${d.label} ${d.show(v)}${request ? ' أو أقل' : ''}',
-      _ => '$v',
-    });
-  }
-  return parts.isEmpty ? (request ? 'أي مواصفات' : '') : parts.join(' · ');
-}
+/// One colour per product family, like a printed price bulletin (all ≥ 4.5:1 on their tint).
+(Color, Color) commodityColors(String key) => switch (key) {
+      'corn' => (const Color(0xFF8A5A00), const Color(0xFFFBF1DC)),
+      'oil' => (const Color(0xFFB4470A), const Color(0xFFFDEDE3)),
+      'wheat' || 'flour' || 'bran' => (const Color(0xFF6B5B16), const Color(0xFFF5F1DC)),
+      _ => (C.green, C.greenBg),
+    };
+
+/// Free-text specifications. Older ads and requests saved a map of choices; show its values.
+String specsText(Object? specs) => switch (specs) {
+      String s => s.trim(),
+      Map m => m.values.where((v) => v != null).join(' · '),
+      _ => '',
+    };
