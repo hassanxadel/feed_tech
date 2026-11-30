@@ -5,9 +5,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'package:feedtech/domain/market_rules.dart';
 import 'package:feedtech/models/me.dart';
-import 'package:feedtech/presentation/screens/ads/ads_screens.dart';
 import 'package:feedtech/presentation/screens/deals/deals_screens.dart';
 import 'package:feedtech/presentation/screens/home/home_screens.dart';
+import 'package:feedtech/presentation/screens/market/market_screens.dart';
+import 'package:feedtech/presentation/screens/my_orders/my_orders_screen.dart';
 import 'package:feedtech/presentation/screens/profile/profile_screens.dart';
 import 'package:feedtech/presentation/screens/requests/requests_screens.dart';
 import 'package:feedtech/presentation/widgets/feedback.dart';
@@ -22,15 +23,15 @@ Future<String?> enablePush() async {
   final m = FirebaseMessaging.instance;
   if (!await m.isSupported()) {
     return defaultTargetPlatform == TargetPlatform.iOS
-        ? 'على الآيفون: اضغط زرار المشاركة تحت، واختار "إضافة إلى الشاشة الرئيسية". افتح التطبيق من الأيقونة الجديدة وارجع هنا فعّل التنبيهات.'
-        : 'المتصفح ده مش بيدعم تنبيهات الموبايل. التنبيهات هتفضل تظهرلك هنا جوه التطبيق.';
+        ? 'على الآيفون: اضغط زر المشاركة في الأسفل، واختر "إضافة إلى الشاشة الرئيسية". افتح التطبيق من الأيقونة الجديدة ثم ارجع هنا وفعّل التنبيهات.'
+        : 'هذا المتصفح لا يدعم تنبيهات الهاتف. ستظل التنبيهات تظهر لك هنا داخل التطبيق.';
   }
   final s = await m.requestPermission();
   if (s.authorizationStatus != AuthorizationStatus.authorized) {
-    return 'لازم توافق على التنبيهات لما المتصفح يسألك. لو رفضتها قبل كده، فعّلها من إعدادات المتصفح.';
+    return 'يجب أن توافق على التنبيهات عندما يسألك المتصفح. إذا رفضتها سابقاً، فعّلها من إعدادات المتصفح.';
   }
   final token = await m.getToken();
-  if (token == null) return 'مقدرناش نفعّل التنبيهات دلوقتي. جرّب تاني بعدين.';
+  if (token == null) return 'تعذّر تفعيل التنبيهات الآن. حاول مرة أخرى لاحقاً.';
   await db.doc('users/$myUid').update({'fcmTokens': FieldValue.arrayUnion([token])});
   return null;
 }
@@ -46,6 +47,9 @@ const _icons = {
   'reminder': Icons.alarm,
   'verified': Icons.verified,
   'papers': Icons.upload_file,
+  'price-request': Icons.request_quote_outlined,
+  'price-reply': Icons.price_check,
+  'expiry': Icons.timer_outlined,
 };
 
 class NotificationsScreen extends StatelessWidget {
@@ -59,7 +63,8 @@ class NotificationsScreen extends StatelessWidget {
       'request' => RequestScreen(id: target),
       'negotiation' => NegotiationScreen(id: target),
       'order' => OrderScreen(id: target),
-      'myAds' => const MyAdsScreen(),
+      'myAds' => target.isEmpty ? const MyOrdersScreen(initialTab: 1) : AdScreen(id: target),
+      'priceRequest' => PriceRequestScreen(id: target),
       'profile' => ProfileScreen(uid: myUid),
       _ => null,
     };
@@ -87,12 +92,12 @@ class NotificationsScreen extends StatelessWidget {
                     await b.commit();
                   }),
                   icon: const Icon(Icons.done_all),
-                  label: const Text('علّم الكل مقروء'),
+                  label: const Text('تحديد الكل كمقروء'),
                 ),
               ),
             if (list.isEmpty)
               const MessageView(
-                  icon: Icons.notifications_none, title: 'مفيش تنبيهات لسه', text: 'هنبلّغك هنا بالعروض والطلبات الجديدة')
+                  icon: Icons.notifications_none, title: 'لا توجد تنبيهات بعد', text: 'سنبلغك هنا بالعروض والطلبات الجديدة')
             else
               for (final n in list)
                 Padding(
@@ -133,7 +138,7 @@ class _PushCardState extends State<_PushCard> {
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('عايز التنبيهات توصلك على الموبايل حتى لو التطبيق مقفول؟', style: tt(context).titleSmall),
+              Text('هل تريد أن تصلك التنبيهات على هاتفك حتى لو كان التطبيق مغلقاً؟', style: tt(context).titleSmall),
               const SizedBox(height: 10),
               if (_message != null) ...[Text(_message!, style: tt(context).bodyMedium), const SizedBox(height: 10)],
               FilledButton.icon(
@@ -145,14 +150,14 @@ class _PushCardState extends State<_PushCard> {
                         try {
                           m = await enablePush();
                         } catch (_) {
-                          m = 'مقدرناش نفعّل التنبيهات دلوقتي. جرّب تاني بعدين.';
+                          m = 'تعذّر تفعيل التنبيهات الآن. حاول مرة أخرى لاحقاً.';
                         }
                         if (!mounted) return;
                         setState(() {
                           _busy = false;
                           _message = m;
                         });
-                        if (m == null) showDone(this.context, 'فعّلنا التنبيهات ✓');
+                        if (m == null) showDone(this.context, 'تم تفعيل التنبيهات');
                       },
                 icon: const Icon(Icons.notifications_active_outlined),
                 label: const Text('فعّل التنبيهات'),

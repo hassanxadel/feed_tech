@@ -17,7 +17,7 @@ Future<String> startNegotiation({
   required String buyerCompany,
   required String sellerCompany,
   required String materialId,
-  required Map specs,
+  required String specs,
   required int price,
   required int qty,
   required int dateMs,
@@ -62,7 +62,7 @@ Future<String> startNegotiation({
   addNotification(b,
       to: myUid == buyerId ? sellerId : buyerId,
       type: 'offer',
-      text: '${Me.company} بعتلك عرض: ${tons(qty)} ${c.name} بـ ${perTon(price)}',
+      text: '${Me.company} أرسل لك عرضاً: ${tons(qty)} ${c.name} بسعر ${perTon(price)}',
       kind: 'negotiation',
       target: ref.id);
   await b.commit();
@@ -90,9 +90,9 @@ Future<void> negotiate(Doc n, DealAction action, {int? price, int? qty}) async {
       type: action.name,
       text: switch (action) {
         DealAction.counter => '${Me.company} رد بسعر جديد: ${perTon(p)} على ${c.name}',
-        DealAction.accept => '${Me.company} وافق على ${perTon(p)} — ${c.name}. كمّلوا الطلبية',
+        DealAction.accept => '${Me.company} وافق على ${perTon(p)} لـ ${c.name}. أكملوا الطلبية',
         DealAction.decline => '${Me.company} رفض العرض على ${c.name}',
-        DealAction.cancel => '${Me.company} لغى التفاوض على ${c.name}',
+        DealAction.cancel => '${Me.company} ألغى التفاوض على ${c.name}',
       },
       kind: 'negotiation',
       target: n.id);
@@ -130,7 +130,7 @@ Future<String> createOrder(Doc n, {required String payment, required int dateMs,
   addNotification(b,
       to: d['sellerId'] as String,
       type: 'order',
-      text: 'طلبية جديدة من ${Me.company}: ${tons(qty)} ${Catalog.byId(d['materialId'] as String).name} — أكّدها',
+      text: 'طلبية جديدة من ${Me.company}: ${tons(qty)} ${Catalog.byId(d['materialId'] as String).name}. أكّدها',
       kind: 'order',
       target: ref.id);
   await b.commit();
@@ -145,9 +145,9 @@ Future<void> moveOrder(Doc o, String to) async {
       to: otherId(d),
       type: 'order-$to',
       text: switch (to) {
-        'confirmed' => '${Me.company} أكّد الطلبية — رقم تليفونه ظهر عندك',
-        'delivered' => '${Me.company} سجّل إن البضاعة اتسلمت',
-        _ => '${Me.company} لغى الطلبية',
+        'confirmed' => '${Me.company} أكّد الطلبية. رقم هاتفه يظهر لك الآن',
+        'delivered' => '${Me.company} سجّل أن البضاعة تم تسليمها',
+        _ => '${Me.company} ألغى الطلبية',
       },
       kind: 'order',
       target: o.id);

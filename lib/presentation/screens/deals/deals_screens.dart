@@ -16,31 +16,32 @@ import 'package:feedtech/services/queries.dart';
 import 'package:feedtech/services/verification_service.dart';
 import 'package:feedtech/shared/constants/app_constants.dart';
 import 'package:feedtech/shared/constants/app_theme.dart';
+import 'package:feedtech/shared/constants/egypt_places.dart';
 import 'package:feedtech/shared/utils/formatters.dart';
 
-/// "دورك ترد" / "مستني رد ..." / "اتفقتوا ✓" for a negotiation.
+/// "دورك ترد" / "مستني رد ..." / "اتفقتوا" for a negotiation.
 class StatusLine extends StatelessWidget {
   const StatusLine(this.n, {super.key});
   final Json n;
   @override
   Widget build(BuildContext context) => switch (n['status']) {
         'negotiating' => myTurn(n)
-            ? const Pill('دورك ترد على السعر ده', icon: Icons.reply, color: C.goldInk, bg: C.goldBg)
-            : Pill('مستني رد ${otherCompany(n)}', icon: Icons.hourglass_top, color: C.muted, bg: C.surface),
-        'agreed' => Pill(n['orderId'] == null ? 'اتفقتوا ✓ فاضل الطلبية' : 'اتفقتوا ✓ واتعملت طلبية', icon: Icons.handshake),
-        'declined' => const Pill('العرض اترفض', icon: Icons.block, color: C.red, bg: C.redBg),
-        _ => const Pill('التفاوض اتلغى', icon: Icons.cancel_outlined, color: C.muted, bg: C.surface),
+            ? const Pill('دورك للرد على هذا السعر', icon: Icons.reply, color: C.goldInk, bg: C.goldBg)
+            : Pill('بانتظار رد ${otherCompany(n)}', icon: Icons.hourglass_top, color: C.muted, bg: C.surface),
+        'agreed' => Pill(n['orderId'] == null ? 'تم الاتفاق. بقيت الطلبية' : 'تم الاتفاق. وأُنشئت الطلبية', icon: Icons.handshake),
+        'declined' => const Pill('تم رفض العرض', icon: Icons.block, color: C.red, bg: C.redBg),
+        _ => const Pill('تم إلغاء التفاوض', icon: Icons.cancel_outlined, color: C.muted, bg: C.surface),
       };
 }
 
 Future<void> acceptFlow(BuildContext context, Doc n) async {
   final d = n.data()!;
   final ok = await confirm(context,
-      'هتوافق على ${perTon(d['price'] as num)} لـ ${tons(d['qty'] as num)}؟\nالإجمالي ${fmt((d['price'] as num) * (d['qty'] as num))} جنيه',
-      yes: 'أيوه، موافق');
+      'هل توافق على ${perTon(d['price'] as num)} لـ ${tons(d['qty'] as num)}؟\nالإجمالي ${fmt((d['price'] as num) * (d['qty'] as num))} جنيه',
+      yes: 'نعم، موافق');
   if (!ok || !context.mounted) return;
   if (await attempt(context, () => negotiate(n, DealAction.accept)) && context.mounted) {
-    showDone(context, d['buyerId'] == myUid ? 'اتفقتوا ✓ كمّل الطلبية دلوقتي' : 'اتفقتوا ✓ مستنيين المصنع يكمّل الطلبية');
+    showDone(context, d['buyerId'] == myUid ? 'تم الاتفاق. أكمل الطلبية الآن' : 'تم الاتفاق. بانتظار أن يكمل المصنع الطلبية');
   }
 }
 
@@ -56,7 +57,7 @@ Future<void> counterFlow(BuildContext context, Doc n) async {
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.9),
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), shrinkWrap: true, children: [
-            Text('اعرض سعر تاني', style: tt(c).headlineSmall),
+            Text('اعرض سعراً آخر', style: tt(c).headlineSmall),
             Text('آخر سعر: ${perTon(d['price'] as num)}', style: tt(c).bodyMedium),
             const SizedBox(height: 12),
             NumberStepper(
@@ -72,7 +73,7 @@ Future<void> counterFlow(BuildContext context, Doc n) async {
             Text('الكمية', style: tt(c).titleMedium),
             NumberStepper(value: qty, step: 5, min: 1, unit: 'طن', onChanged: (x) => setSheet(() => qty = x)),
             const SizedBox(height: 16),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('ابعت السعر')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('أرسل السعر')),
           ]),
         ),
       ),
@@ -80,11 +81,11 @@ Future<void> counterFlow(BuildContext context, Doc n) async {
   );
   if (send != true || !context.mounted) return;
   if (await attempt(context, () => negotiate(n, DealAction.counter, price: price, qty: qty)) && context.mounted) {
-    showDone(context, 'بعتنا سعرك ✓ هيوصلك تنبيه لما يرد');
+    showDone(context, 'أرسلنا سعرك. سيصلك تنبيه عندما يرد');
   }
 }
 
-const _stepWords = {'offer': 'عرض', 'counter': 'سعر جديد', 'accept': 'وافق', 'decline': 'رفض', 'cancel': 'لغى'};
+const _stepWords = {'offer': 'عرض', 'counter': 'سعر جديد', 'accept': 'وافق', 'decline': 'رفض', 'cancel': 'ألغى'};
 
 /// One negotiation: summary, current price, the full history, and what this user can do now.
 class NegotiationScreen extends StatelessWidget {
@@ -100,7 +101,7 @@ class NegotiationScreen extends StatelessWidget {
         final lastMine = n['lastBy'] == myUid;
         bool can(DealAction a) => nextStatus(status, a, actorMadeLastOffer: lastMine) != null;
         return Scaffold(
-          appBar: AppBar(title: Text('مفاوضة ${c.name}')),
+          appBar: AppBar(title: Text('تفاوض على ${c.name}')),
           body: ListView(padding: const EdgeInsets.all(16), children: [
             Card(
               child: Padding(
@@ -108,12 +109,12 @@ class NegotiationScreen extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   InkWell(
                     onTap: () => open(context, ProfileScreen(uid: otherId(n))),
-                    child: InfoRow(iAmBuyer ? Icons.storefront : Icons.factory_outlined, iAmBuyer ? 'التاجر' : 'المصنع',
+                    child: InfoRow(iAmBuyer ? Icons.storefront : Icons.factory_outlined, iAmBuyer ? 'البائع' : 'المصنع',
                         otherCompany(n), verified: Verified.has(otherId(n))),
                   ),
-                  InfoRow(commodityIcon(c.icon), 'الخامة', '${c.name} ${specText(c.id, n['specs'] as Map?)}'),
+                  InfoRow(commodityIcon(c.icon), 'المنتج', '${c.name} ${specsText(n['specs'])}'),
                   InfoRow(Icons.event, 'التسليم', dayLabel(timeOf(n['deliveryDate']))),
-                  InfoRow(Icons.place_outlined, 'المكان', areaLabel(n['place'] as String)),
+                  InfoRow(Icons.place_outlined, 'المكان', placeLabel(n['place'] as String?)),
                 ]),
               ),
             ),
@@ -149,7 +150,7 @@ class NegotiationScreen extends StatelessWidget {
                           borderRadius: BorderRadius.circular(14),
                         ),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('${s.data()['by'] == myUid ? 'انت' : otherCompany(n)}: ${_stepWords[s.data()['kind']] ?? ''}',
+                          Text('${s.data()['by'] == myUid ? 'أنت' : otherCompany(n)}: ${_stepWords[s.data()['kind']] ?? ''}',
                               style: tt(context).titleSmall),
                           Text('${perTon(s.data()['price'] as num)} · ${tons(s.data()['qty'] as num)}', style: tt(context).bodyMedium),
                           if ((s.data()['note'] ?? '').toString().isNotEmpty) Text(s.data()['note'] as String, style: tt(context).bodyMedium),
@@ -168,14 +169,14 @@ class NegotiationScreen extends StatelessWidget {
                       onPressed: () => acceptFlow(context, doc), icon: const Icon(Icons.check), label: const Text('اقبل السعر')),
                 if (can(DealAction.counter)) ...[
                   const SizedBox(height: 8),
-                  OutlinedButton(onPressed: () => counterFlow(context, doc), child: const Text('اعرض سعر تاني')),
+                  OutlinedButton(onPressed: () => counterFlow(context, doc), child: const Text('اعرض سعراً آخر')),
                 ],
                 if (can(DealAction.decline))
                   TextButton(
                     onPressed: () async {
-                      if (await confirm(context, 'ترفض العرض ده؟') && context.mounted) {
+                      if (await confirm(context, 'هل ترفض هذا العرض؟') && context.mounted) {
                         if (await attempt(context, () => negotiate(doc, DealAction.decline)) && context.mounted) {
-                          showDone(context, 'رفضنا العرض');
+                          showDone(context, 'تم رفض العرض');
                         }
                       }
                     },
@@ -184,9 +185,9 @@ class NegotiationScreen extends StatelessWidget {
                 else if (can(DealAction.cancel))
                   TextButton(
                     onPressed: () async {
-                      if (await confirm(context, 'تسحب عرضك وتلغي التفاوض؟') && context.mounted) {
+                      if (await confirm(context, 'هل تسحب عرضك وتلغي التفاوض؟') && context.mounted) {
                         if (await attempt(context, () => negotiate(doc, DealAction.cancel)) && context.mounted) {
-                          showDone(context, 'لغينا التفاوض');
+                          showDone(context, 'تم إلغاء التفاوض');
                         }
                       }
                     },
@@ -200,9 +201,9 @@ class NegotiationScreen extends StatelessWidget {
                           ? FilledButton.icon(
                               onPressed: () => open(context, OrderFormScreen(nego: doc)),
                               icon: const Icon(Icons.receipt_long),
-                              label: const Text('كمّل الطلبية'),
+                              label: const Text('أكمل الطلبية'),
                             )
-                          : Text('مستنيين المصنع يكمّل الطلبية', style: tt(context).titleSmall, textAlign: TextAlign.center),
+                          : Text('بانتظار أن يكمل المصنع الطلبية', style: tt(context).titleSmall, textAlign: TextAlign.center),
               ]),
             ),
           ),
@@ -219,8 +220,8 @@ class NegotiationsScreen extends StatelessWidget {
           if (negos.isEmpty) {
             return const MessageView(
               icon: Icons.handshake_outlined,
-              title: 'مفيش مفاوضات لسه',
-              text: 'لما تبعت سعر على إعلان أو عرض على طلب هيظهر هنا',
+              title: 'لا توجد مفاوضات بعد',
+              text: 'عندما ترسل سعراً على إعلان أو عرضاً على طلب سيظهر هنا',
             );
           }
           // Waiting for me first, then the rest by latest activity.
@@ -231,10 +232,10 @@ class NegotiationsScreen extends StatelessWidget {
                 icon: commodityIcon(Catalog.byId(n.data()['materialId'] as String).icon),
                 title: '${otherCompany(n.data())} · ${Catalog.byId(n.data()['materialId'] as String).name}',
                 sub: '${perTon(n.data()['price'] as num)} · ${tons(n.data()['qty'] as num)} · ${switch (n.data()['status']) {
-                  'negotiating' => myTurn(n.data()) ? 'دورك ترد' : 'مستني رده',
-                  'agreed' => 'اتفقتوا ✓',
-                  'declined' => 'اترفض',
-                  _ => 'اتلغى',
+                  'negotiating' => myTurn(n.data()) ? 'دورك للرد' : 'بانتظار رده',
+                  'agreed' => 'تم الاتفاق',
+                  'declined' => 'مرفوض',
+                  _ => 'ملغى',
                 }}',
                 badge: myTurn(n.data()) ? 1 : 0,
                 onTap: () => open(context, NegotiationScreen(id: n.id)),
@@ -267,7 +268,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
             padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
             child: Row(children: [
               Expanded(child: InfoRow(icon, label, value)),
-              if (onChange != null) TextButton(onPressed: onChange, child: const Text('غيّر')),
+              if (onChange != null) TextButton(onPressed: onChange, child: const Text('تغيير')),
             ]),
           ),
         ),
@@ -280,7 +281,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (!ok) return;
-    showDone(context, 'تم إرسال الطلبية ✓ أول ما ${n['sellerCompany']} يأكدها هيظهرلك رقم تليفونه');
+    showDone(context, 'تم إرسال الطلبية. عندما يؤكدها ${n['sellerCompany']} يظهر لك رقم هاتفه');
     Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => OrderScreen(id: id!)));
   }
 
@@ -289,16 +290,16 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     final c = Catalog.byId(n['materialId'] as String);
     final qty = (n['qty'] as num).toInt(), price = (n['price'] as num).toInt();
     return Scaffold(
-      appBar: AppBar(title: const Text('كمّل الطلبية')),
+      appBar: AppBar(title: const Text('أكمل الطلبية')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        Text('راجع الطلبية وابعتها لـ ${n['sellerCompany']}', style: tt(context).titleMedium),
+        Text('راجع الطلبية وأرسلها إلى ${n['sellerCompany']}', style: tt(context).titleMedium),
         const SizedBox(height: 12),
-        _row(commodityIcon(c.icon), 'الخامة', '${c.name} ${specText(c.id, n['specs'] as Map?)}', null),
+        _row(commodityIcon(c.icon), 'المنتج', '${c.name} ${specsText(n['specs'])}', null),
         _row(Icons.inventory_2_outlined, 'الكمية', tons(qty), null),
         _row(Icons.sell_outlined, 'السعر المتفق عليه', perTon(price), null),
         _row(Icons.payments_outlined, 'الإجمالي', '${fmt(qty * price)} جنيه', null),
         _row(paymentIcons[_payment] ?? Icons.payments, 'الدفع', payments[_payment] ?? _payment, () async {
-          final p = await pickOption<String>(context, 'هتدفع إزاي؟',
+          final p = await pickOption<String>(context, 'كيف ستدفع؟',
               [for (final e in payments.entries) Opt(e.key, e.value, icon: paymentIcons[e.key])], _payment);
           if (p != null) setState(() => _payment = p);
         }),
@@ -317,9 +318,9 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
           );
           if (d != null) setState(() => _date = d);
         }),
-        _row(Icons.place_outlined, 'مكان التسليم', areaLabel(_place), () async {
-          final a = await pickOption<String>(context, 'مكان التسليم', areaOptions(), _place);
-          if (a != null) setState(() => _place = a);
+        _row(Icons.place_outlined, 'مكان التسليم', placeLabel(_place), () async {
+          final p = await pickPlace(context, gov: govOf(_place));
+          if (p != null) setState(() => _place = p.$2);
         }),
       ]),
       bottomNavigationBar: SafeArea(
@@ -329,7 +330,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
             onPressed: _busy ? null : _send,
             child: _busy
                 ? const SizedBox.square(dimension: 26, child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white))
-                : const Text('ابعت الطلبية'),
+                : const Text('أرسل الطلبية'),
           ),
         ),
       ),
@@ -355,7 +356,7 @@ class OrderScreen extends StatelessWidget {
             _Tracker(status),
             const SizedBox(height: 16),
             if (status == 'new')
-              Text(isSeller ? 'المصنع مستني تأكيدك.' : 'مستنيين ${o['sellerCompany']} يأكد الطلبية.',
+              Text(isSeller ? 'المصنع بانتظار تأكيدك.' : 'بانتظار أن يؤكد ${o['sellerCompany']} الطلبية.',
                   style: tt(context).titleMedium),
             if (status == 'confirmed' || status == 'delivered') _Contact(order: doc),
             const SizedBox(height: 12),
@@ -363,15 +364,15 @@ class OrderScreen extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(14),
                 child: Column(children: [
-                  InfoRow(isSeller ? Icons.factory_outlined : Icons.storefront, isSeller ? 'المصنع' : 'التاجر', otherCompany(o),
+                  InfoRow(isSeller ? Icons.factory_outlined : Icons.storefront, isSeller ? 'المصنع' : 'البائع', otherCompany(o),
                       verified: Verified.has(otherId(o))),
-                  InfoRow(commodityIcon(c.icon), 'الخامة', '${c.name} ${specText(c.id, o['specs'] as Map?)}'),
+                  InfoRow(commodityIcon(c.icon), 'المنتج', '${c.name} ${specsText(o['specs'])}'),
                   InfoRow(Icons.inventory_2_outlined, 'الكمية', tons(o['qty'] as num)),
                   InfoRow(Icons.sell_outlined, 'السعر', perTon(o['price'] as num)),
                   InfoRow(Icons.payments_outlined, 'الإجمالي', '${fmt(o['total'] as num)} جنيه'),
                   InfoRow(paymentIcons[o['payment']] ?? Icons.payments, 'الدفع', payments[o['payment']] ?? ''),
                   InfoRow(Icons.event, 'يوم التسليم', dayLabel(timeOf(o['deliveryDate']))),
-                  InfoRow(Icons.place_outlined, 'مكان التسليم', areaLabel(o['place'] as String)),
+                  InfoRow(Icons.place_outlined, 'مكان التسليم', placeLabel(o['place'] as String?)),
                 ]),
               ),
             ),
@@ -379,7 +380,7 @@ class OrderScreen extends StatelessWidget {
             OutlinedButton.icon(
               onPressed: () => open(context, NegotiationScreen(id: o['negotiationId'] as String)),
               icon: const Icon(Icons.history),
-              label: const Text('شوف سجل التفاوض'),
+              label: const Text('عرض سجل التفاوض'),
             ),
           ]),
           bottomNavigationBar: moves.isEmpty
@@ -392,23 +393,23 @@ class OrderScreen extends StatelessWidget {
                         if (m == 'cancelled')
                           TextButton(
                             onPressed: () async {
-                              if (await confirm(context, 'تلغي الطلبية دي؟ هنبلّغ ${otherCompany(o)}.') && context.mounted) {
+                              if (await confirm(context, 'هل تلغي هذه الطلبية؟ سنبلغ ${otherCompany(o)}.') && context.mounted) {
                                 if (await attempt(context, () => moveOrder(doc, m)) && context.mounted) {
-                                  showDone(context, 'لغينا الطلبية');
+                                  showDone(context, 'تم إلغاء الطلبية');
                                 }
                               }
                             },
-                            child: const Text('الغي الطلبية'),
+                            child: const Text('ألغِ الطلبية'),
                           )
                         else
                           FilledButton.icon(
                             onPressed: () async {
                               if (await attempt(context, () => moveOrder(doc, m)) && context.mounted) {
-                                showDone(context, m == 'confirmed' ? 'أكّدنا الطلبية ✓ رقم المصنع ظهرلك' : 'سجلنا إن البضاعة اتسلمت ✓');
+                                showDone(context, m == 'confirmed' ? 'تم تأكيد الطلبية. رقم المصنع يظهر لك الآن' : 'سجلنا تسليم البضاعة');
                               }
                             },
                             icon: Icon(m == 'confirmed' ? Icons.check : Icons.inventory),
-                            label: Text(m == 'confirmed' ? 'أكّد الطلبية' : 'البضاعة اتسلمت'),
+                            label: Text(m == 'confirmed' ? 'أكّد الطلبية' : 'تم تسليم البضاعة'),
                           ),
                     ]),
                   ),
@@ -423,7 +424,7 @@ class _Tracker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (status == 'cancelled') {
-      return const Pill('الطلبية دي اتلغت', icon: Icons.cancel_outlined, color: C.red, bg: C.redBg);
+      return const Pill('تم إلغاء هذه الطلبية', icon: Icons.cancel_outlined, color: C.red, bg: C.redBg);
     }
     const steps = ['new', 'confirmed', 'delivered'];
     final at = steps.indexOf(status);
@@ -482,8 +483,8 @@ class OrdersScreen extends StatelessWidget {
           if (orders.isEmpty) {
             return const MessageView(
               icon: Icons.local_shipping_outlined,
-              title: 'مفيش طلبيات لسه',
-              text: 'لما تتفق على سعر وتكمّل الطلبية هتظهر هنا',
+              title: 'لا توجد طلبيات بعد',
+              text: 'عندما تتفق على سعر وتكمل الطلبية ستظهر هنا',
             );
           }
           return ListView(padding: const EdgeInsets.all(16), children: [

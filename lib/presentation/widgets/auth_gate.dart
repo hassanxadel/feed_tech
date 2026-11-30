@@ -42,6 +42,12 @@ class _ProfileGateState extends State<ProfileGate> {
   late Future<void> _catalog = _load();
 
   @override
+  void initState() {
+    super.initState();
+    shellTab.value = 0; // every sign-in starts on the home tab
+  }
+
+  @override
   Widget build(BuildContext context) => FutureBuilder<void>(
         future: _catalog,
         builder: (context, c) {

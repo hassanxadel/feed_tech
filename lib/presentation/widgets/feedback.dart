@@ -26,7 +26,7 @@ void _snack(BuildContext context, String text, IconData icon, Color color) => Sc
   ));
 
 /// A yes/no question in plain words. Returns true only on "yes".
-Future<bool> confirm(BuildContext context, String question, {String yes = 'أيوه', String no = 'لأ، رجوع'}) async =>
+Future<bool> confirm(BuildContext context, String question, {String yes = 'نعم', String no = 'لا، رجوع'}) async =>
     await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -46,7 +46,7 @@ Future<bool> attempt(BuildContext context, Future<void> Function() write) async 
     await write();
     return true;
   } catch (_) {
-    if (context.mounted) showProblem(context, 'حصلت مشكلة ومحفظناش. اتأكد إن النت شغال وجرّب تاني.');
+    if (context.mounted) showProblem(context, 'حدثت مشكلة ولم يتم الحفظ. تأكد من الاتصال بالإنترنت وحاول مرة أخرى.');
     return false;
   }
 }
@@ -54,7 +54,7 @@ Future<bool> attempt(BuildContext context, Future<void> Function() write) async 
 // ── States ──────────────────────────────────────────────────────────────────
 
 class LoadingView extends StatelessWidget {
-  const LoadingView({super.key, this.text = 'لحظة واحدة…'});
+  const LoadingView({super.key, this.text = 'لحظة من فضلك…'});
   final String text;
   @override
   Widget build(BuildContext context) => Center(
@@ -99,9 +99,9 @@ class MessageView extends StatelessWidget {
 
 Widget errorView([VoidCallback? retry]) => MessageView(
       icon: Icons.wifi_off,
-      title: 'مش قادرين نجيب البيانات',
-      text: 'اتأكد إن النت شغال وجرّب تاني',
-      action: retry == null ? null : 'جرّب تاني',
+      title: 'تعذّر تحميل البيانات',
+      text: 'تأكد من الاتصال بالإنترنت وحاول مرة أخرى',
+      action: retry == null ? null : 'حاول مرة أخرى',
       onAction: retry,
     );
 
@@ -136,7 +136,7 @@ class LiveDoc extends StatelessWidget {
           if (!s.data!.exists) {
             return Scaffold(
                 appBar: AppBar(),
-                body: const MessageView(icon: Icons.search_off, title: 'الحاجة دي مبقتش موجودة'));
+                body: const MessageView(icon: Icons.search_off, title: 'هذا العنصر لم يعد موجوداً'));
           }
           return builder(context, s.data!);
         },

@@ -1,28 +1,38 @@
-// Fills Firestore with realistic Egyptian demo data for the last 30 days.
+// Fills Firestore with realistic Egyptian demo data: the 20-product catalogue, sellers and factories,
+// ads published today with 30 days of price history, requests, negotiations, orders, price requests,
+// notifications and the home banners.
 //
-//   cd tool && npm install && node seed.mjs
+//   cd tool && npm install && node seed.mjs              (the live project)
+//   cd tool && node seed.mjs --emulator                 (local emulators: firebase emulators:start)
 //
-// Before running: create both test accounts in the app (phone 01000000001 = buyer,
-// 01000000002 = seller, PIN 123456 for both) and finish sign-up, so their accounts exist.
+// Live project: first create both test accounts in the app (phone 01000000001 = buyer, 01000000002 =
+// seller, PIN 123456) and finish sign-up. The emulator run creates them itself.
 //
-// How it writes without an admin key: it signs in anonymously, deploys a temporary rule that
-// lets only that sign-in read/write, writes the data, and ALWAYS redeploys firestore.rules.
-// It deletes the old demo collections first (listings, rfqs, deals) and replaces all app data.
+// Only demo data is replaced (the seller_/buyer_ companies and the two test accounts, and everything
+// between them). Real users' profiles, ads, requests and deals are kept and moved to the new product ids.
+//
+// How it writes without an admin key: it signs in anonymously, opens a temporary rule that lets only that
+// sign-in read/write, writes the data, and ALWAYS restores firestore.rules.
 import { execSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { initializeApp } from 'firebase/app';
-import { getAuth, signInAnonymously } from 'firebase/auth';
 import {
-  Timestamp, collection, doc, getDoc, getDocs, getFirestore, setDoc, writeBatch,
+  connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signInAnonymously, signInWithEmailAndPassword, signOut,
+} from 'firebase/auth';
+import {
+  Timestamp, collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, setDoc, writeBatch,
 } from 'firebase/firestore';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
 const PROJECT = 'feedtech-fabe2';
+const EMU = process.argv.includes('--emulator');
 const BUYER_PHONE = '+201000000001';
 const SELLER_PHONE = '+201000000002';
+const TEST_PIN = '123456';
+const loginName = (e164) => `${e164.slice(1)}@phone.feedtech.app`;
 
 // ── Firebase (web config read from lib/firebase_options.dart) ───────────────
 const opts = readFileSync(join(root, 'lib/firebase_options.dart'), 'utf8');
@@ -30,13 +40,38 @@ const web = opts.slice(opts.indexOf('FirebaseOptions web'));
 const val = (k) => web.match(new RegExp(`${k}: '([^']+)'`))[1];
 const app = initializeApp({ apiKey: val('apiKey'), appId: val('appId'), projectId: val('projectId'), authDomain: val('authDomain') });
 const db = getFirestore(app);
+const auth = getAuth(app);
+if (EMU) {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 8085);
+}
 
-const deploy = (config) => execSync(
-  `firebase deploy --only firestore:rules --project ${PROJECT}${config ? ` --config "${config}"` : ''}`,
-  { cwd: root, stdio: 'inherit' });
+/** Puts rules in place: a temporary file on the emulator / live project, or firestore.rules when null. */
+async function useRules(content) {
+  if (EMU) {
+    const res = await fetch(`http://127.0.0.1:8085/emulator/v1/projects/${PROJECT}:securityRules`, {
+      method: 'PUT',
+      body: JSON.stringify({ rules: { files: [{ name: 'firestore.rules', content: content ?? readFileSync(join(root, 'firestore.rules'), 'utf8') }] } }),
+    });
+    if (!res.ok) throw new Error(`emulator rules: ${res.status} ${await res.text()}`);
+    return;
+  }
+  if (content) {
+    writeFileSync(join(here, 'seed.rules'), content);
+    writeFileSync(join(here, 'firebase.seed.json'), JSON.stringify({ firestore: { rules: 'seed.rules' } }));
+  }
+  execSync(`firebase deploy --only firestore:rules --project ${PROJECT}${content ? ` --config "${join(here, 'firebase.seed.json')}"` : ''}`,
+    { cwd: root, stdio: 'inherit' });
+}
+
+// ── Places: read from the app's own list so there is one source ─────────────
+const placesSrc = readFileSync(join(root, 'lib/shared/constants/egypt_places.dart'), 'utf8');
+const places = {};
+for (const m of placesSrc.matchAll(/'([^']+)':\s*\[([^\]]*)\]/g)) places[m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map((x) => x[1]);
+const govOf = (city) => places[city] ? city : (Object.entries(places).find(([, c]) => c.includes(city))?.[0] ?? '');
 
 // ── Deterministic randomness, dates ─────────────────────────────────────────
-let seed = 20261127;
+let seed = 20261130;
 const rand = () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const pick = (a) => a[Math.floor(rand() * a.length)];
 const now = new Date();
@@ -46,219 +81,246 @@ const hoursAgo = (h) => new Date(now.getTime() - h * 3600e3);
 const ts = (d) => Timestamp.fromDate(d);
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const r50 = (x) => Math.round(x / 50) * 50;
+const money = (x) => x.toLocaleString('en');
+const DAY = 24 * 3600e3;
 
-// ── Catalogue ───────────────────────────────────────────────────────────────
-const materials = {
-  soybean_meal: {
-    name: 'كسب صويا', icon: 'grain', order: 1, base: 24900,
-    specs: [
-      { key: 'protein', label: 'البروتين', kind: 'min', unit: '%', options: [44, 46, 48] },
-      { key: 'moisture', label: 'الرطوبة', kind: 'max', unit: '%', options: [11, 12, 12.5, 13] },
-      { key: 'origin', label: 'المنشأ', kind: 'choice', unit: '', options: ['محلي', 'مستورد'] },
-    ],
-    adj: (s) => (s.protein === 44 ? -900 : s.protein === 48 ? 700 : 0) + (s.origin === 'مستورد' ? 200 : 0) + (s.moisture >= 13 ? -150 : 0),
-  },
-  yellow_corn: {
-    name: 'ذرة صفراء', icon: 'grass', order: 2, base: 13950,
-    specs: [
-      { key: 'moisture', label: 'الرطوبة', kind: 'max', unit: '%', options: [12, 13, 14, 15] },
-      { key: 'origin', label: 'المنشأ', kind: 'choice', unit: '', options: ['برازيلي', 'أرجنتيني', 'أوكراني', 'أمريكي'] },
-    ],
-    adj: (s) => ({ 'أوكراني': -450, 'أمريكي': -100, 'أرجنتيني': 50 }[s.origin] ?? 0) + (s.moisture >= 15 ? -200 : 0),
-  },
-  soybeans: {
-    name: 'فول صويا', icon: 'eco', order: 3, base: 25800,
-    specs: [
-      { key: 'protein', label: 'البروتين', kind: 'min', unit: '%', options: [34, 35, 36, 37, 38] },
-      { key: 'moisture', label: 'الرطوبة', kind: 'max', unit: '%', options: [11, 12, 13, 14] },
-      { key: 'origin', label: 'المنشأ', kind: 'choice', unit: '', options: ['برازيلي', 'أرجنتيني', 'أمريكي', 'باراجواي'] },
-    ],
-    adj: (s) => (s.protein - 36) * 250 + (s.origin === 'أمريكي' ? 150 : 0),
-  },
-  bran: {
-    name: 'ردة (نخالة قمح)', icon: 'bran', order: 4, base: 14400,
-    specs: [
-      { key: 'type', label: 'النوع', kind: 'choice', unit: '', options: ['خشنة', 'ناعمة'] },
-      { key: 'moisture', label: 'الرطوبة', kind: 'max', unit: '%', options: [12, 13, 14] },
-    ],
-    adj: (s) => (s.type === 'ناعمة' ? -300 : 0),
-  },
-};
+// ── Catalogue: the product is the grade; prices are mid-November 2026 references per origin/type ──
+// packaging: how it is usually sold (صب أرضه = bulk, معبأ أرضه = bagged, معبأ واصل = delivered).
+const products = [
+  ['yellow_corn', 'ذرة صفراء', 'corn', { 'أرجنتيني': 14100, 'برازيلي': 14100, 'أوكراني': 13600, 'أمريكي': 13900 }, 'bulk'],
+  ['corn_flakes', 'كورن فليك', 'corn', { 'ذرة أرجنتيني': 15600 }, 'bulk'],
+  ['soybeans', 'بذرة الصويا', 'soy', { 'أمريكي': 26500 }, 'bulk'],
+  ['soybean_meal_44', 'كسب صويا 44%', 'meal', { 'محلي': 24200 }, 'bulk'],
+  ['soybean_meal_46', 'كسب صويا 46%', 'meal', { 'محلي': 25200 }, 'bulk'],
+  ['soybean_meal_47', 'كسب صويا 47%', 'meal', { 'مستورد': 25200 }, 'bulk'],
+  ['full_fat_soy', 'صويا فول فات', 'soy', { 'بذرة مستوردة': 27800, 'بذرة محلية': 27300 }, 'bagged'],
+  ['high_fat_soy_43', 'صويا هاي فات 43%', 'soy', { 'بذرة مستوردة': 26800, 'بذرة محلية': 26300 }, 'bagged'],
+  ['wheat_115', 'قمح 11.5%', 'wheat', { 'أوكراني': 16200, 'روسي': 16300 }, 'bulk'],
+  ['wheat_125', 'قمح 12.5%', 'wheat', { 'أوكراني': 16400, 'روسي': 16500 }, 'bulk'],
+  ['sunflower_meal_36', 'كسب عباد 36%', 'meal', { 'مستورد': 20000 }, 'bagged'],
+  ['ddgs', 'دي دي جي (DDGS)', 'meal', { 'أمريكي': 17500 }, 'bagged'],
+  ['bran', 'ردة', 'bran', { 'محلي': 13000 }, 'delivered'],
+  ['gluten', 'جلوتين', 'meal', { 'محلي': 42500, 'مستورد': 44000 }, 'bagged'],
+  ['flour', 'دقيق', 'flour', { '24': 19700, '27': 20100 }, 'delivered'],
+  ['soybean_oil', 'زيت صويا', 'oil', { 'خام': 76000, 'منزوع': 77000, 'مكرر': 82000 }, 'bulk'],
+  ['glutofeed', 'جلوتوفيد', 'meal', { 'محلي': 15200 }, 'bagged'],
+  ['olein_oil', 'زيت أولين', 'oil', { 'RBD': 70000 }, 'bulk'],
+  ['corn_oil', 'زيت ذرة', 'oil', { 'مكرر': 90000 }, 'bulk'],
+  ['sunflower_oil', 'زيت عباد', 'oil', { 'مكرر': 98000 }, 'bulk'],
+].map(([id, name, icon, refs, packaging], i) => ({ id, name, icon, refs, packaging, order: i + 1, origins: Object.keys(refs) }));
+const P = Object.fromEntries(products.map((p) => [p.id, p]));
 
-// Market trend per material: ~4.5% higher 30 days ago (October spike), easing with daily noise.
+// Old product ids (before this catalogue) → new ones, for real users' data.
+const migrateId = (id, specs) => id === 'soybean_meal'
+  ? ({ 44: 'soybean_meal_44', 48: 'soybean_meal_47' }[specs?.protein] ?? 'soybean_meal_46')
+  : id;
+
+// Prices were ~2.5% higher a month ago and have eased since (the 14 Nov bulletin shows −200 on most).
 const trend = {};
-for (const id of Object.keys(materials)) {
+for (const p of products) {
   const f = [];
-  f[29] = 1.045 + (rand() - 0.5) * 0.01;
-  for (let d = 28; d >= 0; d--) f[d] = f[d + 1] - 0.045 / 29 + (rand() - 0.5) * 0.008;
-  const today = f[0];
-  trend[id] = f.map((x) => x / today);
+  f[29] = 1.025 + (rand() - 0.5) * 0.01;
+  for (let d = 28; d >= 0; d--) f[d] = f[d + 1] - 0.025 / 29 + (rand() - 0.5) * 0.006;
+  trend[p.id] = f.map((x) => x / f[0]);
 }
 
 // ── Companies ───────────────────────────────────────────────────────────────
 const owners = ['محمد السيد', 'أحمد عبد الرحمن', 'محمود فتحي', 'حسن إبراهيم', 'خالد منصور', 'مصطفى عادل', 'عمرو سعيد',
   'إبراهيم الشافعي', 'طارق عبد العزيز', 'سامح نبيل', 'وليد حمدي', 'ياسر جمال', 'هشام رشاد', 'علي عبد الله', 'كريم صلاح'];
 const sellers = [
-  ['النيل للحبوب والأعلاف', 'السادات'], ['الشرق لتجارة الحبوب', 'العاشر من رمضان'], ['المتحدة للزيوت والأكساب', 'برج العرب'],
-  ['الأهرام للخامات', '6 أكتوبر'], ['الوادي الأخضر للتجارة', 'العبور'], ['السلام للأعلاف والحبوب', 'السادات'],
-  ['الإسكندرية للصويا', 'برج العرب'], ['المصرية لتجارة الذرة', 'العاشر من رمضان'], ['الفجر للخامات الزراعية', '6 أكتوبر'],
-  ['الرواد للاستيراد والتصدير', 'العبور'], ['الخير للحبوب', 'السادات'], ['الصفوة لكسب الصويا', 'برج العرب'],
-  ['العربي للتجارة والتوريدات', 'العاشر من رمضان'], ['البركة للخامات', 'العبور'], ['المستقبل للأعلاف', '6 أكتوبر'],
-  ['الحرمين للحبوب', 'السادات'], ['الجوهرة للاستيراد', 'برج العرب'], ['الريادة لتجارة الذرة', 'العبور'],
-].map(([company, area], i) => {
+  ['النيل للحبوب والأعلاف', 'السادات', ['yellow_corn', 'wheat_115', 'bran']],
+  ['الشرق لتجارة الحبوب', 'العاشر من رمضان', ['yellow_corn', 'corn_flakes', 'wheat_125']],
+  ['المتحدة للزيوت والأكساب', 'برج العرب', ['soybean_oil', 'soybean_meal_46', 'sunflower_oil']],
+  ['الأهرام للخامات', '6 أكتوبر', ['soybean_meal_44', 'gluten', 'glutofeed']],
+  ['الوادي الأخضر للتجارة', 'العبور', ['yellow_corn', 'ddgs', 'sunflower_meal_36']],
+  ['السلام للأعلاف والحبوب', 'السادات', ['soybean_meal_46', 'full_fat_soy', 'bran']],
+  ['الإسكندرية للصويا', 'برج العرب', ['soybeans', 'soybean_meal_47', 'high_fat_soy_43']],
+  ['المصرية لتجارة الذرة', 'العاشر من رمضان', ['yellow_corn', 'corn_flakes', 'corn_oil']],
+  ['الفجر للخامات الزراعية', '6 أكتوبر', ['bran', 'flour', 'wheat_115']],
+  ['الرواد للاستيراد والتصدير', 'العبور', ['soybeans', 'olein_oil', 'ddgs']],
+  ['الخير للحبوب', 'السادات', ['yellow_corn', 'wheat_125', 'flour']],
+  ['الصفوة لكسب الصويا', 'برج العرب', ['soybean_meal_44', 'soybean_meal_46', 'soybean_meal_47']],
+  ['العربي للتجارة والتوريدات', 'العاشر من رمضان', ['sunflower_meal_36', 'gluten', 'soybean_oil']],
+  ['البركة للخامات', 'العبور', ['glutofeed', 'bran', 'full_fat_soy']],
+  ['المستقبل للأعلاف', '6 أكتوبر', ['high_fat_soy_43', 'flour', 'corn_oil']],
+  ['الحرمين للحبوب', 'السادات', ['wheat_115', 'wheat_125', 'yellow_corn']],
+  ['الجوهرة للاستيراد', 'برج العرب', ['olein_oil', 'sunflower_oil', 'soybean_oil']],
+  ['الريادة لتجارة الذرة', 'العبور', ['yellow_corn', 'corn_flakes', 'ddgs']],
+].map(([company, area, sells], i) => {
   const kind = company.includes('تجارة') ? 'trader' : 'supplier'; // traders buy and sell
-  return { id: `seller_${String(i + 1).padStart(2, '0')}`, company, area, kind, role: kind === 'trader' ? 'both' : 'sell',
-    verified: i % 2 === 0, phone: `+2010000001${String(i + 10)}` };
+  return { id: `seller_${String(i + 1).padStart(2, '0')}`, company, area, gov: govOf(area), kind, role: kind === 'trader' ? 'both' : 'sell',
+    verified: i % 2 === 0, phone: `+2010000001${String(i + 10)}`, sells };
 });
 const buyers = [
   ['مصنع الريف للأعلاف', 'السادات'], ['مصنع الفيروز للأعلاف', 'العاشر من رمضان'], ['مصنع الأمل لأعلاف الدواجن', 'العبور'],
-  ['مصنع الصقر للأعلاف', '6 أكتوبر'], ['مصنع البحيرة للأعلاف', 'برج العرب'], ['مصنع الشروق للأعلاف', 'السادات'],
-  ['مصنع الندى لأعلاف المواشي', 'العاشر من رمضان'], ['مصنع الواحة للأعلاف', '6 أكتوبر'], ['مصنع الحصاد للأعلاف', 'العبور'],
-  ['مصنع الضحى للأعلاف السمكية', 'برج العرب'],
-].map(([company, area], i) => ({ id: `buyer_${String(i + 1).padStart(2, '0')}`, company, area, kind: 'factory', role: 'buy',
+  ['مصنع الصقر للأعلاف', '6 أكتوبر'], ['مصنع البحيرة للأعلاف', 'برج العرب'], ['مصنع الشروق للأعلاف', 'قويسنا'],
+  ['مصنع الندى لأعلاف المواشي', 'بلبيس'], ['مصنع الواحة للأعلاف', 'الشيخ زايد'], ['مصنع الحصاد للأعلاف', 'بنها'],
+  ['مصنع الضحى للأعلاف السمكية', 'كفر الشيخ'],
+].map(([company, area], i) => ({ id: `buyer_${String(i + 1).padStart(2, '0')}`, company, area, gov: govOf(area), kind: 'factory', role: 'buy',
   verified: i % 3 === 0, phone: `+2010000002${String(i + 10)}` }));
-
-// What each seller trades (the soybean-meal sellers come first so test-buyer offers have senders).
-const sells = ['soybean_meal', 'yellow_corn', 'soybean_meal', 'yellow_corn', 'bran', 'soybean_meal', 'soybeans', 'yellow_corn',
-  'bran', 'soybeans', 'yellow_corn', 'soybean_meal', 'bran', 'yellow_corn', 'soybean_meal', 'soybeans', 'yellow_corn', 'yellow_corn'];
-const second = { 1: 'bran', 3: 'soybean_meal', 6: 'soybean_meal', 9: 'yellow_corn', 12: 'yellow_corn', 15: 'soybean_meal' };
 
 // ── Writer ──────────────────────────────────────────────────────────────────
 const ops = [];
 const put = (path, data) => ops.push([path, data]);
 const newId = (col) => doc(collection(db, col)).id;
 
-async function commitAll() {
-  for (let i = 0; i < ops.length; i += 400) {
+async function commitAll(list) {
+  for (let i = 0; i < list.length; i += 400) {
     const b = writeBatch(db);
-    for (const [p, d] of ops.slice(i, i + 400)) b.set(doc(db, p), d);
+    for (const [p, d] of list.slice(i, i + 400)) d === null ? b.delete(doc(db, p)) : b.set(doc(db, p), d);
     await b.commit();
-    process.stdout.write(`  wrote ${Math.min(i + 400, ops.length)}/${ops.length}\r`);
+    process.stdout.write(`  ${Math.min(i + 400, list.length)}/${list.length}\r`);
   }
   console.log();
 }
 
-async function wipe() {
-  const sub = { users: ['private'], negotiations: ['steps'], orders: ['contacts'], deals: ['offers'], rfqs: ['quotes'] };
-  for (const col of ['listings', 'rfqs', 'deals', 'users', 'ads', 'priceHistory', 'dailyPrices', 'requests',
-    'negotiations', 'orders', 'notifications', 'photos', 'materials']) {
-    const snap = await getDocs(collection(db, col));
-    const refs = [];
-    for (const d of snap.docs) {
-      for (const s of sub[col] ?? []) (await getDocs(collection(d.ref, s))).forEach((x) => refs.push(x.ref));
-      refs.push(d.ref);
-    }
-    for (let i = 0; i < refs.length; i += 400) {
-      const b = writeBatch(db);
-      refs.slice(i, i + 400).forEach((r) => b.delete(r));
-      await b.commit();
-    }
-    if (refs.length) console.log(`  deleted ${refs.length} from ${col}`);
+/** Deletes demo data and moves real users' data to the new catalogue. [demo] = demo user ids. */
+async function cleanUp(demo) {
+  const isDemo = (id) => demo.has(id);
+  const del = [], fix = [];
+  const each = async (col, fn) => { for (const d of (await getDocs(collection(db, col))).docs) await fn(d); };
+  const sub = async (ref, name) => (await getDocs(collection(ref, name))).docs.map((x) => x.ref.path);
+  // Old demo collections and derived data are rebuilt from scratch.
+  for (const col of ['listings', 'rfqs', 'deals', 'dailyPrices', 'prices', 'materials', 'banners', '_seed']) {
+    await each(col, async (d) => { for (const s of ['offers', 'quotes']) del.push(...await sub(d.ref, s)); del.push(d.ref.path); });
   }
+  await each('users', async (d) => {
+    if (d.id.startsWith('seller_') || d.id.startsWith('buyer_')) { del.push(...await sub(d.ref, 'private'), d.ref.path); return; }
+    if (isDemo(d.id)) return; // the test accounts are rewritten
+    const u = d.data();
+    fix.push([d.ref.path, { ...u, gov: u.gov ?? govOf(u.area ?? ''), materials: [...new Set((u.materials ?? []).map((m) => migrateId(m)))] }]);
+  });
+  await each('ads', async (d) => {
+    const a = d.data();
+    if (isDemo(a.sellerId)) return del.push(d.ref.path);
+    fix.push([d.ref.path, { ...a, materialId: migrateId(a.materialId, a.specs), gov: a.gov ?? govOf(a.area ?? '') }]);
+  });
+  await each('priceHistory', async (d) => {
+    const h = d.data();
+    if (isDemo(h.sellerId)) return del.push(d.ref.path);
+    if (h.materialId === 'soybean_meal') fix.push([d.ref.path, { ...h, materialId: 'soybean_meal_46' }]);
+  });
+  await each('requests', async (d) => {
+    const r = d.data();
+    if (isDemo(r.buyerId)) return del.push(d.ref.path);
+    fix.push([d.ref.path, { ...r, materialId: migrateId(r.materialId, r.specs), gov: r.gov ?? govOf(r.area ?? '') }]);
+  });
+  for (const [col, kids] of [['negotiations', 'steps'], ['orders', 'contacts'], ['priceRequests', null]]) {
+    await each(col, async (d) => {
+      const x = d.data();
+      if ((x.parties ?? []).every(isDemo)) { if (kids) del.push(...await sub(d.ref, kids)); return del.push(d.ref.path); }
+      if (x.materialId) fix.push([d.ref.path, { ...x, materialId: migrateId(x.materialId, x.specs) }]);
+    });
+  }
+  await each('notifications', async (d) => { if (isDemo(d.data().to)) del.push(d.ref.path); });
+  console.log(`  deleting ${del.length} demo documents, updating ${fix.length} real ones`);
+  await commitAll([...del.map((p) => [p, null]), ...fix]);
 }
 
 // ── Data ────────────────────────────────────────────────────────────────────
 function build(buyerUid, sellerUid) {
-  const testBuyer = { id: buyerUid, company: 'مصنع النور للأعلاف', area: 'السادات', kind: 'factory', role: 'buy', phone: BUYER_PHONE,
-    name: 'الحاج محمود عبد الله', years: 18, about: 'مصنع أعلاف دواجن ومواشي بطاقة 200 طن في اليوم. بنشتري ذرة صفراء وكسب صويا وردة بشكل يومي.' };
-  const testSeller = { id: sellerUid, company: 'الدلتا لكسب الصويا', area: 'العاشر من رمضان', kind: 'supplier', role: 'sell', verified: true, phone: SELLER_PHONE,
-    name: 'م. أحمد سالم', years: 12, about: 'مصنع استخلاص زيت وكسب صويا. بنورّد كسب صويا 44% و46% وفول صويا مستورد لمصانع الأعلاف في الدلتا والقاهرة.' };
-  const company = Object.fromEntries([...sellers, ...buyers, testBuyer, testSeller].map((c) => [c.id, c]));
+  const testBuyer = { id: buyerUid, company: 'مصنع النور للأعلاف', area: 'السادات', gov: 'المنوفية', kind: 'factory', role: 'buy', phone: BUYER_PHONE,
+    name: 'الحاج محمود عبد الله', years: 18, about: 'مصنع أعلاف دواجن ومواشي بطاقة 200 طن يومياً. نشتري ذرة صفراء وكسب صويا وردة بشكل يومي.' };
+  const testSeller = { id: sellerUid, company: 'الدلتا لكسب الصويا', area: 'العاشر من رمضان', gov: 'الشرقية', kind: 'supplier', role: 'sell', verified: true,
+    phone: SELLER_PHONE, name: 'م. أحمد سالم', years: 12, sells: ['soybean_meal_46', 'soybean_meal_44', 'full_fat_soy', 'soybeans'],
+    about: 'مصنع استخلاص زيت وكسب صويا. نورّد كسب صويا 44% و46% وصويا فول فات لمصانع الأعلاف في الدلتا والقاهرة.' };
+  const all = [...sellers, ...buyers, testBuyer, testSeller];
+  const company = Object.fromEntries(all.map((c) => [c.id, c]));
 
-  for (const m of Object.entries(materials)) {
-    const [id, { name, icon, order, specs }] = m;
-    put(`materials/${id}`, { name, icon, order, specs });
-  }
+  for (const p of products) put(`materials/${p.id}`, { name: p.name, icon: p.icon, order: p.order, origins: p.origins });
 
-  const sellerMaterials = {};
-  sellers.forEach((s, i) => { sellerMaterials[s.id] = [sells[i], ...(second[i] ? [second[i]] : [])]; });
-  sellerMaterials[sellerUid] = ['soybean_meal', 'soybeans'];
-
-  for (const c of [...sellers, ...buyers, testBuyer, testSeller]) {
+  for (const c of all) {
     put(`users/${c.id}`, {
-      name: c.name ?? pick(owners), company: c.company, area: c.area, kind: c.kind, role: c.role,
+      name: c.name ?? pick(owners), company: c.company, area: c.area, gov: c.gov, kind: c.kind, role: c.role,
       ...(c.verified ? { verified: true, papers: 'approved' } : {}), // the test buyer is left unverified to show the invitation
-      materials: sellerMaterials[c.id] ?? [], gallery: [], about: c.about ?? '', years: c.years ?? 3 + Math.floor(rand() * 25),
+      materials: c.sells ?? [], gallery: [], about: c.about ?? '', years: c.years ?? 3 + Math.floor(rand() * 25),
       createdAt: ts(dayStart(40 + Math.floor(rand() * 60))),
     });
     put(`users/${c.id}/private/contact`, { phone: c.phone });
   }
 
-  // Ads with daily price updates for 30 days (+ the price history that feeds the charts).
+  // Ads: published today (still live), with a price for most of the last 30 days behind them.
   const ads = [];
-  const staleIdx = new Set([3, 9, 14, 20]);
-  const addAd = (sellerId, materialId, specs, o = {}) => {
-    const m = materials[materialId];
+  const addAd = (sellerId, materialId, o = {}) => {
+    const p = P[materialId];
     const id = newId('ads');
-    const offset = o.offset ?? (rand() - 0.5) * 0.03;
-    const last = o.lastDay ?? (staleIdx.has(ads.length) ? 3 + Math.floor(rand() * 4) : (rand() < 0.85 ? 0 : 1));
-    const qty = o.qty ?? 50 + 25 * Math.floor(rand() * 22);
+    const origin = o.origin ?? pick(p.origins);
+    const offset = o.offset ?? (rand() - 0.5) * 0.025;
+    const published = o.published ?? hoursAgo(0.3 + rand() * 7);
+    const qty = o.qty ?? (p.icon === 'oil' ? 20 + 10 * Math.floor(rand() * 8) : 50 + 25 * Math.floor(rand() * 18));
+    const priceOn = (d) => r50(p.refs[origin] * trend[materialId][d] * (1 + offset) + (rand() - 0.5) * 150);
     const history = [];
-    for (let d = 29; d >= last; d--) {
-      if (d !== last && rand() > 0.8) continue;
-      let at = new Date(dayStart(d).getTime() + (8 + rand() * 6) * 3600e3);
-      if (at > now) at = new Date(now.getTime() - (20 + rand() * 60) * 60e3);
-      const price = o.price && d === last ? o.price : r50((m.base + m.adj(specs)) * trend[materialId][d] * (1 + offset) + (rand() - 0.5) * 200);
-      history.push({ at, price });
+    for (let d = 29; d >= 1; d--) {
+      if (rand() > 0.85) continue;
+      history.push({ at: new Date(dayStart(d).getTime() + (8 + rand() * 6) * 3600e3), price: priceOn(d) });
     }
-    const lastH = history[history.length - 1];
-    const delivers = o.delivers ?? rand() < 0.6;
+    const today = o.price ?? priceOn(0);
+    history.push({ at: published, price: today });
+    const packaging = o.packaging ?? (rand() < 0.75 ? p.packaging : pick(['bulk', 'bagged', 'delivered']));
+    const hide = o.hide === true;
     const ad = {
-      sellerId, company: company[sellerId].company, area: company[sellerId].area, materialId, specs, qty,
-      minOrder: o.minOrder ?? pick([5, 10, 10, 25]),
-      price: lastH.price,
+      sellerId, company: company[sellerId].company, sellerLogo: null, area: company[sellerId].area, gov: company[sellerId].gov,
+      materialId, origin, specs: o.specs ?? '', packaging, qty, minOrder: o.minOrder ?? pick([5, 10, 10, 25]),
+      hidePrice: hide, price: hide ? null : today,
       payments: o.payments ?? ['cash', ...(rand() < 0.7 ? ['transfer'] : []), ...(rand() < 0.3 ? ['deferred'] : [])],
-      delivers, deliveryDays: delivers ? (o.deliveryDays ?? pick([0, 1, 1, 2, 3, 7])) : 0,
-      photos: [], notes: o.notes ?? '', active: true, priceAt: ts(lastH.at), createdAt: ts(dayStart(30)),
+      deliveryDays: packaging === 'delivered' ? (o.deliveryDays ?? pick([0, 1, 1, 2, 3])) : 0,
+      photos: [], notes: o.notes ?? '', active: true,
+      priceAt: ts(published), publishedAt: ts(published), expiresAt: ts(new Date(published.getTime() + DAY)), createdAt: ts(dayStart(30)),
     };
     put(`ads/${id}`, ad);
-    for (const h of history) put(`priceHistory/${newId('priceHistory')}`, { adId: id, sellerId, materialId, price: h.price, qty, at: ts(h.at) });
-    ads.push({ id, ad, history });
+    if (!hide) for (const h of history) put(`priceHistory/${newId('priceHistory')}`, { adId: id, sellerId, materialId, price: h.price, qty, at: ts(h.at) });
+    ads.push({ id, ad, history: hide ? [] : history });
     return { id, ad };
   };
-  const randomSpecs = (materialId) => Object.fromEntries(materials[materialId].specs.map((s) => {
-    if (s.kind === 'max') return [s.key, s.options[Math.floor(rand() * Math.min(3, s.options.length))]];
-    if (s.key === 'protein' && materialId === 'soybean_meal') return [s.key, pick([44, 46, 46, 46, 48])];
-    return [s.key, pick(s.options)];
-  }));
-  for (const s of sellers) for (const mId of sellerMaterials[s.id]) addAd(s.id, mId, randomSpecs(mId));
-  const sellerAd46 = addAd(sellerUid, 'soybean_meal', { protein: 46, moisture: 12, origin: 'محلي' },
-    { lastDay: 0, qty: 300, minOrder: 10, payments: ['cash', 'transfer', 'deferred'], delivers: true, deliveryDays: 1, offset: -0.004,
-      notes: 'التحميل من المصنع في العاشر من رمضان، ومعاه شهادة تحليل.' });
-  addAd(sellerUid, 'soybeans', { protein: 36, moisture: 12, origin: 'برازيلي' },
-    { lastDay: 3, qty: 120, minOrder: 25, payments: ['cash', 'transfer'], delivers: false });
+  const specsFor = { meal: 'رطوبة 12%، نظيف، معه شهادة تحليل', corn: 'رطوبة 14% كحد أقصى، نسبة كسر قليلة', wheat: 'نظيف من الشوائب، رطوبة 12%', oil: 'حموضة منخفضة، التسليم في تنكات' };
+  sellers.forEach((s, i) => s.sells.forEach((m, j) => addAd(s.id, m, {
+    specs: rand() < 0.5 ? (specsFor[P[m].icon] ?? '') : '',
+    hide: (i === 3 && j === 1) || (i === 9 && j === 1) || (i === 13 && j === 0), // gluten, olein, glutofeed: "السعر عند الطلب"
+  })));
+  const S = sellerUid, B = buyerUid;
+  const sellerAd46 = addAd(S, 'soybean_meal_46', { origin: 'محلي', qty: 300, minOrder: 10, payments: ['cash', 'transfer', 'deferred'], packaging: 'bulk',
+    offset: -0.004, published: hoursAgo(1), specs: 'بروتين 46%، رطوبة 12%، ألياف 5%', notes: 'التحميل من المصنع في العاشر من رمضان، ومعه شهادة تحليل.' });
+  addAd(S, 'soybean_meal_44', { origin: 'محلي', qty: 150, packaging: 'bulk', published: hoursAgo(21), specs: 'بروتين 44%، رطوبة 12.5%' }); // expires in 3 hours
+  const hiddenAd = addAd(S, 'full_fat_soy', { origin: 'بذرة مستوردة', qty: 80, packaging: 'bagged', hide: true, published: hoursAgo(2) });
+  addAd(S, 'soybeans', { origin: 'أمريكي', qty: 120, minOrder: 25, payments: ['cash', 'transfer'], packaging: 'bulk', published: hoursAgo(30) }); // expired
 
-  // Daily averages: each ad's latest price as of that day, if updated within 48 hours.
-  for (const mId of Object.keys(materials)) {
+  // Daily averages per product: each priced ad's latest price as of that day, if set within 48 hours.
+  for (const p of products) {
+    const days = {};
     for (let d = 29; d >= 0; d--) {
       const asOf = d === 0 ? now : new Date(dayStart(d - 1).getTime() - 1);
       const prices = [];
-      for (const a of ads.filter((x) => x.ad.materialId === mId)) {
+      for (const a of ads.filter((x) => x.ad.materialId === p.id)) {
         const h = a.history.filter((x) => x.at <= asOf).pop();
-        if (h && asOf - h.at <= 48 * 3600e3) prices.push(h.price);
+        if (h && asOf - h.at <= 2 * DAY && (d > 0 || asOf < new Date(a.ad.expiresAt.toMillis()))) prices.push(h.price);
       }
-      if (!prices.length) continue;
-      const day = dayKey(dayStart(d));
-      put(`dailyPrices/${mId}_${day}`, {
-        materialId: mId, day, avg: Math.round(prices.reduce((a, b) => a + b, 0) / prices.length / 10) * 10,
-        min: Math.min(...prices), max: Math.max(...prices), count: prices.length, at: ts(asOf),
-      });
+      if (prices.length) days[dayKey(dayStart(d))] = Math.round(prices.reduce((x, y) => x + y, 0) / prices.length / 10) * 10;
     }
+    put(`prices/${p.id}`, { days });
   }
 
-  // Requests, negotiations (with their full history), orders, notifications.
+  // Home banners (FeedTech's own; paid banners can be added the same way).
+  [
+    ['banners/prices.jpg', 'كل أسعار الأعلاف في جيبك', 'متوسط سعر 20 منتجاً يومياً', 'شاهد الأسعار', 'app:prices', 'حبوب ذرة صفراء'],
+    ['banners/request.jpg', 'اطلب مرة واحدة والعروض تصلك', 'اكتب طلبك وتصلك الأسعار', 'اطلب بضاعة', 'app:request', 'أجولة حبوب في مخزن'],
+    ['banners/sell.jpg', 'اعرض بضاعتك لكل المصانع', 'يراه المشترون في كل المحافظات', 'اعرض بضاعتك', 'app:sell', 'شاحنة تنقل الحبوب'],
+  ].forEach(([image, title, sub, button, link, alt], i) => put(`banners/b${i + 1}`, { image, title, sub, button, link, alt, order: i + 1, active: true }));
+
+  // Requests, negotiations (with their full history), orders, price requests, notifications.
   const note = (to, from, type, text, kind, target, read, hours) =>
     put(`notifications/${newId('notifications')}`, { to, from, type, text, kind, target, read, at: ts(hoursAgo(hours)) });
-  const request = (buyerId, materialId, qty, specs, budget, inDays, payment, o = {}) => {
+  const request = (buyerId, materialId, qty, budget, inDays, payment, o = {}) => {
     const id = newId('requests');
+    const c = company[buyerId];
     put(`requests/${id}`, {
-      buyerId, company: company[buyerId].company, area: o.area ?? company[buyerId].area, materialId, qty, specs, budget,
-      deliveryDate: ts(daysAhead(inDays)), payment, notes: o.notes ?? '', open: o.open ?? true, createdAt: ts(hoursAgo(o.hoursAgo ?? 5)),
+      buyerId, company: c.company, area: c.area, gov: c.gov, materialId, origin: o.origin ?? null, qty, specs: o.specs ?? '',
+      packaging: o.packaging ?? P[materialId].packaging, budget, deliveryDate: ts(daysAhead(inDays)), payment, notes: o.notes ?? '',
+      open: o.open ?? true, createdAt: ts(hoursAgo(o.hoursAgo ?? 5)),
     });
     return id;
   };
   // steps: [[by, kind, price, qty, hoursAgo]]
-  const negotiation = (buyerId, sellerId, materialId, specs, steps, o = {}) => {
+  const negotiation = (buyerId, sellerId, materialId, steps, o = {}) => {
     const id = newId('negotiations');
     let price = steps[0][2], qty = steps[0][3], lastBy = steps[0][0], status = 'negotiating';
     for (const [by, kind, p, q] of steps) {
@@ -267,21 +329,20 @@ function build(buyerUid, sellerUid) {
       if (kind === 'decline') status = 'declined';
       if (kind === 'cancel') status = 'cancelled';
     }
-    const at = ts(hoursAgo(steps[steps.length - 1][4]));
     put(`negotiations/${id}`, {
       buyerId, sellerId, parties: [buyerId, sellerId], buyerCompany: company[buyerId].company, sellerCompany: company[sellerId].company,
-      materialId, specs, price, qty, deliveryDate: ts(daysAhead(o.inDays ?? 3)), payment: o.payment ?? 'cash',
+      materialId, specs: o.specs ?? '', price, qty, deliveryDate: ts(daysAhead(o.inDays ?? 3)), payment: o.payment ?? 'cash',
       place: o.place ?? company[buyerId].area, note: '', ...(o.requestId ? { requestId: o.requestId } : {}), ...(o.adId ? { adId: o.adId } : {}),
-      ...(o.orderId ? { orderId: o.orderId } : {}), status, lastBy, createdAt: ts(hoursAgo(steps[0][4])), updatedAt: at,
+      ...(o.orderId ? { orderId: o.orderId } : {}), status, lastBy, createdAt: ts(hoursAgo(steps[0][4])), updatedAt: ts(hoursAgo(steps[steps.length - 1][4])),
     });
     for (const [by, kind, p, q, h] of steps) put(`negotiations/${id}/steps/${newId('steps')}`, { by, kind, price: p, qty: q, note: '', at: ts(hoursAgo(h)) });
     return id;
   };
-  const order = (negoId, buyerId, sellerId, materialId, specs, qty, price, status, o = {}) => {
+  const order = (negoId, buyerId, sellerId, materialId, qty, price, status, o = {}) => {
     const id = o.id;
     put(`orders/${id}`, {
       negotiationId: negoId, buyerId, sellerId, parties: [buyerId, sellerId], buyerCompany: company[buyerId].company,
-      sellerCompany: company[sellerId].company, materialId, specs, qty, price, total: qty * price, payment: o.payment ?? 'transfer',
+      sellerCompany: company[sellerId].company, materialId, specs: '', qty, price, total: qty * price, payment: o.payment ?? 'transfer',
       deliveryDate: ts(o.delivery ?? daysAhead(3)), place: company[buyerId].area, status,
       createdAt: ts(hoursAgo(o.hoursAgo ?? 30)), updatedAt: ts(hoursAgo((o.hoursAgo ?? 30) - 2)),
     });
@@ -289,89 +350,120 @@ function build(buyerUid, sellerUid) {
     if (status !== 'new') put(`orders/${id}/contacts/${sellerId}`, { phone: company[sellerId].phone });
     return id;
   };
-  const B = buyerUid, S = sellerUid;
-  const mealSellers = sellers.filter((s) => sellerMaterials[s.id].includes('soybean_meal'));
-  const cornSellers = sellers.filter((s) => sellerMaterials[s.id].includes('yellow_corn'));
-  const branSellers = sellers.filter((s) => sellerMaterials[s.id].includes('bran'));
+  const sellersOf = (m) => sellers.filter((s) => s.sells.includes(m));
+  const priceOf = (sellerId, m) => ads.find((a) => a.ad.sellerId === sellerId && a.ad.materialId === m)?.ad.price ?? P[m].refs[P[m].origins[0]];
 
   // Test buyer: 70 t soybean meal 46% — three offers to compare.
-  const r1 = request(B, 'soybean_meal', 70, { protein: 46, moisture: null, origin: null }, 24800, 2, 'transfer',
-    { notes: 'مطلوب شهادة تحليل مع الشحنة', hoursAgo: 9 });
-  [[mealSellers[0], 24950, 6, false], [mealSellers[3], 24700, 4, false], [mealSellers[1], 25200, 2, true]].forEach(([s, p, h, unread]) => {
-    const n = negotiation(B, s.id, 'soybean_meal', { protein: 46, moisture: 12, origin: 'محلي' }, [[s.id, 'offer', p, 70, h]],
-      { requestId: r1, inDays: 2, payment: 'transfer' });
-    note(B, s.id, 'offer', `${s.company} بعتلك عرض: 70 طن كسب صويا بـ ${p.toLocaleString('en')} جنيه للطن`, 'negotiation', n, !unread, h);
+  const meal = sellersOf('soybean_meal_46');
+  const r1 = request(B, 'soybean_meal_46', 70, 25100, 2, 'transfer', { notes: 'مطلوب شهادة تحليل مع الشحنة', hoursAgo: 9, specs: 'رطوبة 12% كحد أقصى' });
+  [[meal[0], 25250, 6, false], [meal[1], 25000, 4, false], [meal[2], 25450, 2, true]].forEach(([s, p, h, unread]) => {
+    const n = negotiation(B, s.id, 'soybean_meal_46', [[s.id, 'offer', p, 70, h]], { requestId: r1, inDays: 2, payment: 'transfer' });
+    note(B, s.id, 'offer', `${s.company} أرسل لك عرضاً: 70 طن كسب صويا 46% بسعر ${money(p)} جنيه للطن`, 'negotiation', n, !unread, h);
   });
-  // Test buyer: 100 t corn — the buyer countered, waiting for the seller.
-  const r2 = request(B, 'yellow_corn', 100, { moisture: 14, origin: null }, 13800, 7, 'cash', { hoursAgo: 30 });
-  negotiation(B, cornSellers[0].id, 'yellow_corn', { moisture: 13, origin: 'برازيلي' },
-    [[cornSellers[0].id, 'offer', 13950, 100, 26], [B, 'counter', 13750, 100, 20]], { requestId: r2, inDays: 7 });
+  // Test buyer: 100 t yellow corn (any origin) — the buyer countered, waiting for the seller.
+  const corn = sellersOf('yellow_corn');
+  const r2 = request(B, 'yellow_corn', 100, 13900, 7, 'cash', { hoursAgo: 30 });
+  negotiation(B, corn[0].id, 'yellow_corn', [[corn[0].id, 'offer', 14050, 100, 26], [B, 'counter', 13850, 100, 20]], { requestId: r2, inDays: 7 });
   // Test buyer agreed on a bran ad; the order is still to be completed.
-  const branAd = ads.find((a) => a.ad.sellerId === branSellers[0].id);
-  const nb = negotiation(B, branSellers[0].id, 'bran', branAd.ad.specs,
-    [[B, 'offer', branAd.ad.price - 200, 40, 7], [branSellers[0].id, 'accept', branAd.ad.price - 200, 40, 3]], { adId: branAd.id, inDays: 4 });
-  note(B, branSellers[0].id, 'accept', `${branSellers[0].company} وافق على ${(branAd.ad.price - 200).toLocaleString('en')} جنيه للطن — ردة. كمّلوا الطلبية`, 'negotiation', nb, false, 3);
+  const branSeller = sellersOf('bran')[0];
+  const branAd = ads.find((a) => a.ad.sellerId === branSeller.id && a.ad.materialId === 'bran');
+  const nb = negotiation(B, branSeller.id, 'bran', [[B, 'offer', branAd.ad.price - 200, 40, 7], [branSeller.id, 'accept', branAd.ad.price - 200, 40, 3]],
+    { adId: branAd.id, inDays: 4 });
+  note(B, branSeller.id, 'accept', `${branSeller.company} وافق على ${money(branAd.ad.price - 200)} جنيه للطن لـ ردة. أكملوا الطلبية`, 'negotiation', nb, false, 3);
+  // Test buyer asked the price of a hidden-price ad (glutofeed) and got an answer.
+  const glutofeedAd = ads.find((a) => a.ad.materialId === 'glutofeed' && a.ad.hidePrice);
+  const qB = `${glutofeedAd.id}_${B}`;
+  put(`priceRequests/${qB}`, { adId: glutofeedAd.id, sellerId: glutofeedAd.ad.sellerId, buyerId: B, parties: [B, glutofeedAd.ad.sellerId],
+    buyerCompany: testBuyer.company, sellerCompany: glutofeedAd.ad.company, materialId: 'glutofeed', status: 'answered', price: 15100,
+    askedAt: ts(hoursAgo(5)), answeredAt: ts(hoursAgo(4)) });
+  note(B, glutofeedAd.ad.sellerId, 'price-reply', `${glutofeedAd.ad.company} أرسل لك سعر جلوتوفيد: 15,100 جنيه للطن`, 'priceRequest', qB, false, 4);
 
-  // Test seller: requests waiting in the feed, a counter-offer and an offer on the ad to answer.
-  const r3 = request(buyers[0].id, 'soybean_meal', 50, { protein: 44, moisture: null, origin: null }, 23900, 3, 'cash', { hoursAgo: 4 });
-  const r4 = request(buyers[2].id, 'soybeans', 30, { protein: null, moisture: 12, origin: 'برازيلي' }, 25700, 7, 'transfer', { hoursAgo: 11 });
-  note(S, buyers[0].id, 'request', `${buyers[0].company} محتاج 50 طن كسب صويا — قدّم عرضك`, 'request', r3, false, 4);
-  note(S, buyers[2].id, 'request', `${buyers[2].company} محتاج 30 طن فول صويا — قدّم عرضك`, 'request', r4, false, 11);
-  const r5 = request(buyers[1].id, 'soybean_meal', 40, { protein: 46, moisture: null, origin: null }, 24600, 2, 'deferred', { hoursAgo: 20 });
-  const n5 = negotiation(buyers[1].id, S, 'soybean_meal', { protein: 46, moisture: 12, origin: 'محلي' },
-    [[S, 'offer', 24850, 40, 18], [buyers[1].id, 'counter', 24600, 40, 2]], { requestId: r5, inDays: 2, payment: 'deferred' });
-  note(S, buyers[1].id, 'counter', `${buyers[1].company} رد بسعر جديد: 24,600 جنيه للطن على كسب صويا`, 'negotiation', n5, false, 2);
-  const n6 = negotiation(buyers[3].id, S, 'soybean_meal', sellerAd46.ad.specs, [[buyers[3].id, 'offer', 24500, 40, 1]], { adId: sellerAd46.id, inDays: 3 });
-  note(S, buyers[3].id, 'offer', `${buyers[3].company} بعتلك عرض: 40 طن كسب صويا بـ 24,500 جنيه للطن`, 'negotiation', n6, false, 1);
+  // Test seller: requests to quote, a counter-offer and an offer on the ad to answer, a price request.
+  const r3 = request(buyers[0].id, 'soybean_meal_44', 50, 24000, 3, 'cash', { hoursAgo: 4 });
+  const r4 = request(buyers[2].id, 'full_fat_soy', 30, 27500, 7, 'transfer', { hoursAgo: 11, origin: 'بذرة مستوردة' });
+  note(S, buyers[0].id, 'request', `${buyers[0].company} يطلب 50 طن كسب صويا 44%. أرسل عرضك`, 'request', r3, false, 4);
+  note(S, buyers[2].id, 'request', `${buyers[2].company} يطلب 30 طن صويا فول فات. أرسل عرضك`, 'request', r4, false, 11);
+  const r5 = request(buyers[1].id, 'soybean_meal_46', 40, 25000, 2, 'deferred', { hoursAgo: 20 });
+  const n5 = negotiation(buyers[1].id, S, 'soybean_meal_46', [[S, 'offer', 25150, 40, 18], [buyers[1].id, 'counter', 24950, 40, 2]],
+    { requestId: r5, inDays: 2, payment: 'deferred' });
+  note(S, buyers[1].id, 'counter', `${buyers[1].company} رد بسعر جديد: 24,950 جنيه للطن على كسب صويا 46%`, 'negotiation', n5, false, 2);
+  const n6 = negotiation(buyers[3].id, S, 'soybean_meal_46', [[buyers[3].id, 'offer', 24900, 40, 1]], { adId: sellerAd46.id, inDays: 3 });
+  note(S, buyers[3].id, 'offer', `${buyers[3].company} أرسل لك عرضاً: 40 طن كسب صويا 46% بسعر 24,900 جنيه للطن`, 'negotiation', n6, false, 1);
+  const qS = `${hiddenAd.id}_${buyers[4].id}`;
+  put(`priceRequests/${qS}`, { adId: hiddenAd.id, sellerId: S, buyerId: buyers[4].id, parties: [buyers[4].id, S],
+    buyerCompany: buyers[4].company, sellerCompany: testSeller.company, materialId: 'full_fat_soy', status: 'asked', askedAt: ts(hoursAgo(1)) });
+  note(S, buyers[4].id, 'price-request', `${buyers[4].company} يطلب سعر صويا فول فات. أرسل له سعرك`, 'priceRequest', qS, false, 1);
 
   // Orders: confirmed between the test accounts, a new one for the seller to confirm, a delivered one for the buyer.
   const o1 = newId('orders');
-  const n7 = negotiation(B, S, 'soybean_meal', sellerAd46.ad.specs,
-    [[B, 'offer', 24500, 40, 52], [S, 'counter', 24700, 40, 50], [B, 'accept', 24700, 40, 49]], { adId: sellerAd46.id, orderId: o1, payment: 'transfer' });
-  order(n7, B, S, 'soybean_meal', sellerAd46.ad.specs, 40, 24700, 'confirmed', { id: o1, hoursAgo: 48, delivery: daysAhead(2) });
-  note(B, S, 'order-confirmed', `${testSeller.company} أكّد الطلبية — رقم تليفونه ظهر عندك`, 'order', o1, true, 45);
+  const n7 = negotiation(B, S, 'soybean_meal_46', [[B, 'offer', 25000, 40, 52], [S, 'counter', 25150, 40, 50], [B, 'accept', 25150, 40, 49]],
+    { adId: sellerAd46.id, orderId: o1, payment: 'transfer' });
+  order(n7, B, S, 'soybean_meal_46', 40, 25150, 'confirmed', { id: o1, hoursAgo: 48, delivery: daysAhead(2) });
+  note(B, S, 'order-confirmed', `${testSeller.company} أكّد الطلبية. رقم هاتفه يظهر لك الآن`, 'order', o1, true, 45);
   const o2 = newId('orders');
-  const soyAd = ads.find((a) => a.ad.sellerId === S && a.ad.materialId === 'soybeans');
-  const n8 = negotiation(buyers[8].id, S, 'soybeans', soyAd.ad.specs,
-    [[buyers[8].id, 'offer', 25700, 25, 8], [S, 'counter', 25900, 25, 6], [buyers[8].id, 'accept', 25900, 25, 5]], { adId: soyAd.id, orderId: o2 });
-  order(n8, buyers[8].id, S, 'soybeans', soyAd.ad.specs, 25, 25900, 'new', { id: o2, hoursAgo: 4, payment: 'cash' });
-  note(S, buyers[8].id, 'order', `طلبية جديدة من ${buyers[8].company}: 25 طن فول صويا — أكّدها`, 'order', o2, false, 4);
-  const r0 = request(B, 'yellow_corn', 60, { moisture: 14, origin: null }, 14300, 1, 'transfer', { open: false, hoursAgo: 14 * 24 });
+  const n8 = negotiation(buyers[8].id, S, 'soybean_meal_44', [[buyers[8].id, 'offer', 24000, 25, 8], [S, 'counter', 24150, 25, 6], [buyers[8].id, 'accept', 24150, 25, 5]],
+    { orderId: o2 });
+  order(n8, buyers[8].id, S, 'soybean_meal_44', 25, 24150, 'new', { id: o2, hoursAgo: 4, payment: 'cash' });
+  note(S, buyers[8].id, 'order', `طلبية جديدة من ${buyers[8].company}: 25 طن كسب صويا 44%. أكّدها`, 'order', o2, false, 4);
+  const r0 = request(B, 'yellow_corn', 60, 14300, 1, 'transfer', { open: false, hoursAgo: 14 * 24, origin: 'برازيلي' });
   const kheir = sellers.find((s) => s.company === 'الخير للحبوب');
   const o3 = newId('orders');
-  const n9 = negotiation(B, kheir.id, 'yellow_corn', { moisture: 13, origin: 'برازيلي' },
-    [[kheir.id, 'offer', 14350, 60, 14 * 24 - 2], [B, 'counter', 14200, 60, 14 * 24 - 5], [kheir.id, 'accept', 14200, 60, 14 * 24 - 6]],
+  const n9 = negotiation(B, kheir.id, 'yellow_corn', [[kheir.id, 'offer', 14450, 60, 14 * 24 - 2], [B, 'counter', 14300, 60, 14 * 24 - 5], [kheir.id, 'accept', 14300, 60, 14 * 24 - 6]],
     { requestId: r0, orderId: o3, payment: 'transfer' });
-  order(n9, B, kheir.id, 'yellow_corn', { moisture: 13, origin: 'برازيلي' }, 60, 14200, 'delivered', { id: o3, hoursAgo: 13 * 24, delivery: dayStart(12) });
+  order(n9, B, kheir.id, 'yellow_corn', 60, 14300, 'delivered', { id: o3, hoursAgo: 13 * 24, delivery: dayStart(12) });
 
   // Other market activity (not shown to the test accounts, but makes the market realistic).
-  const others = [
-    [buyers[4].id, 'yellow_corn', 150, { moisture: 14, origin: null }, 13700, 5, 'cash'],
-    [buyers[5].id, 'bran', 30, { type: 'خشنة', moisture: null }, 14200, 3, 'cash'],
-    [buyers[6].id, 'yellow_corn', 80, { moisture: 13, origin: 'أرجنتيني' }, 14000, 2, 'transfer'],
-    [buyers[7].id, 'soybean_meal', 60, { protein: 46, moisture: 12, origin: null }, 24700, 4, 'transfer'],
-    [buyers[9].id, 'bran', 20, { type: null, moisture: 13 }, 14100, 7, 'deferred'],
-  ];
-  others.forEach(([b, m, q, sp, budget, d, pay], i) => {
-    const rid = request(b, m, q, sp, budget, d, pay, { hoursAgo: 3 + i * 7 });
-    const s = (m === 'yellow_corn' ? cornSellers : m === 'bran' ? branSellers : mealSellers)[i % 2 + 1];
-    negotiation(b, s.id, m, randomSpecs(m), [[s.id, 'offer', r50(budget * 1.01), q, 2 + i * 6]], { requestId: rid, inDays: d, payment: pay });
+  [
+    [buyers[4].id, 'yellow_corn', 150, 13800, 5, 'cash', { origin: 'أوكراني' }],
+    [buyers[5].id, 'bran', 30, 12900, 3, 'cash', {}],
+    [buyers[6].id, 'wheat_115', 80, 16200, 2, 'transfer', { origin: 'روسي' }],
+    [buyers[7].id, 'soybean_meal_46', 60, 25100, 4, 'transfer', {}],
+    [buyers[9].id, 'sunflower_meal_36', 20, 19900, 7, 'deferred', {}],
+  ].forEach(([b, m, q, budget, d, pay, o], i) => {
+    const rid = request(b, m, q, budget, d, pay, { hoursAgo: 3 + i * 7, ...o });
+    const s = sellersOf(m)[i % 2];
+    negotiation(b, s.id, m, [[s.id, 'offer', r50(budget * 1.01), q, 2 + i * 6]], { requestId: rid, inDays: d, payment: pay });
   });
   const o4 = newId('orders');
-  const n10 = negotiation(buyers[5].id, cornSellers[2].id, 'yellow_corn', { moisture: 14, origin: 'أوكراني' },
-    [[buyers[5].id, 'offer', 13450, 120, 100], [cornSellers[2].id, 'accept', 13450, 120, 98]], { orderId: o4 });
-  order(n10, buyers[5].id, cornSellers[2].id, 'yellow_corn', { moisture: 14, origin: 'أوكراني' }, 120, 13450, 'delivered', { id: o4, hoursAgo: 96, delivery: dayStart(2) });
+  const n10 = negotiation(buyers[5].id, corn[2].id, 'yellow_corn', [[buyers[5].id, 'offer', 13700, 120, 100], [corn[2].id, 'accept', 13700, 120, 98]], { orderId: o4 });
+  order(n10, buyers[5].id, corn[2].id, 'yellow_corn', 120, 13700, 'delivered', { id: o4, hoursAgo: 96, delivery: dayStart(2) });
   const o5 = newId('orders');
-  const n11 = negotiation(buyers[7].id, mealSellers[2].id, 'soybean_meal', { protein: 44, moisture: 12, origin: 'محلي' },
-    [[mealSellers[2].id, 'offer', 23800, 30, 60], [buyers[7].id, 'accept', 23800, 30, 58]], { orderId: o5 });
-  order(n11, buyers[7].id, mealSellers[2].id, 'soybean_meal', { protein: 44, moisture: 12, origin: 'محلي' }, 30, 23800, 'cancelled', { id: o5, hoursAgo: 56 });
+  const n11 = negotiation(buyers[7].id, meal[2].id, 'soybean_meal_46', [[meal[2].id, 'offer', priceOf(meal[2].id, 'soybean_meal_46'), 30, 60], [buyers[7].id, 'accept', priceOf(meal[2].id, 'soybean_meal_46'), 30, 58]],
+    { orderId: o5 });
+  order(n11, buyers[7].id, meal[2].id, 'soybean_meal_46', 30, priceOf(meal[2].id, 'soybean_meal_46'), 'cancelled', { id: o5, hoursAgo: 56 });
 
   return { ads: ads.length, history: ads.reduce((n, a) => n + a.history.length, 0) };
 }
 
+/** The two test accounts' uids: created on the emulator, or found by the phone saved at sign-up. */
+async function testAccounts() {
+  if (EMU) {
+    const uid = async (phone) => {
+      try { return (await createUserWithEmailAndPassword(auth, loginName(phone), TEST_PIN)).user.uid; } catch {
+        return (await signInWithEmailAndPassword(auth, loginName(phone), TEST_PIN)).user.uid;
+      }
+    };
+    const found = { [BUYER_PHONE]: await uid(BUYER_PHONE), [SELLER_PHONE]: await uid(SELLER_PHONE) };
+    await signOut(auth);
+    return found;
+  }
+  const found = {};
+  for (const u of (await getDocs(collection(db, 'users'))).docs) {
+    const phone = (await getDoc(doc(db, `users/${u.id}/private/contact`))).data()?.phone;
+    if (phone === BUYER_PHONE || phone === SELLER_PHONE) found[phone] = u.id;
+  }
+  for (const phone of [BUYER_PHONE, SELLER_PHONE]) {
+    if (!found[phone]) throw new Error(`No account for ${phone} yet. Create it in the app (PIN ${TEST_PIN}) and finish sign-up, then run again.`);
+  }
+  return found;
+}
+
 // ── Run ─────────────────────────────────────────────────────────────────────
-const seeder = (await signInAnonymously(getAuth(app))).user.uid;
-writeFileSync(join(here, 'seed.rules'), `rules_version = '2';
+console.log(EMU ? 'Seeding the local emulators' : `Seeding the LIVE project ${PROJECT}`);
+const accounts = EMU ? await testAccounts() : null;
+const seeder = (await signInAnonymously(auth)).user.uid;
+console.log('1/4 Opening a temporary write window for this script…');
+await useRules(`rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // TEMPORARY (seed script only): just this one sign-in may read and write.
@@ -379,35 +471,32 @@ service cloud.firestore {
   }
 }
 `);
-writeFileSync(join(here, 'firebase.seed.json'), JSON.stringify({ firestore: { rules: 'seed.rules' } }));
-console.log('1/4 Opening a temporary write window for this script…');
-deploy(join(here, 'firebase.seed.json'));
 try {
-  // New rules can take a few seconds to apply.
-  for (let i = 0; ; i++) {
+  for (let i = 0; ; i++) { // new rules can take a few seconds to apply
     try { await setDoc(doc(db, '_seed/ping'), { at: Timestamp.now() }); break; } catch (e) {
       if (i > 20) throw e;
       await new Promise((r) => setTimeout(r, 3000));
     }
   }
-  // Find the two test accounts by the phone saved at sign-up (users/{uid}/private/contact).
-  const found = {};
-  for (const u of (await getDocs(collection(db, 'users'))).docs) {
-    const phone = (await getDoc(doc(db, `users/${u.id}/private/contact`))).data()?.phone;
-    if (phone === BUYER_PHONE || phone === SELLER_PHONE) found[phone] = u.id;
+  if (EMU && process.argv.includes('--legacy')) {
+    // Emulator check of the migration: a "real" user with an ad saved in the old format must be kept and moved.
+    await commitAll([
+      ['users/real_user_1', { name: 'مستخدم حقيقي', company: 'mgolix', area: 'السادات', role: 'sell', materials: ['soybean_meal'], createdAt: ts(hoursAgo(80)) }],
+      ['ads/legacy_ad_1', { sellerId: 'real_user_1', company: 'mgolix', area: 'السادات', materialId: 'soybean_meal', specs: { protein: 44, origin: 'محلي' },
+        qty: 100, minOrder: 10, price: 24000, payments: ['cash'], delivers: false, deliveryDays: 0, photos: [], notes: '', active: true,
+        priceAt: ts(hoursAgo(50)), createdAt: ts(hoursAgo(50)) }],
+    ]);
   }
-  for (const phone of [BUYER_PHONE, SELLER_PHONE]) {
-    if (!found[phone]) throw new Error(`No account for ${phone} yet. Create it in the app (PIN 123456) and finish sign-up, then run again.`);
-  }
-  console.log('2/4 Removing old data…');
-  await wipe();
+  const found = accounts ?? await testAccounts();
+  const demo = new Set([found[BUYER_PHONE], found[SELLER_PHONE], ...sellers.map((s) => s.id), ...buyers.map((b) => b.id)]);
+  console.log('2/4 Removing old demo data, keeping real users…');
+  await cleanUp(demo);
   console.log('3/4 Writing demo data…');
   const stats = build(found[BUYER_PHONE], found[SELLER_PHONE]);
-  await commitAll();
-  const b = writeBatch(db); b.delete(doc(db, '_seed/ping')); await b.commit();
-  console.log(`   ${stats.ads} ads, ${stats.history} price updates, ${sellers.length} sellers, ${buyers.length} buyers + 2 test accounts`);
+  await commitAll(ops);
+  console.log(`   ${products.length} products, ${stats.ads} ads, ${stats.history} price updates, ${sellers.length} sellers, ${buyers.length} factories + 2 test accounts`);
 } finally {
   console.log('4/4 Restoring the real security rules…');
-  deploy();
+  await useRules(null);
 }
 process.exit(0);

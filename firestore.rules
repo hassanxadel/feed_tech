@@ -19,20 +19,23 @@ service cloud.firestore {
       allow read: if signedIn();
     }
 
-    // Derived daily averages: the app saves today's figure from the live ads.
+    // Daily average price per product: {days: {"2026-11-30": 24200}}. The app saves today's figure from live ads.
     // shortcut: a signed-in user could write a wrong average; move to a Cloud Function on the Blaze plan.
-    match /dailyPrices/{id} {
+    match /prices/{materialId} {
       allow read: if signedIn();
-      allow write: if signedIn()
-        && request.resource.data.keys().hasOnly(['materialId', 'day', 'avg', 'min', 'max', 'count', 'at'])
-        && request.resource.data.avg is int && request.resource.data.count is int
-        && id == request.resource.data.materialId + '_' + request.resource.data.day;
+      allow write: if signedIn() && request.resource.data.keys().hasOnly(['days']) && request.resource.data.days is map;
     }
 
     // Admins review verification papers. Added by hand in the console: admins/{uid}.
     function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(me())); }
     match /admins/{uid} {
       allow read: if signedIn() && me() == uid;
+    }
+
+    // Home banners (ours now, paid ones later): managed by admins only.
+    match /banners/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
     }
 
     // Company profiles are public to signed-in users; the phone number and the verification papers
@@ -49,7 +52,7 @@ service cloud.firestore {
       }
     }
 
-    // Compressed product photos (free-plan substitute for Storage).
+    // Compressed product photos and profile photos (free-plan substitute for Storage).
     match /photos/{id} {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.owner == me()
@@ -57,11 +60,33 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.owner == me();
     }
 
+    // An ad shows for 24 hours (expiresAt), so a seller cannot set a later expiry; a hidden price
+    // ("السعر عند الطلب") is never stored in the ad, where anyone could read it.
+    function adOk(d) {
+      return d.sellerId == me()
+        && (!('expiresAt' in d) || d.expiresAt < request.time + duration.value(25, 'h'))
+        && (d.get('hidePrice', false) != true || d.get('price', null) == null);
+    }
     match /ads/{id} {
       allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.sellerId == me();
-      allow update: if signedIn() && resource.data.sellerId == me() && request.resource.data.sellerId == me();
+      allow create: if signedIn() && adOk(request.resource.data);
+      allow update: if signedIn() && resource.data.sellerId == me() && adOk(request.resource.data);
       allow delete: if signedIn() && resource.data.sellerId == me();
+    }
+
+    // A buyer asks the price of a hidden-price ad; the seller answers with a price only that buyer sees.
+    match /priceRequests/{id} {
+      allow read: if signedIn() && (resource == null || me() in resource.data.parties);
+      allow create: if signedIn()
+        && id == request.resource.data.adId + '_' + me()
+        && request.resource.data.buyerId == me()
+        && request.resource.data.parties == [me(), request.resource.data.sellerId]
+        && request.resource.data.status == 'asked'
+        && !('price' in request.resource.data)
+        && get(/databases/$(database)/documents/ads/$(request.resource.data.adId)).data.sellerId == request.resource.data.sellerId;
+      allow update: if signedIn() && resource.data.sellerId == me()
+        && changesOnly(['price', 'status', 'answeredAt'])
+        && request.resource.data.status == 'answered' && request.resource.data.price is int;
     }
 
     // Every price update of an ad, written with the update itself; never edited.

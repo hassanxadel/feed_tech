@@ -66,7 +66,7 @@ class StepFlow extends StatelessWidget {
                 OutlinedButton.icon(
                     onPressed: busy ? null : onBack,
                     icon: const Icon(Icons.arrow_back),
-                    label: const Text('رجوع للخطوة اللي فاتت')),
+                    label: const Text('رجوع للخطوة السابقة')),
               ],
             ]),
           ),
@@ -142,8 +142,8 @@ mixin DraftForm<T extends StatefulWidget> on State<T> {
           child: Row(children: [
             const Icon(Icons.history, color: C.goldInk),
             const SizedBox(width: 8),
-            Expanded(child: Text('رجّعنالك اللي كنت كاتبه', style: tt(context).labelMedium?.copyWith(color: C.goldInk))),
-            TextButton(onPressed: startOver, child: const Text('ابدأ من الأول')),
+            Expanded(child: Text('استرجعنا ما كتبته سابقاً', style: tt(context).labelMedium?.copyWith(color: C.goldInk))),
+            TextButton(onPressed: startOver, child: const Text('ابدأ من جديد')),
           ]),
         )
       : null;

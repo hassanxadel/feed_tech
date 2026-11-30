@@ -9,6 +9,7 @@ import 'package:feedtech/services/firebase_service.dart';
 import 'package:feedtech/services/verification_service.dart';
 import 'package:feedtech/shared/constants/app_constants.dart';
 import 'package:feedtech/shared/constants/app_theme.dart';
+import 'package:feedtech/shared/constants/egypt_places.dart';
 
 /// The two paper photos, each one big tap target. Used at sign-up and from the profile.
 class PapersPicker extends StatelessWidget {
@@ -25,7 +26,7 @@ class PapersPicker extends StatelessWidget {
             const Icon(Icons.verified, color: C.goldInk, size: 34),
             const SizedBox(width: 10),
             Expanded(
-              child: Text('الحساب الموثّق بياخد علامة "موثّق" جنب اسمه، والمصانع والتجار بيثقوا فيه أكتر.',
+              child: Text('يحصل الحساب الموثّق على علامة "موثّق" بجانب اسمه، فتثق به المصانع والتجار أكثر.',
                   style: tt(context).bodyMedium),
             ),
           ]),
@@ -46,7 +47,7 @@ class PapersPicker extends StatelessWidget {
           const Icon(Icons.lock_outline, color: C.muted),
           const SizedBox(width: 8),
           Expanded(
-              child: Text('الصور بتوصل لفريق فيد تك بس علشان المراجعة، ومحدش تاني بيشوفها.',
+              child: Text('تصل الصور إلى فريق فيد تك فقط للمراجعة، ولا يراها أحد غيره.',
                   style: tt(context).bodySmall)),
         ]),
       ]);
@@ -62,7 +63,7 @@ class _PaperSlot extends StatelessWidget {
     final done = bytes != null;
     return Semantics(
       button: true,
-      label: done ? 'صورة $label اتضافت. اضغط علشان تغيّرها' : 'صوّر $label',
+      label: done ? 'أضيفت صورة $label. اضغط لتغييرها' : 'صوّر $label',
       child: Material(
         color: done ? C.greenBg : Colors.white,
         shape: RoundedRectangleBorder(
@@ -89,7 +90,7 @@ class _PaperSlot extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(label, style: tt(context).titleMedium),
-                  Text(done ? 'اتضافت ✓ اضغط لو عايز تغيّرها' : 'اضغط وصوّرها أو اختارها من الصور',
+                  Text(done ? 'أضيفت. اضغط لتغييرها' : 'اضغط لتصويرها أو اختيارها من المعرض',
                       style: tt(context).bodySmall?.copyWith(color: done ? C.green : C.muted)),
                 ]),
               ),
@@ -119,13 +120,13 @@ class _PapersScreenState extends State<PapersScreen> {
 
   Future<void> _send() async {
     final missing = missingPaper(_photos);
-    if (missing != null) return showProblem(context, 'ضيف صورة $missing');
+    if (missing != null) return showProblem(context, 'أضف صورة $missing');
     setState(() => _busy = true);
     final ok = await attempt(context, () => addPapers(db.batch(), _photos).commit());
     if (!mounted) return;
     setState(() => _busy = false);
     if (!ok) return;
-    showDone(context, 'وصلتنا الأوراق ✓ هنراجعها ونبلّغك');
+    showDone(context, 'وصلتنا الأوراق. سنراجعها ونبلغك');
     Navigator.pop(context);
   }
 
@@ -142,7 +143,7 @@ class _PapersScreenState extends State<PapersScreen> {
               onPressed: _busy ? null : _send,
               child: _busy
                   ? const SizedBox.square(dimension: 26, child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white))
-                  : const Text('ابعت للمراجعة'),
+                  : const Text('أرسل للمراجعة'),
             ),
           ),
         ),
@@ -156,16 +157,16 @@ class VerificationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, title, text, action) = user['verified'] == true
-        ? (Icons.verified, 'حسابك موثّق', 'راجعنا البطاقة الضريبية والسجل التجاري. علامة "موثّق" بتظهر جنب اسمك.', null)
+        ? (Icons.verified, 'حسابك موثّق', 'راجعنا البطاقة الضريبية والسجل التجاري. علامة "موثّق" تظهر بجانب اسمك.', null)
         : user['papers'] == 'sent'
-            ? (Icons.hourglass_top, 'أوراقك بتتراجع', 'هيوصلك تنبيه أول ما نخلّص المراجعة.', null)
+            ? (Icons.hourglass_top, 'أوراقك قيد المراجعة', 'سيصلك تنبيه عند انتهاء المراجعة.', null)
             : (
                 Icons.verified_outlined,
                 'وثّق حسابك',
                 user['papers'] == 'rejected'
-                    ? 'الصور اللي فاتت مكانتش واضحة. صوّر البطاقة الضريبية والسجل التجاري تاني في نور كويس.'
-                    : 'ابعت صورة البطاقة الضريبية والسجل التجاري وخد علامة "موثّق". المصانع والتجار بيثقوا أكتر في الحسابات الموثّقة.',
-                'ابعت الأوراق',
+                    ? 'الصور السابقة لم تكن واضحة. صوّر البطاقة الضريبية والسجل التجاري مرة أخرى في إضاءة جيدة.'
+                    : 'أرسل صورة البطاقة الضريبية والسجل التجاري واحصل على علامة "موثّق". تثق المصانع والتجار أكثر بالحسابات الموثّقة.',
+                'أرسل الأوراق',
               );
     return Container(
       padding: const EdgeInsets.all(14),
@@ -206,7 +207,7 @@ class ReviewPapersScreen extends StatelessWidget {
         appBar: AppBar(title: const Text('مراجعة أوراق التوثيق')),
         body: Live(db.collection('users').where('papers', isEqualTo: 'sent'), builder: (context, users) {
           if (users.isEmpty) {
-            return const MessageView(icon: Icons.task_alt, title: 'مفيش أوراق مستنية مراجعة');
+            return const MessageView(icon: Icons.task_alt, title: 'لا توجد أوراق بانتظار المراجعة');
           }
           return ListView(padding: const EdgeInsets.all(16), children: [
             for (final u in users) _ReviewCard(uid: u.id, user: u.data()),
@@ -224,11 +225,11 @@ class _ReviewCard extends StatelessWidget {
     final yes = await confirm(
         context,
         approve
-            ? 'توثّق ${user['company']}؟ علامة "موثّق" هتظهر جنب اسمهم لكل الناس.'
-            : 'ترجّع الأوراق لـ ${user['company']} علشان يبعتوها تاني؟',
-        yes: approve ? 'أيوه، وثّق' : 'أيوه، رجّعها');
+            ? 'هل توثّق ${user['company']}؟ ستظهر علامة "موثّق" بجانب اسمهم للجميع.'
+            : 'هل تعيد الأوراق إلى ${user['company']} ليرسلوها مرة أخرى؟',
+        yes: approve ? 'نعم، وثّق' : 'نعم، أعدها');
     if (yes && context.mounted && await attempt(context, () => reviewPapers(uid, approve: approve)) && context.mounted) {
-      showDone(context, approve ? 'اتوثّق الحساب ✓' : 'رجّعنا الأوراق وبلّغناهم');
+      showDone(context, approve ? 'تم توثيق الحساب' : 'أعدنا الأوراق وأبلغناهم');
     }
   }
 
@@ -240,7 +241,7 @@ class _ReviewCard extends StatelessWidget {
             padding: const EdgeInsets.all(14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text((user['company'] ?? '') as String, style: tt(context).titleLarge),
-              Text('${user['name'] ?? ''} · ${kinds[kindOf(user)]!.label} · ${user['area'] ?? ''}',
+              Text('${user['name'] ?? ''} · ${kinds[kindOf(user)]!.label} · ${placeLabel(user['area'] as String?, user['gov'] as String?)}',
                   style: tt(context).bodySmall),
               const SizedBox(height: 10),
               for (final e in papers.entries) ...[
@@ -255,7 +256,7 @@ class _ReviewCard extends StatelessWidget {
                             height: 120,
                             color: C.surface,
                             alignment: Alignment.center,
-                            child: Text(s.connectionState == ConnectionState.done ? 'مفيش صورة' : 'بنحمّل الصورة…',
+                            child: Text(s.connectionState == ConnectionState.done ? 'لا توجد صورة' : 'جارٍ تحميل الصورة…',
                                 style: tt(context).bodySmall),
                           )
                         : InteractiveViewer(maxScale: 5, child: Image.memory(s.data!, fit: BoxFit.contain)),
@@ -270,7 +271,7 @@ class _ReviewCard extends StatelessWidget {
                 style: OutlinedButton.styleFrom(foregroundColor: C.red, side: const BorderSide(color: C.red, width: 2)),
                 onPressed: () => _decide(context, false),
                 icon: const Icon(Icons.undo),
-                label: const Text('الصور مش واضحة، رجّعها'),
+                label: const Text('الصور غير واضحة، أعدها'),
               ),
             ]),
           ),
