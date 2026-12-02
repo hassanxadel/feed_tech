@@ -46,22 +46,33 @@ Every page background is white. Text on a tint (`greenBg`, `goldBg`, `surface`) 
 | OptionTile, Options | pickers.dart | default · selected: green tint, 3px green border, check icon |
 | ChipPick, ChoiceChip | pickers.dart | default · selected: green tint + check |
 | NumberStepper | pickers.dart | − / + (disabled at the limits); tap the number to type it |
-| Card, ActionRow, price tile | info_widgets.dart, home | default · pressed ripple · "محتاج ردك (n)" gold badge |
+| IosPage | ios.dart | large title that shrinks into the bar on scroll, pull-to-refresh, swipe-back (Cupertino routes) |
+| Section, IosTile, SwitchTile | ios.dart | inset grouped list: rounded group, hairline separators, icon square, value, chevron; selected = green tint |
+| BottomActions | ios.dart | the screen's one main button (plus at most two quieter ones), pinned above the home indicator |
+| Card, price tile | info_widgets.dart, home | default · pressed ripple · "محتاج ردك (n)" gold badge |
 | Pill, VerifiedBadge, CompanyName | info_widgets.dart | green, gold, red and neutral variants |
 | BigButton | info_widgets.dart | green (اطلب بضاعة) and gold (اعرض بضاعتك) |
-| Top bar | theme + screens | white, bottom hairline, 30px icons, labelled icons |
-| Bottom bar | main_shell.dart | floating, rounded 24, soft shadow; 4 tabs with labels; selected = green pill with white icon; badge on طلباتي |
-| Segmented | pickers.dart | two big side-by-side buttons (sort): selected = green fill, white text |
+| Top bar | IosPage | white with hairline; "رجوع" with chevron on the leading side; actions are labelled |
+| Tab bar | main_shell.dart | iOS tab bar: 4 tabs, icon + word, selected = green; badge on طلباتي |
+| Segments | ios.dart | iOS segmented control (e.g. الطلبات / إعلاناتي); the two sort buttons in the market stay big |
 | ProductCard / ProductGrid | pickers.dart | 2 per row, 92px tall, family-coloured icon; selected: green tint, 3px border, check |
 | Place picker | pickers.dart | full screen, searchable: governorate → city; industrial areas tagged; typing a city finds it in any governorate |
 | PriceChart, Sparkline, ChangeText | charts.dart | 30-day line with soft fill (time left → right), min/max marked; ▲ green / ▼ red with EGP and % |
 | Banner carousel | home/banners.dart | photo + deep-green panel + gold button; dots; moves every 7 s; managed in `banners` |
 | AdCard, AdTime | market_screens.dart, info_widgets.dart | price or "السعر عند الطلب" (gold ink); "نُشر منذ…"; for the owner: نشط · باقي X / منتهي |
 | Avatar | photos.dart | round profile photo or logo; placeholder = business-type icon on green tint |
-| Bottom sheet | pickOption, quick price update | drag handle, 24px top corners |
-| Dialog | confirm() | plain question, "أيوه" / "لأ، رجوع" |
+| Bottom sheet | showSheet (ios.dart) | drag handle, title + "إغلاق"; the main button is pinned under the content so large text never hides it |
+| Action sheet | actionSheet (ios.dart) | short list of choices + "إلغاء" (e.g. show or hide the price) |
+| Alert | confirm(), iosConfirm | iOS alert: plain question, "نعم، …" / "لا، رجوع"; destructive choices in red |
+| Icons | material_symbols_icons | Material Symbols Rounded: SF Symbols-like rounded outlines, one weight everywhere |
 | StepFlow, Ask | step_flow.dart | "خطوة 2 من 9" + progress bar, one question, draft saved on every tap; steps with one option are skipped |
 | LoadingView, MessageView, errorView | feedback.dart | loading, empty, and error with "حاول مرة أخرى" |
+
+## iOS look, same identity
+The app follows Apple's Human Interface Guidelines on both platforms (`ThemeData(platform: TargetPlatform.iOS)`,
+Cupertino page transitions and controls, light haptics on main actions) while keeping the white / green /
+gold palette and Cairo. Text follows the phone's text-size setting up to 1.5× (`MediaQuery.withClampedTextScaling`
+in main.dart); every screen was checked at 1.5× on 360, 390 and 412px-wide phones.
 
 ## Why it looks like this (design note)
 - **One main action per screen.** Forms ask one question per step with a progress bar and a big "التالي";

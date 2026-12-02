@@ -1,13 +1,17 @@
 // Step-by-step forms with progress, back, and saved drafts.
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/presentation/widgets/feedback.dart';
+import 'package:feedtech/presentation/widgets/ios.dart';
 import 'package:feedtech/services/drafts_service.dart';
 import 'package:feedtech/services/firebase_service.dart';
 import 'package:feedtech/shared/constants/app_theme.dart';
 
-/// Frame for one step of a form: title, "خطوة 2 من 7", progress bar, one question, big buttons.
+/// Frame for one step of a form: iOS navigation bar, "خطوة 2 من 7" with a progress line,
+/// one question, and the main button pinned at the bottom.
 class StepFlow extends StatelessWidget {
   const StepFlow({
     super.key,
@@ -30,46 +34,60 @@ class StepFlow extends StatelessWidget {
   final Widget? extra, banner;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: Text(title),
-          leading: IconButton(tooltip: 'رجوع', icon: const Icon(Icons.arrow_back), onPressed: onBack),
-        ),
-        body: Column(children: [
-          Container(
-            color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('خطوة $step من $total', style: tt(context).titleSmall),
-              const SizedBox(height: 8),
-              LinearProgressIndicator(value: step / total, minHeight: 10, borderRadius: BorderRadius.circular(5)),
-            ]),
+  Widget build(BuildContext context) => PopScope(
+        // The phone's back gesture goes one step back, like the on-screen button.
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && !busy) onBack();
+        },
+        child: Scaffold(
+          appBar: CupertinoNavigationBar(
+            leading: CupertinoNavigationBarBackButton(
+              previousPageTitle: step > 1 ? 'السابق' : 'رجوع',
+              color: C.green,
+              onPressed: busy ? null : onBack,
+            ),
+            middle: Text(title),
+            backgroundColor: const Color(0xF2FFFFFF),
+            border: const Border(bottom: BorderSide(color: C.line, width: 0.6)),
           ),
-          if (banner != null) banner!,
-          Expanded(child: ListView(padding: const EdgeInsets.all(20), children: [child])),
-        ]),
-        bottomNavigationBar: SafeArea(
-          child: Container(
-            color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              FilledButton(
-                onPressed: busy ? null : onNext,
-                child: busy
-                    ? const SizedBox.square(
-                        dimension: 26, child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white))
-                    : Text(nextLabel),
-              ),
-              if (extra != null) ...[const SizedBox(height: 8), extra!],
-              if (step > 1) ...[
+          body: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('خطوة $step من $total', style: tt(context).labelMedium?.copyWith(color: C.muted)),
                 const SizedBox(height: 8),
-                OutlinedButton.icon(
-                    onPressed: busy ? null : onBack,
-                    icon: const Icon(Icons.arrow_back),
-                    label: const Text('رجوع للخطوة السابقة')),
-              ],
-            ]),
-          ),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(end: step / total),
+                    duration: const Duration(milliseconds: 250),
+                    builder: (_, v, __) => LinearProgressIndicator(value: v, minHeight: 6),
+                  ),
+                ),
+              ]),
+            ),
+            if (banner != null) banner!,
+            Expanded(
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                children: [child],
+              ),
+            ),
+          ]),
+          bottomNavigationBar: BottomActions(children: [
+            FilledButton(
+              onPressed: busy
+                  ? null
+                  : () {
+                      Haptic.tap();
+                      onNext();
+                    },
+              child: busy ? const CupertinoActivityIndicator(color: Colors.white, radius: 12) : Text(nextLabel),
+            ),
+            if (extra != null) extra!,
+          ]),
         ),
       );
 }
@@ -82,7 +100,7 @@ class Ask extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         width: double.infinity, // questions line up at the start (right), not centred
-        padding: const EdgeInsets.only(bottom: 18),
+        padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 4, 18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title, style: tt(context).headlineSmall),
           if (hint != null) ...[const SizedBox(height: 6), Text(hint!, style: tt(context).bodyMedium?.copyWith(color: C.muted))],
@@ -137,10 +155,11 @@ mixin DraftForm<T extends StatefulWidget> on State<T> {
 
   Widget? get restoredBanner => restored
       ? Container(
-          color: C.goldBg,
-          padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+          margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 4, 4),
+          decoration: BoxDecoration(color: C.goldBg, borderRadius: BorderRadius.circular(R.field)),
           child: Row(children: [
-            const Icon(Icons.history, color: C.goldInk),
+            const Icon(Symbols.history_rounded, color: C.goldInk),
             const SizedBox(width: 8),
             Expanded(child: Text('استرجعنا ما كتبته سابقاً', style: tt(context).labelMedium?.copyWith(color: C.goldInk))),
             TextButton(onPressed: startOver, child: const Text('ابدأ من جديد')),

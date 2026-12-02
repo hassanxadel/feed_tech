@@ -2,6 +2,7 @@
 // price), the change since the previous day, 30-day charts, and the average by origin.
 
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/domain/market_rules.dart';
 import 'package:feedtech/models/commodity.dart';
@@ -10,6 +11,7 @@ import 'package:feedtech/presentation/screens/market/market_screens.dart';
 import 'package:feedtech/presentation/widgets/charts.dart';
 import 'package:feedtech/presentation/widgets/feedback.dart';
 import 'package:feedtech/presentation/widgets/info_widgets.dart';
+import 'package:feedtech/presentation/widgets/ios.dart';
 import 'package:feedtech/presentation/widgets/pickers.dart';
 import 'package:feedtech/services/firebase_service.dart';
 import 'package:feedtech/services/price_service.dart';
@@ -82,10 +84,8 @@ class _TodayPricesSectionState extends State<TodayPricesSection> {
           final sel = Catalog.byId(_picked ?? ranked.first.id);
           final s = m.today[sel.id];
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Panel(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: _ProductButton(c: sel, onTap: () async {
@@ -98,18 +98,11 @@ class _TodayPricesSectionState extends State<TodayPricesSection> {
                   const SizedBox(height: 12),
                   PriceChart(m.series(sel.id), height: 140, color: changeColor(m.change(sel.id)) == C.red ? C.red : C.green),
                 ]),
-              ),
             ),
             const SizedBox(height: 12),
-            Card(
-              clipBehavior: Clip.antiAlias,
-              child: Column(children: [
-                for (final (i, c) in ranked.take(5).indexed) ...[
-                  if (i > 0) const Divider(height: 1),
-                  _PriceRow(c: c, m: m, onTap: () => open(context, PriceAnalysisScreen(focus: c.id))),
-                ],
-              ]),
-            ),
+            Section(inset: 64, children: [
+              for (final c in ranked.take(5)) _PriceRow(c: c, m: m, onTap: () => open(context, PriceAnalysisScreen(focus: c.id))),
+            ]),
           ]);
         }),
       ]);
@@ -124,12 +117,12 @@ class _ProductButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final (fg, bg) = commodityColors(c.icon);
     return Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14), side: const BorderSide(color: C.edge, width: 1.5)),
+      color: C.group,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(R.button)),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        highlightColor: C.pressed,
+        borderRadius: BorderRadius.circular(R.button),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 52),
           child: Padding(
@@ -139,7 +132,7 @@ class _ProductButton extends StatelessWidget {
               const SizedBox(width: 8),
               Flexible(child: Text(c.name, style: tt(context).titleMedium)),
               const SizedBox(width: 4),
-              const Icon(Icons.expand_more, size: 28),
+              const Icon(Symbols.expand_more_rounded, size: 28, color: C.green),
               const SizedBox(width: 2),
               Text('تغيير', style: tt(context).labelSmall?.copyWith(color: C.green)),
             ]),
@@ -183,6 +176,7 @@ class _PriceRow extends StatelessWidget {
     final (fg, bg) = commodityColors(c.icon);
     return InkWell(
       onTap: onTap,
+      highlightColor: C.pressed,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 68),
         child: Padding(
@@ -227,16 +221,14 @@ class _PriceAnalysisScreenState extends State<PriceAnalysisScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('تحليل الأسعار')),
-        body: _withMarket((context, m) {
+  Widget build(BuildContext context) => IosPage(title: 'تحليل الأسعار', refreshable: true, children: [
+        _withMarket((context, m) {
           if (!_scrolled && widget.focus != null) {
             _scrolled = true;
             WidgetsBinding.instance.addPostFrameCallback((_) => _show(widget.focus!));
           }
-          return SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          // One column, so every product is built and "انتقل إلى منتج" can scroll to it.
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text('متوسط سعر الطن اليوم من إعلانات البائعين التي تُظهر السعر، ومقارنته بآخر يوم سابق.',
                   style: tt(context).bodyMedium?.copyWith(color: C.muted)),
               const SizedBox(height: 10),
@@ -245,7 +237,7 @@ class _PriceAnalysisScreenState extends State<PriceAnalysisScreen> {
                   final id = await pickProduct(context, null);
                   if (id != null && id.isNotEmpty) _show(id);
                 },
-                icon: const Icon(Icons.search),
+                icon: const Icon(Symbols.search_rounded),
                 label: const Text('انتقل إلى منتج'),
               ),
               const SizedBox(height: 12),
@@ -253,10 +245,9 @@ class _PriceAnalysisScreenState extends State<PriceAnalysisScreen> {
                 _ProductCard(key: _keys[c.id], c: c, m: m),
                 const SizedBox(height: 14),
               ],
-            ]),
-          );
+          ]);
         }),
-      );
+      ]);
 }
 
 class _ProductCard extends StatelessWidget {
@@ -268,9 +259,7 @@ class _ProductCard extends StatelessWidget {
     final s = m.today[c.id];
     final origins = m.byOrigin(c.id);
     final (fg, bg) = commodityColors(c.icon);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
+    return Panel(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             IconCircle(commodityIcon(c.icon), size: 44, color: fg, bg: bg),
@@ -307,11 +296,10 @@ class _ProductCard extends StatelessWidget {
           const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: () => open(context, MarketScreen(materialId: c.id)),
-            icon: const Icon(Icons.storefront_outlined),
+            icon: const Icon(Symbols.storefront_rounded),
             label: const Text('عروض المنتج في السوق'),
           ),
         ]),
-      ),
     );
   }
 }
@@ -324,7 +312,7 @@ class _MiniStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: C.group, borderRadius: BorderRadius.circular(R.field)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label, style: tt(context).bodySmall),
           FittedBox(child: Text(fmt(value), style: tt(context).titleLarge?.copyWith(color: color))),

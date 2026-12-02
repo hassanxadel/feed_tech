@@ -4,7 +4,8 @@ import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
 
-/// Default [FirebaseOptions] for use with your Firebase apps.
+/// The TEST Firebase project (feedtech-fabe2): Android `com.feedtech.app.dev`, iOS `com.feedtech.app`, web.
+/// Production uses lib/firebase_options_prod.dart (see docs/PRODUCTION.md).
 ///
 /// Example:
 /// ```dart
@@ -23,10 +24,7 @@ class DefaultFirebaseOptions {
       case TargetPlatform.android:
         return android;
       case TargetPlatform.iOS:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for ios - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
+        return ios;
       case TargetPlatform.macOS:
         throw UnsupportedError(
           'DefaultFirebaseOptions have not been configured for macos - '
@@ -61,9 +59,18 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyBGIJcrBbi_lYKc6cq_A87OloTkR4IuDmY',
-    appId: '1:1093508744862:android:7e04020445560b32e4dd8f',
+    appId: '1:1093508744862:android:a9d475af073f08b9e4dd8f',
     messagingSenderId: '1093508744862',
     projectId: 'feedtech-fabe2',
     storageBucket: 'feedtech-fabe2.firebasestorage.app',
+  );
+
+  static const FirebaseOptions ios = FirebaseOptions(
+    apiKey: 'AIzaSyB6O3k6JDNHMlbhZqm4iL_O3eLo4gOOyWM',
+    appId: '1:1093508744862:ios:de07497c05f4023be4dd8f',
+    messagingSenderId: '1093508744862',
+    projectId: 'feedtech-fabe2',
+    storageBucket: 'feedtech-fabe2.firebasestorage.app',
+    iosBundleId: 'com.feedtech.app',
   );
 }

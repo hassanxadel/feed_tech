@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/domain/market_rules.dart';
 import 'package:feedtech/models/commodity.dart';
@@ -7,6 +8,7 @@ import 'package:feedtech/presentation/screens/home/home_screens.dart';
 import 'package:feedtech/presentation/screens/market/market_screens.dart';
 import 'package:feedtech/presentation/widgets/feedback.dart';
 import 'package:feedtech/presentation/widgets/info_widgets.dart';
+import 'package:feedtech/presentation/widgets/ios.dart';
 import 'package:feedtech/presentation/widgets/photos.dart';
 import 'package:feedtech/presentation/widgets/pickers.dart';
 import 'package:feedtech/presentation/widgets/step_flow.dart';
@@ -124,19 +126,15 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
       if (v['price'] == null) set('price', _avg ?? 20000);
       return set('hidePrice', false);
     }
-    final hide = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('هل تريد إخفاء السعر؟'),
-        content: const Text('الإعلانات التي تُظهر السعر تجذب المشترين أكثر وتمنحهم ثقة أكبر، '
-            'وتدخل في متوسط أسعار اليوم. ننصحك بإظهار السعر.\n\n'
-            'إذا أخفيته، يظهر إعلانك بعبارة "السعر عند الطلب" وترد على كل مشترٍ بسعره.'),
-        actionsOverflowDirection: VerticalDirection.up,
-        actions: [
-          OutlinedButton(onPressed: () => Navigator.pop(c, true), child: const Text('أخفِ السعر')),
-          FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('أظهر السعر')),
-        ],
-      ),
+    final hide = await actionSheet<bool>(
+      context,
+      title: 'هل تريد إخفاء السعر؟',
+      message: 'الإعلانات التي تُظهر السعر تجذب المشترين أكثر وتمنحهم ثقة أكبر، وتدخل في متوسط أسعار اليوم. '
+          'إذا أخفيته، يظهر إعلانك بعبارة "السعر عند الطلب" وترد على كل مشترٍ بسعره.',
+      actions: [
+        (false, 'أظهر السعر (ننصح به)', Symbols.visibility_rounded),
+        (true, 'أخفِ السعر', Symbols.visibility_off_rounded),
+      ],
     );
     if (hide == true) set('hidePrice', true);
   }
@@ -181,6 +179,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
               key: ValueKey('specs$restored'),
               initialValue: v['specs'] as String,
               maxLines: 4,
+              maxLength: 300,
               style: tt(context).titleSmall,
               decoration: InputDecoration(hintText: specsExample(c)),
               onChanged: (t) => set('specs', t),
@@ -229,14 +228,15 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
                     'وترسل له سعره فلا يراه غيره.', style: tt(context).bodyMedium?.copyWith(color: C.goldInk)),
               ),
             const SizedBox(height: 16),
-            OptionTile(
-              multi: true,
-              icon: Icons.visibility_off_outlined,
-              label: 'إخفاء السعر',
-              sub: 'يظهر "السعر عند الطلب" بدلاً من السعر',
-              selected: v['hidePrice'] == true,
-              onTap: _toggleHide,
-            ),
+            Section(inset: 66, children: [
+              SwitchTile(
+                icon: Symbols.visibility_off_rounded,
+                title: 'إخفاء السعر',
+                subtitle: 'يظهر "السعر عند الطلب" بدلاً من السعر',
+                value: v['hidePrice'] == true,
+                onChanged: (_) => _toggleHide(),
+              ),
+            ]),
           ]),
         'terms' => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Ask('التعبئة والتسليم والدفع'),
@@ -257,18 +257,20 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
             ],
             Text('طرق الدفع التي تقبلها (واحدة أو أكثر)', style: tt(context).titleMedium),
             const SizedBox(height: 8),
-            for (final p in payments.entries)
-              OptionTile(
-                multi: true,
-                label: p.value,
-                icon: paymentIcons[p.key],
-                selected: (v['payments'] as List).contains(p.key),
-                onTap: () {
-                  final l = List<String>.from(v['payments'] as List);
-                  l.contains(p.key) ? l.remove(p.key) : l.add(p.key);
-                  set('payments', l);
-                },
-              ),
+            Section(inset: 66, children: [
+              for (final p in payments.entries)
+                OptionTile(
+                  multi: true,
+                  label: p.value,
+                  icon: paymentIcons[p.key],
+                  selected: (v['payments'] as List).contains(p.key),
+                  onTap: () {
+                    final l = List<String>.from(v['payments'] as List);
+                    l.contains(p.key) ? l.remove(p.key) : l.add(p.key);
+                    set('payments', l);
+                  },
+                ).asRow(),
+            ]),
           ]),
         'place' => Column(children: [
             const Ask('أين البضاعة؟', hint: 'المكان الذي تخرج منه البضاعة أو يستلم منه المشتري'),
@@ -284,21 +286,18 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
           ]),
         _ => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Ask('راجع إعلانك', hint: 'يمكنك إضافة صور للبضاعة (اختياري)'),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
+            Panel(
                 child: Column(children: [
                   InfoRow(commodityIcon(c!.icon), 'المنتج', '${c.name}${v['origin'] == null ? '' : ' · ${v['origin']}'}'),
                   if ((v['specs'] as String).trim().isNotEmpty)
-                    InfoRow(Icons.science_outlined, 'المواصفات', (v['specs'] as String).trim()),
-                  InfoRow(Icons.sell_outlined, 'السعر',
+                    InfoRow(Symbols.science_rounded, 'المواصفات', (v['specs'] as String).trim()),
+                  InfoRow(Symbols.sell_rounded, 'السعر',
                       v['hidePrice'] == true ? 'السعر عند الطلب' : perTon(v['price'] as int)),
-                  InfoRow(Icons.inventory_2_outlined, 'الكمية',
+                  InfoRow(Symbols.inventory_2_rounded, 'الكمية',
                       '${tons(v['qty'] as int)} · أقل طلب ${tons(v['minOrder'] as int)}'),
-                  InfoRow(Icons.local_shipping_outlined, 'التعبئة والتسليم', packagingLabel(v['packaging'])),
-                  InfoRow(Icons.place_outlined, 'المكان', placeLabel(v['area'] as String?, v['gov'] as String?)),
+                  InfoRow(Symbols.local_shipping_rounded, 'التعبئة والتسليم', packagingLabel(v['packaging'])),
+                  InfoRow(Symbols.location_on_rounded, 'المكان', placeLabel(v['area'] as String?, v['gov'] as String?)),
                 ]),
-              ),
             ),
             const SizedBox(height: 16),
             Text('صور البضاعة', style: tt(context).titleMedium),
@@ -313,7 +312,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
                     child: IconButton.filled(
                       tooltip: 'احذف الصورة',
                       style: IconButton.styleFrom(backgroundColor: C.red),
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(Symbols.close_rounded),
                       onPressed: () => set('photos', List<String>.from(v['photos'] as List)..remove(p)),
                     ),
                   ),
@@ -324,7 +323,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
                     final id = await addPhoto(context);
                     if (id != null) set('photos', [...v['photos'] as List, id]);
                   },
-                  child: const PhotoBox(null, size: 100, icon: Icons.add_a_photo_outlined, label: 'أضف صورة'),
+                  child: const PhotoBox(null, size: 100, icon: Symbols.add_a_photo_rounded, label: 'أضف صورة'),
                 ),
             ]),
             const SizedBox(height: 16),
@@ -332,6 +331,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
               key: ValueKey('notes$restored'),
               initialValue: v['notes'] as String,
               maxLines: 3,
+              maxLength: 500,
               decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)'),
               onChanged: (t) => set('notes', t),
             ),
@@ -345,16 +345,11 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
 Future<void> updatePriceSheet(BuildContext context, Doc ad) async {
   final a = ad.data()!;
   var price = priceOf(a) ?? 20000, qty = (a['qty'] as num).toInt();
-  final saved = await showModalBottomSheet<bool>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
+  final saved = await showSheet<bool>(
+    context,
+    title: 'سعر ${Catalog.byId(a['materialId'] as String).name} اليوم',
     builder: (c) => StatefulBuilder(
-      builder: (c, setSheet) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.9),
-          child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), shrinkWrap: true, children: [
-            Text('سعر ${Catalog.byId(a['materialId'] as String).name} اليوم', style: tt(c).headlineSmall),
+      builder: (c, setSheet) => ListView(padding: const EdgeInsets.symmetric(horizontal: 16), shrinkWrap: true, children: [
             Text('الحفظ يجدد الإعلان 24 ساعة، حتى لو لم يتغير السعر.', style: tt(c).bodySmall),
             const SizedBox(height: 12),
             NumberStepper(
@@ -369,12 +364,9 @@ Future<void> updatePriceSheet(BuildContext context, Doc ad) async {
             const SizedBox(height: 16),
             Text('الكمية المتاحة', style: tt(c).titleMedium),
             NumberStepper(value: qty, step: 25, min: 1, unit: 'طن', onChanged: (x) => setSheet(() => qty = x)),
-            const SizedBox(height: 16),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('احفظ وجدد الإعلان')),
           ]),
-        ),
-      ),
     ),
+    action: (c) => FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('احفظ وجدد الإعلان')),
   );
   if (saved != true || !context.mounted) return;
   if (await attempt(context, () => refreshAd(ad, price: price, qty: qty)) && context.mounted) {
@@ -405,28 +397,31 @@ class MyAdsTab extends StatelessWidget {
               if (la != lb) return la ? -1 : 1;
               return expiryOf(a.data()).compareTo(expiryOf(b.data())) * (la ? 1 : -1);
             });
-          return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [
-            FilledButton.icon(
-              onPressed: () => open(context, const AdFlow()),
-              icon: const Icon(Icons.add),
-              label: const Text('إعلان جديد'),
-            ),
-            const SizedBox(height: 12),
-            if (waiting.isNotEmpty) ...[
-              SectionTitle('طلبات سعر بانتظار ردك (${waiting.length})'),
-              for (final r in waiting)
-                ActionRow(
-                  icon: Icons.request_quote_outlined,
-                  title: r.data()['buyerCompany'] as String,
-                  sub: 'يطلب سعر ${Catalog.byId(r.data()['materialId'] as String).name} · ${ago(timeOf(r.data()['askedAt']))}',
-                  badge: 1,
-                  onTap: () => open(context, PriceRequestScreen(id: r.id)),
-                ),
-              const SizedBox(height: 8),
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (list.isNotEmpty) ...[
+              // The empty state below has its own button: one main action at a time.
+              FilledButton.icon(
+                onPressed: () => open(context, const AdFlow()),
+                icon: const Icon(Symbols.add_rounded),
+                label: const Text('إعلان جديد'),
+              ),
+              const SizedBox(height: 12),
             ],
+            if (waiting.isNotEmpty)
+              Section(header: 'طلبات سعر بانتظار ردك (${waiting.length})', inset: 66, children: [
+                for (final r in waiting)
+                  IosTile(
+                    icon: Symbols.request_quote_rounded,
+                    iconColor: C.goldInk,
+                    title: r.data()['buyerCompany'] as String,
+                    subtitle: 'يطلب سعر ${Catalog.byId(r.data()['materialId'] as String).name} · ${ago(timeOf(r.data()['askedAt']))}',
+                    badge: 1,
+                    onTap: () => open(context, PriceRequestScreen(id: r.id)),
+                  ),
+              ]),
             if (list.isEmpty)
               MessageView(
-                icon: Icons.sell_outlined,
+                icon: Symbols.sell_rounded,
                 title: 'لا توجد لديك إعلانات بعد',
                 text: 'اعرض بضاعتك وسعرك وسيراه المشترون في السوق',
                 action: 'اعرض بضاعتك',
@@ -453,20 +448,20 @@ class _MyAdActions extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (live && !hidden)
         FilledButton.icon(
-            onPressed: () => updatePriceSheet(context, d), icon: const Icon(Icons.edit), label: const Text('تحديث السعر'))
+            onPressed: () => updatePriceSheet(context, d), icon: const Icon(Symbols.edit_rounded), label: const Text('تحديث السعر'))
       else
         FilledButton.icon(
-            onPressed: () => renewAd(context, d), icon: const Icon(Icons.refresh), label: const Text('تجديد الإعلان 24 ساعة')),
+            onPressed: () => renewAd(context, d), icon: const Icon(Symbols.refresh_rounded), label: const Text('تجديد الإعلان 24 ساعة')),
       const SizedBox(height: 8),
       Row(children: [
         Expanded(
           child: OutlinedButton.icon(
-              onPressed: () => open(context, AdFlow(edit: d)), icon: const Icon(Icons.tune), label: const Text('تعديل')),
+              onPressed: () => open(context, AdFlow(edit: d)), icon: const Icon(Symbols.tune_rounded), label: const Text('تعديل')),
         ),
         const SizedBox(width: 8),
         Expanded(
           child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(foregroundColor: C.red, side: const BorderSide(color: C.red, width: 2)),
+            style: OutlinedButton.styleFrom(foregroundColor: C.red, backgroundColor: C.redBg),
             onPressed: () async {
               final yes = await confirm(context, 'هل تريد حذف هذا الإعلان نهائياً؟ لا يمكن التراجع عن الحذف.',
                   yes: 'نعم، احذفه');
@@ -474,7 +469,7 @@ class _MyAdActions extends StatelessWidget {
               if (!context.mounted) return;
               if (await attempt(context, () => deleteAd(d)) && context.mounted) showDone(context, 'تم حذف الإعلان');
             },
-            icon: const Icon(Icons.delete_outline),
+            icon: const Icon(Symbols.delete_rounded),
             label: const Text('حذف'),
           ),
         ),
@@ -491,10 +486,13 @@ class DoneScreen extends StatelessWidget {
   final void Function(BuildContext) onPrimary;
   final Widget? child;
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(automaticallyImplyLeading: false, title: const Text('تم')),
-        body: ListView(padding: const EdgeInsets.all(20), children: [
-          const Icon(Icons.check_circle, color: C.green, size: 96),
+  Widget build(BuildContext context) => IosPage(
+        title: 'تم',
+        large: false,
+        leading: const SizedBox(), // finished: no way back into the form
+        padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
+        children: [
+          const Icon(Symbols.check_circle_rounded, color: C.green, size: 96, fill: 1),
           const SizedBox(height: 8),
           Text(title, style: tt(context).headlineMedium, textAlign: TextAlign.center),
           const SizedBox(height: 8),
@@ -504,10 +502,10 @@ class DoneScreen extends StatelessWidget {
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst),
-            icon: const Icon(Icons.home_outlined),
+            icon: const Icon(Symbols.home_rounded),
             label: const Text('العودة للرئيسية'),
           ),
           if (child != null) ...[const SizedBox(height: 28), child!],
-        ]),
+        ],
       );
 }

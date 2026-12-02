@@ -1,0 +1,82 @@
+{
+  "project_info": {
+    "project_number": "1093508744862",
+    "project_id": "feedtech-fabe2",
+    "storage_bucket": "feedtech-fabe2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1093508744862:android:a9d475af073f08b9e4dd8f",
+        "android_client_info": {
+          "package_name": "com.feedtech.app.dev"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1093508744862-5sbhr669280a885vv30aes8csjkvafks.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBGIJcrBbi_lYKc6cq_A87OloTkR4IuDmY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1093508744862-5sbhr669280a885vv30aes8csjkvafks.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1093508744862-7keo820li6lm1m07a7npgsdfodmlg8q2.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.feedtech.app"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1093508744862:android:7e04020445560b32e4dd8f",
+        "android_client_info": {
+          "package_name": "com.feedtech.feedtech"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1093508744862-5sbhr669280a885vv30aes8csjkvafks.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBGIJcrBbi_lYKc6cq_A87OloTkR4IuDmY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1093508744862-5sbhr669280a885vv30aes8csjkvafks.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1093508744862-7keo820li6lm1m07a7npgsdfodmlg8q2.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.feedtech.app"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -6,21 +6,31 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/presentation/widgets/feedback.dart';
-import 'package:feedtech/presentation/widgets/pickers.dart';
+import 'package:feedtech/presentation/widgets/ios.dart';
 import 'package:feedtech/services/photo_service.dart';
 import 'package:feedtech/shared/constants/app_constants.dart';
 import 'package:feedtech/shared/constants/app_theme.dart';
 
 /// Lets the user take or choose a photo, resized and compressed (≤ 500 KB). Returns its bytes.
 Future<Uint8List?> pickPhoto(BuildContext context, {double maxSide = 1000}) async {
-  final source = await pickOption<ImageSource>(context, 'من أين الصورة؟', const [
-    Opt(ImageSource.camera, 'التقط صورة بالكاميرا', icon: Icons.photo_camera),
-    Opt(ImageSource.gallery, 'اختر من معرض الصور', icon: Icons.photo_library),
-  ], null);
+  final source = await actionSheet<ImageSource>(context, title: 'من أين الصورة؟', actions: const [
+    (ImageSource.camera, 'التقط صورة بالكاميرا', Symbols.photo_camera_rounded),
+    (ImageSource.gallery, 'اختر من الصور', Symbols.photo_library_rounded),
+  ]);
   if (source == null) return null;
-  final x = await ImagePicker().pickImage(source: source, maxWidth: maxSide, maxHeight: maxSide, imageQuality: 70);
+  XFile? x;
+  try {
+    x = await ImagePicker().pickImage(source: source, maxWidth: maxSide, maxHeight: maxSide, imageQuality: 70);
+  } catch (_) {
+    // Usually a refused camera or photos permission.
+    if (context.mounted) {
+      showProblem(context, 'لا يمكن فتح ${source == ImageSource.camera ? 'الكاميرا' : 'الصور'}. اسمح للتطبيق بذلك من إعدادات الهاتف.');
+    }
+    return null;
+  }
   if (x == null) return null;
   final bytes = await x.readAsBytes();
   if (!context.mounted) return null;
@@ -67,7 +77,7 @@ Future<String?> addPhoto(BuildContext context) async {
 /// A photo from the `photos` collection, or a clear placeholder when there is none.
 class PhotoBox extends StatelessWidget {
   const PhotoBox(this.id,
-      {super.key, this.size = 84, this.icon = Icons.image_outlined, this.label = 'لا توجد صورة', this.circle = false});
+      {super.key, this.size = 84, this.icon = Symbols.image_rounded, this.label = 'لا توجد صورة', this.circle = false});
   final String? id;
   final double size;
   final IconData icon;
@@ -75,18 +85,16 @@ class PhotoBox extends StatelessWidget {
   final bool circle;
 
   Widget _frame(Widget child) => ClipRRect(
-        borderRadius: BorderRadius.circular(circle ? size : 12),
+        borderRadius: BorderRadius.circular(circle ? size : R.field),
         child: SizedBox.square(dimension: size, child: child),
       );
 
-  Widget _placeholder(BuildContext context) => _frame(Container(
-        decoration: BoxDecoration(
-            color: circle ? C.greenBg : C.surface,
-            border: Border.all(color: circle ? C.greenBg : C.line, width: 1.5),
-            borderRadius: BorderRadius.circular(circle ? size : 12)),
+  Widget _placeholder(BuildContext context) => _frame(ColoredBox(
+        color: circle ? C.greenBg : C.group,
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(icon, size: size * (circle ? 0.5 : 0.38), color: circle ? C.green : C.muted),
-          if (size >= 80 && !circle && label.isNotEmpty) Text(label, style: tt(context).labelSmall?.copyWith(color: C.muted)),
+          Icon(icon, size: size * (circle ? 0.5 : 0.36), color: circle ? C.green : C.edge),
+          if (size >= 80 && !circle && label.isNotEmpty)
+            Text(label, style: tt(context).labelSmall?.copyWith(color: C.muted), textAlign: TextAlign.center),
         ]),
       ));
 
@@ -96,10 +104,8 @@ class PhotoBox extends StatelessWidget {
     return FutureBuilder<Uint8List?>(
       future: loadPhoto(id!),
       builder: (context, s) => s.data == null
-          ? (s.connectionState == ConnectionState.done
-              ? _placeholder(context)
-              : _frame(const ColoredBox(color: C.surface)))
-          : _frame(Image.memory(s.data!, fit: BoxFit.cover, semanticLabel: 'صورة')),
+          ? (s.connectionState == ConnectionState.done ? _placeholder(context) : _frame(const ColoredBox(color: C.group)))
+          : _frame(Image.memory(s.data!, fit: BoxFit.cover, semanticLabel: 'صورة', gaplessPlayback: true)),
     );
   }
 }
@@ -112,5 +118,5 @@ class Avatar extends StatelessWidget {
   final String? kind;
   @override
   Widget build(BuildContext context) =>
-      PhotoBox(photoId, size: size, circle: true, icon: kinds[kind]?.icon ?? Icons.storefront_outlined);
+      PhotoBox(photoId, size: size, circle: true, icon: kinds[kind]?.icon ?? Symbols.storefront_rounded);
 }

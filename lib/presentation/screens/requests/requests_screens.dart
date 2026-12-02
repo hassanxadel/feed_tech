@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/domain/deal_rules.dart';
 import 'package:feedtech/domain/market_rules.dart';
@@ -11,6 +12,7 @@ import 'package:feedtech/presentation/screens/market/market_screens.dart';
 import 'package:feedtech/presentation/screens/profile/profile_screens.dart';
 import 'package:feedtech/presentation/widgets/feedback.dart';
 import 'package:feedtech/presentation/widgets/info_widgets.dart';
+import 'package:feedtech/presentation/widgets/ios.dart';
 import 'package:feedtech/presentation/widgets/pickers.dart';
 import 'package:feedtech/presentation/widgets/step_flow.dart';
 import 'package:feedtech/services/deal_service.dart';
@@ -130,11 +132,8 @@ class _RequestFlowState extends State<RequestFlow> with DraftForm {
           ? TextButton.icon(
               onPressed: () => open(
                   context,
-                  Scaffold(
-                    appBar: AppBar(title: const Text('البائعون المناسبون')),
-                    body: ListView(padding: const EdgeInsets.all(16), children: [MatchesList(want: wantOf(v))]),
-                  )),
-              icon: const Icon(Icons.auto_awesome),
+                  IosPage(title: 'البائعون المناسبون', large: false, children: [MatchesList(want: wantOf(v))])),
+              icon: const Icon(Symbols.auto_awesome_rounded),
               label: const Text('اعرض البائعين المناسبين دون نشر'),
             )
           : null,
@@ -154,7 +153,7 @@ class _RequestFlowState extends State<RequestFlow> with DraftForm {
             Ask('ما المنشأ المطلوب لـ ${c!.name}؟'),
             Options<String?>(
               items: [
-                const Opt(null, 'إظهار الكل', sub: 'أقبل أي منشأ', icon: Icons.public),
+                const Opt(null, 'إظهار الكل', sub: 'أقبل أي منشأ', icon: Symbols.public_rounded),
                 for (final o in c.origins) Opt(o, o),
               ],
               selected: v['origin'] as String?,
@@ -178,6 +177,7 @@ class _RequestFlowState extends State<RequestFlow> with DraftForm {
               key: ValueKey('specs$restored'),
               initialValue: v['specs'] as String,
               maxLines: 4,
+              maxLength: 300,
               style: tt(context).titleSmall,
               decoration: InputDecoration(hintText: specsExample(c)),
               onChanged: (t) => set('specs', t),
@@ -230,27 +230,25 @@ class _RequestFlowState extends State<RequestFlow> with DraftForm {
           ]),
         _ => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Ask('راجع طلبك'),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
+            Panel(
                 child: Column(children: [
                   InfoRow(commodityIcon(c!.icon), 'المنتج', '${tons(v['qty'] as int)} ${c.name}'),
-                  InfoRow(Icons.public, 'المنشأ', (v['origin'] ?? 'أي منشأ') as String),
+                  InfoRow(Symbols.public_rounded, 'المنشأ', (v['origin'] ?? 'أي منشأ') as String),
                   if ((v['specs'] as String).trim().isNotEmpty)
-                    InfoRow(Icons.science_outlined, 'المواصفات', (v['specs'] as String).trim()),
-                  InfoRow(Icons.local_shipping_outlined, 'التعبئة والتسليم', packagingLabel(v['packaging'])),
-                  InfoRow(Icons.sell_outlined, 'السعر المستهدف', perTon(v['budget'] as int)),
-                  InfoRow(Icons.event, 'التسليم', dayLabel(DateTime.fromMillisecondsSinceEpoch(v['date'] as int))),
-                  InfoRow(Icons.place_outlined, 'المكان', placeLabel(v['area'] as String?, v['gov'] as String?)),
+                    InfoRow(Symbols.science_rounded, 'المواصفات', (v['specs'] as String).trim()),
+                  InfoRow(Symbols.local_shipping_rounded, 'التعبئة والتسليم', packagingLabel(v['packaging'])),
+                  InfoRow(Symbols.sell_rounded, 'السعر المستهدف', perTon(v['budget'] as int)),
+                  InfoRow(Symbols.event_rounded, 'التسليم', dayLabel(DateTime.fromMillisecondsSinceEpoch(v['date'] as int))),
+                  InfoRow(Symbols.location_on_rounded, 'المكان', placeLabel(v['area'] as String?, v['gov'] as String?)),
                   InfoRow(paymentIcons[v['payment']]!, 'الدفع', payments[v['payment']]!),
                 ]),
-              ),
             ),
             const SizedBox(height: 16),
             TextFormField(
               key: ValueKey('notes$restored'),
               initialValue: v['notes'] as String,
               maxLines: 3,
+              maxLength: 500,
               decoration: const InputDecoration(labelText: 'ملاحظات للبائعين (اختياري)'),
               onChanged: (t) => set('notes', t),
             ),
@@ -267,29 +265,26 @@ class _RequestSummary extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Catalog.byId(r['materialId'] as String);
     final specs = specsText(r['specs']);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
+    return Panel(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${tons(r['qty'] as num)} ${c.name}', style: tt(context).headlineSmall),
           CompanyName(r['buyerId'] as String?, '${r['company']} · ${ago(timeOf(r['createdAt']))}',
               style: tt(context).bodySmall),
           if (r['open'] != true) ...[
             const SizedBox(height: 6),
-            const Pill('هذا الطلب مغلق', icon: Icons.lock_outline, color: C.muted, bg: C.surface),
+            const Pill('هذا الطلب مغلق', icon: Symbols.lock_rounded, color: C.muted, bg: C.group),
           ],
           const Divider(height: 20),
-          InfoRow(Icons.public, 'المنشأ', (r['origin'] ?? 'أي منشأ') as String),
-          if (specs.isNotEmpty) InfoRow(Icons.science_outlined, 'المواصفات', specs),
+          InfoRow(Symbols.public_rounded, 'المنشأ', (r['origin'] ?? 'أي منشأ') as String),
+          if (specs.isNotEmpty) InfoRow(Symbols.science_rounded, 'المواصفات', specs),
           if (r['packaging'] != null)
-            InfoRow(Icons.local_shipping_outlined, 'التعبئة والتسليم', packagingLabel(r['packaging'])),
-          InfoRow(Icons.sell_outlined, 'السعر المستهدف', perTon(r['budget'] as num)),
-          InfoRow(Icons.event, 'التسليم', dayLabel(timeOf(r['deliveryDate']))),
-          InfoRow(Icons.place_outlined, 'مكان التسليم', placeLabel(r['area'] as String?, r['gov'] as String?)),
-          InfoRow(paymentIcons[r['payment']] ?? Icons.payments, 'الدفع', payments[r['payment']] ?? ''),
-          if ((r['notes'] ?? '').toString().isNotEmpty) InfoRow(Icons.notes, 'ملاحظات', r['notes'] as String),
+            InfoRow(Symbols.local_shipping_rounded, 'التعبئة والتسليم', packagingLabel(r['packaging'])),
+          InfoRow(Symbols.sell_rounded, 'السعر المستهدف', perTon(r['budget'] as num)),
+          InfoRow(Symbols.event_rounded, 'التسليم', dayLabel(timeOf(r['deliveryDate']))),
+          InfoRow(Symbols.location_on_rounded, 'مكان التسليم', placeLabel(r['area'] as String?, r['gov'] as String?)),
+          InfoRow(paymentIcons[r['payment']] ?? Symbols.payments_rounded, 'الدفع', payments[r['payment']] ?? ''),
+          if ((r['notes'] ?? '').toString().isNotEmpty) InfoRow(Symbols.notes_rounded, 'ملاحظات', r['notes'] as String),
         ]),
-      ),
     );
   }
 }
@@ -302,19 +297,18 @@ class RequestScreen extends StatelessWidget {
   Widget build(BuildContext context) => LiveDoc(db.doc('requests/$id'), builder: (context, doc) {
         final r = doc.data()!;
         final mine = r['buyerId'] == myUid;
-        return Scaffold(
-          appBar: AppBar(title: Text(mine ? 'طلبك' : 'طلب ${r['company']}')),
-          body: Live(myNegotiations, builder: (context, negos) {
+        return IosPage(title: mine ? 'طلبك' : 'طلب ${r['company']}', large: false, refreshable: true, children: [
+          Live(myNegotiations, builder: (context, negos) {
             final offers = negos.where((n) => n.data()['requestId'] == id).toList()
               ..sort((a, b) => (a.data()['price'] as num).compareTo(b.data()['price'] as num));
-            return ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 32), children: [
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _RequestSummary(r),
               const SizedBox(height: 20),
               if (mine) ...[
                 SectionTitle('العروض التي وصلتك (${offers.length})', sub: 'مرتبة من الأرخص إلى الأغلى'),
                 if (offers.isEmpty)
                   const MessageView(
-                      icon: Icons.hourglass_empty,
+                      icon: Symbols.hourglass_empty_rounded,
                       title: 'لا توجد عروض بعد',
                       text: 'أرسلنا طلبك للبائعين. سيصلك تنبيه عندما يرسل أحدهم سعراً.')
                 else
@@ -330,7 +324,7 @@ class RequestScreen extends StatelessWidget {
                         showDone(context, 'تم إغلاق الطلب');
                       }
                     },
-                    icon: const Icon(Icons.lock_outline),
+                    icon: const Icon(Symbols.lock_rounded),
                     label: const Text('أغلق الطلب (وجدت ما أحتاجه)'),
                   ),
                 ],
@@ -341,19 +335,19 @@ class RequestScreen extends StatelessWidget {
                 ] else if (r['open'] == true)
                   FilledButton.icon(
                     onPressed: () => open(context, OfferFlow.onRequest(id: id, request: r)),
-                    icon: const Icon(Icons.price_change_outlined),
+                    icon: const Icon(Symbols.price_change_rounded),
                     label: const Text('أرسل عرضك'),
                   ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
                   onPressed: () => open(context, ProfileScreen(uid: r['buyerId'] as String)),
-                  icon: const Icon(Icons.factory_outlined),
+                  icon: const Icon(Symbols.factory_rounded),
                   label: const Text('عرض صفحة المصنع'),
                 ),
               ],
             ]);
           }),
-        );
+        ]);
       });
 }
 
@@ -374,12 +368,13 @@ class _OfferCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => open(context, NegotiationScreen(id: doc.id)),
+          highlightColor: C.pressed,
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
                 Expanded(child: Text(otherCompany(n), style: tt(context).titleMedium)),
-                if (cheapest) const Pill('أرخص عرض', icon: Icons.star),
+                if (cheapest) const Pill('أرخص عرض', icon: Symbols.star_rounded),
               ]),
               PriceText(price),
               Align(
@@ -395,7 +390,7 @@ class _OfferCard extends StatelessWidget {
                 const SizedBox(height: 10),
                 FilledButton.icon(
                   onPressed: () => open(context, OrderFormScreen(nego: doc)),
-                  icon: const Icon(Icons.receipt_long),
+                  icon: const Icon(Symbols.receipt_long_rounded),
                   label: const Text('أكمل الطلبية'),
                 ),
               ],
@@ -403,7 +398,7 @@ class _OfferCard extends StatelessWidget {
                 const SizedBox(height: 10),
                 FilledButton.icon(
                   onPressed: () => acceptFlow(context, doc),
-                  icon: const Icon(Icons.check),
+                  icon: const Icon(Symbols.check_rounded),
                   label: const Text('اقبل العرض'),
                 ),
                 const SizedBox(height: 8),
@@ -437,35 +432,39 @@ class _OfferCard extends StatelessWidget {
 class MyRequestsScreen extends StatelessWidget {
   const MyRequestsScreen({super.key});
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('طلبات الشراء')),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () => open(context, const RequestFlow()),
-          icon: const Icon(Icons.add),
-          label: const Text('طلب جديد'),
-        ),
-        body: Live(myRequestsQuery, builder: (context, reqs) {
+  Widget build(BuildContext context) => IosPage(
+        title: 'طلبات الشراء',
+        refreshable: true,
+        bottomBar: BottomActions(children: [
+          FilledButton.icon(
+            onPressed: () => open(context, const RequestFlow()),
+            icon: const Icon(Symbols.add_rounded),
+            label: const Text('طلب جديد'),
+          ),
+        ]),
+        children: [
+          Live(myRequestsQuery, builder: (context, reqs) {
           if (reqs.isEmpty) {
             return MessageView(
-              icon: Icons.assignment_outlined,
+              icon: Symbols.assignment_rounded,
               title: 'لا توجد لديك طلبات بعد',
               text: 'اكتب ما تحتاجه وسيرسل لك البائعون أسعارهم',
               action: 'اطلب بضاعة',
               onAction: () => open(context, const RequestFlow()),
             );
           }
-          return Live(myNegotiations, builder: (context, negos) => ListView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+          return Live(myNegotiations, builder: (context, negos) => Section(
+                inset: 66,
                 children: [
                   for (final r in newest(reqs))
                     Builder(builder: (context) {
                       final offers = negos.where((n) => n.data()['requestId'] == r.id);
                       final waiting = offers.where((n) => myTurn(n.data())).length;
                       final c = Catalog.byId(r.data()['materialId'] as String);
-                      return ActionRow(
+                      return IosTile(
                         icon: commodityIcon(c.icon),
                         title: '${tons(r.data()['qty'] as num)} ${c.name}',
-                        sub: '${r.data()['open'] == true ? 'مفتوح' : 'مغلق'} · ${count(offers.length, offersN)} · ${ago(timeOf(r.data()['createdAt']))}',
+                        subtitle: '${r.data()['open'] == true ? 'مفتوح' : 'مغلق'} · ${count(offers.length, offersN)} · ${ago(timeOf(r.data()['createdAt']))}',
                         badge: waiting,
                         onTap: () => open(context, RequestScreen(id: r.id)),
                       );
@@ -473,6 +472,7 @@ class MyRequestsScreen extends StatelessWidget {
                 ],
               ));
         }),
+        ],
       );
 }
 
@@ -480,34 +480,33 @@ class MyRequestsScreen extends StatelessWidget {
 class SellerRequestsScreen extends StatelessWidget {
   const SellerRequestsScreen({super.key});
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('طلبات المصانع')),
-        body: Live(openRequests, builder: (context, reqs) => Live(myNegotiations, builder: (context, negos) {
+  Widget build(BuildContext context) => IosPage(title: 'طلبات المصانع', refreshable: true, children: [
+        Live(openRequests, builder: (context, reqs) => Live(myNegotiations, builder: (context, negos) {
               final mats = Me.materials;
               final quoted = {for (final n in negos) n.data()['requestId']};
               final list = newest(reqs.where((r) =>
                   r.data()['buyerId'] != myUid && (mats.isEmpty || mats.contains(r.data()['materialId']))));
               if (list.isEmpty) {
                 return const MessageView(
-                  icon: Icons.campaign_outlined,
+                  icon: Symbols.campaign_rounded,
                   title: 'لا توجد طلبات جديدة الآن',
                   text: 'سيصلك تنبيه عندما يطلب مصنع منتجاً تبيعه',
                 );
               }
-              return ListView(padding: const EdgeInsets.all(16), children: [
-                if (mats.isNotEmpty)
-                  Text('طلبات على: ${mats.map((m) => Catalog.byId(m).name).join('، ')}', style: tt(context).bodyMedium),
-                const SizedBox(height: 8),
+              return Section(
+                inset: 66,
+                footer: mats.isEmpty ? null : 'طلبات على: ${mats.map((m) => Catalog.byId(m).name).join('، ')}',
+                children: [
                 for (final r in list)
-                  ActionRow(
-                    icon: quoted.contains(r.id) ? Icons.check_circle : commodityIcon(Catalog.byId(r.data()['materialId'] as String).icon),
+                  IosTile(
+                    icon: quoted.contains(r.id) ? Symbols.check_circle_rounded : commodityIcon(Catalog.byId(r.data()['materialId'] as String).icon),
                     title: '${r.data()['company']}: ${tons(r.data()['qty'] as num)} ${Catalog.byId(r.data()['materialId'] as String).name}',
-                    sub: '${quoted.contains(r.id) ? 'أرسلت عرضاً. · ' : ''}يريد ${perTon(r.data()['budget'] as num)} · التسليم ${dayLabel(timeOf(r.data()['deliveryDate']))}',
+                    subtitle: '${quoted.contains(r.id) ? 'أرسلت عرضاً · ' : ''}يريد ${perTon(r.data()['budget'] as num)} · التسليم ${dayLabel(timeOf(r.data()['deliveryDate']))}',
                     onTap: () => open(context, RequestScreen(id: r.id)),
                   ),
               ]);
             })),
-      );
+      ]);
 }
 
 /// Send an offer: a seller on a buyer request, or a buyer on a seller ad (at their own price).
@@ -626,24 +625,22 @@ class _OfferFlowState extends State<OfferFlow> with DraftForm {
           ]),
         _ => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Ask('راجع عرضك'),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
+            Panel(
                 child: Column(children: [
                   InfoRow(commodityIcon(c.icon), 'المنتج', c.name),
-                  InfoRow(Icons.sell_outlined, 'السعر', perTon(v['price'] as int)),
-                  InfoRow(Icons.inventory_2_outlined, 'الكمية', tons(v['qty'] as int)),
-                  InfoRow(Icons.payments_outlined, 'الإجمالي', '${fmt((v['price'] as int) * (v['qty'] as int))} جنيه'),
-                  InfoRow(Icons.event, 'التسليم', dayLabel(DateTime.fromMillisecondsSinceEpoch(v['date'] as int))),
-                  InfoRow(Icons.storefront, widget.onAd ? 'البائع' : 'المصنع', d['company'] as String),
+                  InfoRow(Symbols.sell_rounded, 'السعر', perTon(v['price'] as int)),
+                  InfoRow(Symbols.inventory_2_rounded, 'الكمية', tons(v['qty'] as int)),
+                  InfoRow(Symbols.payments_rounded, 'الإجمالي', '${fmt((v['price'] as int) * (v['qty'] as int))} جنيه'),
+                  InfoRow(Symbols.event_rounded, 'التسليم', dayLabel(DateTime.fromMillisecondsSinceEpoch(v['date'] as int))),
+                  InfoRow(Symbols.storefront_rounded, widget.onAd ? 'البائع' : 'المصنع', d['company'] as String),
                 ]),
-              ),
             ),
             const SizedBox(height: 16),
             TextFormField(
               key: ValueKey('note$restored'),
               initialValue: v['note'] as String,
               maxLines: 3,
+              maxLength: 300,
               decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)'),
               onChanged: (t) => set('note', t),
             ),

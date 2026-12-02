@@ -2,6 +2,7 @@
 // so "كسب صويا 44%" and "كسب صويا 46%" are separate products, each with its own origin/type options.
 
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/services/firebase_service.dart';
 import 'package:feedtech/shared/constants/app_theme.dart';
@@ -26,14 +27,14 @@ class Catalog {
 }
 
 IconData commodityIcon(String key) => switch (key) {
-      'corn' => Icons.grass,
-      'soy' => Icons.eco,
-      'meal' => Icons.grain,
-      'wheat' => Icons.agriculture,
-      'flour' => Icons.bakery_dining_outlined,
-      'oil' => Icons.water_drop_outlined,
-      'bran' => Icons.scatter_plot,
-      _ => Icons.inventory_2_outlined,
+      'corn' => Symbols.grass_rounded,
+      'soy' => Symbols.eco_rounded,
+      'meal' => Symbols.grain_rounded,
+      'wheat' => Symbols.agriculture_rounded,
+      'flour' => Symbols.bakery_dining_rounded,
+      'oil' => Symbols.water_drop_rounded,
+      'bran' => Symbols.scatter_plot_rounded,
+      _ => Symbols.inventory_2_rounded,
     };
 
 /// One colour per product family, like a printed price bulletin (all ≥ 4.5:1 on their tint).

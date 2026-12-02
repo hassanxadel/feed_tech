@@ -1,7 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Phone + PIN accounts only (old anonymous demo sign-ins see nothing).
+    // Phone + PIN accounts only (anonymous sign-ins, if ever enabled, see nothing).
     function signedIn() {
       return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
@@ -13,6 +13,8 @@ service cloud.firestore {
     function order(id) { return get(/databases/$(database)/documents/orders/$(id)).data; }
     function orderAfter(id) { return getAfter(/databases/$(database)/documents/orders/$(id)).data; }
     function adAfter(id) { return getAfter(/databases/$(database)/documents/ads/$(id)).data; }
+    // An optional text field is absent, or a string of at most n characters.
+    function text(d, key, n) { return !(key in d) || (d[key] is string && d[key].size() <= n); }
 
     // The catalogue is managed from the console / seed script only.
     match /materials/{id} {
@@ -23,7 +25,12 @@ service cloud.firestore {
     // shortcut: a signed-in user could write a wrong average; move to a Cloud Function on the Blaze plan.
     match /prices/{materialId} {
       allow read: if signedIn();
-      allow write: if signedIn() && request.resource.data.keys().hasOnly(['days']) && request.resource.data.days is map;
+      // One day per write, and saved days are never removed (no one can wipe the history).
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['days']) && request.resource.data.days is map
+        && request.resource.data.days.size() <= 1;
+      allow update: if signedIn() && request.resource.data.keys().hasOnly(['days']) && request.resource.data.days is map
+        && request.resource.data.days.keys().hasAll(resource.data.days.keys())
+        && request.resource.data.days.diff(resource.data.days).affectedKeys().size() <= 1;
     }
 
     // Admins review verification papers. Added by hand in the console: admins/{uid}.
@@ -38,14 +45,20 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // Company profiles are public to signed-in users; the phone number and the verification papers
-    // live in /private and are never shared. Nobody can set `verified` on their own profile: only an admin.
+    // Company profiles are public to signed-in users; the phone number, push tokens and the verification
+    // papers live in /private and are never shared. Only an admin sets `verified` or decides on `papers`:
+    // the owner can only mark the papers as sent.
+    function profileTextOk(d) { return text(d, 'company', 80) && text(d, 'name', 60) && text(d, 'about', 600); }
+    function affects(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasAny(keys); }
     match /users/{uid} {
       allow read: if signedIn();
-      allow create: if signedIn() && me() == uid && !('verified' in request.resource.data);
+      allow create: if signedIn() && me() == uid && !('verified' in request.resource.data)
+        && profileTextOk(request.resource.data) && request.resource.data.get('papers', 'sent') == 'sent';
       allow update: if signedIn() && (
-        (me() == uid && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verified']))
+        (me() == uid && !affects(['verified']) && profileTextOk(request.resource.data)
+          && (!affects(['papers']) || request.resource.data.papers == 'sent'))
         || (isAdmin() && changesOnly(['verified', 'papers'])));
+      allow delete: if signedIn() && me() == uid; // account deletion
       match /private/{docId} {
         allow read, write: if signedIn() && me() == uid;
         allow read: if isAdmin() && docId in ['taxCard', 'register'];
@@ -65,7 +78,8 @@ service cloud.firestore {
     function adOk(d) {
       return d.sellerId == me()
         && (!('expiresAt' in d) || d.expiresAt < request.time + duration.value(25, 'h'))
-        && (d.get('hidePrice', false) != true || d.get('price', null) == null);
+        && (d.get('hidePrice', false) != true || d.get('price', null) == null)
+        && text(d, 'specs', 300) && text(d, 'notes', 500);
     }
     match /ads/{id} {
       allow read: if signedIn();
@@ -87,6 +101,7 @@ service cloud.firestore {
       allow update: if signedIn() && resource.data.sellerId == me()
         && changesOnly(['price', 'status', 'answeredAt'])
         && request.resource.data.status == 'answered' && request.resource.data.price is int;
+      allow delete: if signedIn() && me() in resource.data.parties; // account deletion
     }
 
     // Every price update of an ad, written with the update itself; never edited.
@@ -94,13 +109,17 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if signedIn() && request.resource.data.sellerId == me()
         && adAfter(request.resource.data.adId).sellerId == me();
+      allow delete: if signedIn() && resource.data.sellerId == me(); // account deletion
     }
 
     // Buyer requests are visible to every signed-in seller; only the buyer edits them.
     match /requests/{id} {
       allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.buyerId == me();
-      allow update: if signedIn() && resource.data.buyerId == me() && request.resource.data.buyerId == me();
+      allow create: if signedIn() && request.resource.data.buyerId == me()
+        && text(request.resource.data, 'notes', 500) && text(request.resource.data, 'specs', 300);
+      allow update: if signedIn() && resource.data.buyerId == me() && request.resource.data.buyerId == me()
+        && text(request.resource.data, 'notes', 500) && text(request.resource.data, 'specs', 300);
+      allow delete: if signedIn() && resource.data.buyerId == me(); // account deletion
     }
 
     // A negotiation is private to its buyer and seller. Mirrors lib/domain/deal_rules.dart:
@@ -150,6 +169,7 @@ service cloud.firestore {
       // Each side's phone, readable by the other side only once the seller has confirmed.
       match /contacts/{uid} {
         allow create, update: if signedIn() && me() == uid && isParty(orderAfter(id));
+        allow delete: if signedIn() && me() == uid; // account deletion
         allow read: if signedIn() && isParty(order(id))
           && order(id).status in ['confirmed', 'delivered'];
       }
@@ -158,7 +178,9 @@ service cloud.firestore {
     match /notifications/{id} {
       allow read, delete: if signedIn() && resource.data.to == me();
       allow update: if signedIn() && resource.data.to == me() && changesOnly(['read']);
-      allow create: if signedIn() && request.resource.data.from == me();
+      allow create: if signedIn() && request.resource.data.from == me() && request.resource.data.to is string
+        && request.resource.data.keys().hasOnly(['to', 'from', 'type', 'text', 'kind', 'target', 'read', 'at'])
+        && request.resource.data.read == false && text(request.resource.data, 'text', 300);
     }
   }
 }
