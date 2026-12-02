@@ -1,14 +1,16 @@
 # فيد تك (FeedTech): Egyptian feed-materials marketplace
 
-A mobile-first Flutter **web** app (Arabic, right-to-left) where feed factories, traders and suppliers trade
-20 feed materials (yellow corn, soybean meal 44/46/47%, wheat, bran, oils…). Built for older users who rarely
-use smartphones: simple Modern Standard Arabic, 18px+ text, 56–60px buttons, one question per screen,
-pickers and steppers instead of typing.
+A Flutter app for **Android and iOS** (plus a web build for testing), in Arabic, right-to-left, where feed
+factories, traders and suppliers trade 20 feed materials (yellow corn, soybean meal 44/46/47%, wheat, bran,
+oils…). Built for older users who rarely use smartphones: simple Modern Standard Arabic, 18px+ text,
+56–60px buttons, one question per screen, pickers and steppers instead of typing.
 
-Live: https://feedtech-fabe2.web.app
+Test link (test data): https://feedtech-fabe2.web.app
 
-Look and feel: white pages, green for actions, gold for highlights, Cairo font. Colours, type scale,
-components and the reasons behind them are in [DESIGN.md](DESIGN.md).
+Look and feel: an iOS-style app (Apple's Human Interface Guidelines) with white pages, green for actions,
+gold for highlights and the Cairo font. Colours, type scale, components and the reasons behind them are in
+[DESIGN.md](DESIGN.md). Going live (production Firebase, signing, store builds, store privacy forms):
+[docs/PRODUCTION.md](docs/PRODUCTION.md).
 
 ## Test accounts (sign-in is phone + 6-digit PIN)
 | Role | Phone | PIN | Company |
@@ -22,7 +24,7 @@ a counter-offer, an order to confirm, a price request to answer, an ad expiring 
 arrives) and an expired ad to renew. The seller is verified ("موثّق"); the buyer is not.
 
 ## What the app does
-- **Bottom bar** (floating, 4 labelled tabs): الرئيسية · السوق · طلباتي (requests, offers, negotiations,
+- **Tab bar** (iOS style, 4 labelled tabs): الرئيسية · السوق · طلباتي (requests, offers, negotiations,
   orders, and the "إعلاناتي" tab) · حسابي. A badge counts what waits for a reply.
 - **Home**, top to bottom: logo and "FeedTech" (right), notifications (left); the two main buttons
   (اطلب بضاعة / اعرض بضاعتك); a one-line "بانتظار ردك" strip when something waits; **أسعار اليوم** like a
@@ -54,7 +56,10 @@ arrives) and an expired ad to renew. The seller is verified ("موثّق"); the 
   and commercial register for the "موثّق" badge. The photo shows on the profile and on the user's ads.
 - **Negotiation and orders**: every offer/counter/accept/decline is a new step; after agreement the buyer
   completes the order; each side's phone appears only after the seller confirms.
-- **Notifications**: stored in Firestore; optional phone push (needs the Blaze plan, see below).
+- **Notifications**: stored in Firestore; phone push (needs the Blaze plan, see below). Push tokens are kept
+  in `users/{uid}/private/push`, readable only by their owner.
+- **Account**: privacy policy and terms (`web/privacy.html`, `web/terms.html`) open from sign-up and حسابي;
+  حسابي → حذف الحساب deletes the account and its data after the PIN is typed again.
 
 ### Smart matching (`lib/domain/market_rules.dart`, tested in `test/market_rules_test.dart`)
 A live ad fully matches when: same product; the wanted origin (any, with "إظهار الكل"); the wanted
@@ -65,14 +70,16 @@ same governorate. With no full match, the 5 closest ads are shown with what diff
 
 ## Code layout (`lib/`)
 ```
-main.dart, firebase_options.dart
+main.dart, firebase_options.dart (test project), firebase_options_prod.dart (production, see docs/PRODUCTION.md)
 domain/        pure business rules: market_rules.dart (expiry, matching, stats), deal_rules.dart (unit-tested)
 models/        commodity.dart (product catalogue), me.dart (signed-in business)
 services/      Firestore reads and writes: queries, market (requests, ads, renewals, price requests,
-               expiry reminders), price (daily averages), deals, notifications, drafts, photos, verification
+               expiry reminders), price (daily averages), deals, notifications, drafts, photos, verification;
+               app_services (test/production switch, connectivity, crash reports), push, account deletion
 shared/        constants/ (app_theme, app_constants: payments, packaging, business types; egypt_places),
                utils/formatters.dart (numbers, dates, Arabic counting)
-presentation/  widgets/ (pickers incl. place picker and product cards, charts, info widgets, photos, auth_gate),
+presentation/  widgets/ (ios.dart iOS components, pickers incl. place picker and product cards, charts,
+               info widgets, photos, auth_gate),
                screens/main_shell.dart (bottom bar) and screens/<feature>/ (auth, home + banners, prices,
                market, ads, requests, my_orders, deals, profile, notifications, verification)
 ```
@@ -91,11 +98,14 @@ never stored in the ad; only the two sides read a price request; only admins edi
 
 ## Commands
 ```
-flutter test
-flutter build web --release --pwa-strategy=none
-firebase deploy --only hosting,firestore:rules --project feedtech-fabe2
+flutter analyze && flutter test
+flutter run --flavor dev                                  # Android phone, test data
+flutter build web --release --pwa-strategy=none           # the test link
+firebase deploy --only hosting,firestore:rules,firestore:indexes --project feedtech-fabe2
 ```
 `--pwa-strategy=none` matters: Flutter's own service worker delayed start-up and kept serving old builds.
+Store builds use the production project: `flutter build appbundle --flavor prod --release` and, on a Mac,
+`flutter build ipa --release --dart-define=ENV=prod` (see docs/PRODUCTION.md).
 
 **Test locally without touching live data** (needs JDK 21 for the Firestore emulator):
 ```
