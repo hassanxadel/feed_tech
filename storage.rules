@@ -1,0 +1,10 @@
+rules_version = '2';
+// The app does not use Cloud Storage yet: photos are stored compressed in Firestore (/photos), see
+// lib/services/photo_service.dart. Everything is closed until that moves here after the Blaze upgrade.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

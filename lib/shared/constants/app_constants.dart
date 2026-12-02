@@ -1,25 +1,25 @@
 // Payment methods, packaging and delivery, business types and delivery days.
 // Places (governorates and cities) are in egypt_places.dart.
 
-import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 const payments = {'cash': 'كاش', 'transfer': 'تحويل بنكي', 'deferred': 'آجل'};
-const paymentIcons = {'cash': Icons.payments_outlined, 'transfer': Icons.account_balance, 'deferred': Icons.event_note};
+const paymentIcons = {'cash': Symbols.payments_rounded, 'transfer': Symbols.account_balance_rounded, 'deferred': Symbols.event_note_rounded};
 
 /// Packaging and delivery, as traders write it: "صب أرضه" = bulk, collected from the seller.
 const packagings = {
-  'bulk': (label: 'صب أرضه', sub: 'سائب، يستلمه المشتري من مخزن البائع', icon: Icons.warehouse_outlined),
-  'bagged': (label: 'معبأ أرضه', sub: 'في أجولة، يستلمه المشتري من مخزن البائع', icon: Icons.inventory_2_outlined),
-  'delivered': (label: 'معبأ واصل', sub: 'في أجولة، ويوصله البائع إلى مكان المشتري', icon: Icons.local_shipping_outlined),
+  'bulk': (label: 'صب أرضه', sub: 'سائب، يستلمه المشتري من مخزن البائع', icon: Symbols.warehouse_rounded),
+  'bagged': (label: 'معبأ أرضه', sub: 'في أجولة، يستلمه المشتري من مخزن البائع', icon: Symbols.inventory_2_rounded),
+  'delivered': (label: 'معبأ واصل', sub: 'في أجولة، ويوصله البائع إلى مكان المشتري', icon: Symbols.local_shipping_rounded),
 };
 
 String packagingLabel(Object? key) => packagings[key]?.label ?? '';
 
 /// Who the business is, chosen at sign-up. Each kind sets `role` (buy / sell / both), which matching uses.
 const kinds = {
-  'factory': (label: 'صاحب مصنع', sub: 'تشتري خامات لمصنع الأعلاف', role: 'buy', icon: Icons.factory_outlined),
-  'trader': (label: 'تاجر', sub: 'تشتري وتبيع خامات الأعلاف', role: 'both', icon: Icons.storefront_outlined),
-  'supplier': (label: 'مورد', sub: 'تورّد الخامات للمصانع والتجار', role: 'sell', icon: Icons.local_shipping_outlined),
+  'factory': (label: 'صاحب مصنع', sub: 'تشتري خامات لمصنع الأعلاف', role: 'buy', icon: Symbols.factory_rounded),
+  'trader': (label: 'تاجر', sub: 'تشتري وتبيع خامات الأعلاف', role: 'both', icon: Symbols.storefront_rounded),
+  'supplier': (label: 'مورد', sub: 'تورّد الخامات للمصانع والتجار', role: 'sell', icon: Symbols.local_shipping_rounded),
 };
 
 /// Profiles made before `kind` existed only have `role`.

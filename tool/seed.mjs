@@ -4,6 +4,8 @@
 //
 //   cd tool && npm install && node seed.mjs              (the live project)
 //   cd tool && node seed.mjs --emulator                 (local emulators: firebase emulators:start)
+//   cd tool && node seed.mjs --prod                     (PRODUCTION: only the catalogue and home banners,
+//                                                        no demo data; see docs/PRODUCTION.md)
 //
 // Live project: first create both test accounts in the app (phone 01000000001 = buyer, 01000000002 =
 // seller, PIN 123456) and finish sign-up. The emulator run creates them itself.
@@ -27,17 +29,22 @@ import {
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
-const PROJECT = 'feedtech-fabe2';
 const EMU = process.argv.includes('--emulator');
+const PROD = process.argv.includes('--prod');
 const BUYER_PHONE = '+201000000001';
 const SELLER_PHONE = '+201000000002';
 const TEST_PIN = '123456';
 const loginName = (e164) => `${e164.slice(1)}@phone.feedtech.app`;
 
-// ── Firebase (web config read from lib/firebase_options.dart) ───────────────
-const opts = readFileSync(join(root, 'lib/firebase_options.dart'), 'utf8');
+// ── Firebase (web config read from lib/firebase_options.dart, or firebase_options_prod.dart) ──
+if (PROD && EMU) throw new Error('Use --prod or --emulator, not both.');
+const opts = readFileSync(join(root, PROD ? 'lib/firebase_options_prod.dart' : 'lib/firebase_options.dart'), 'utf8');
+if (!opts.includes('FirebaseOptions web')) {
+  throw new Error('lib/firebase_options_prod.dart is still the placeholder. Run flutterfire configure first (docs/PRODUCTION.md).');
+}
 const web = opts.slice(opts.indexOf('FirebaseOptions web'));
 const val = (k) => web.match(new RegExp(`${k}: '([^']+)'`))[1];
+const PROJECT = val('projectId');
 const app = initializeApp({ apiKey: val('apiKey'), appId: val('appId'), projectId: val('projectId'), authDomain: val('authDomain') });
 const db = getFirestore(app);
 const auth = getAuth(app);
@@ -218,6 +225,17 @@ async function cleanUp(demo) {
 }
 
 // ── Data ────────────────────────────────────────────────────────────────────
+/** What every project needs, the production one included: the products and our own home banners. */
+function catalogue() {
+  for (const p of products) put(`materials/${p.id}`, { name: p.name, icon: p.icon, order: p.order, origins: p.origins });
+  // Home banners (FeedTech's own; paid banners can be added the same way). Images are on the Hosting site.
+  [
+    ['banners/prices.jpg', 'كل أسعار الأعلاف في جيبك', 'متوسط سعر 20 منتجاً يومياً', 'شاهد الأسعار', 'app:prices', 'حبوب ذرة صفراء'],
+    ['banners/request.jpg', 'اطلب مرة واحدة والعروض تصلك', 'اكتب طلبك وتصلك الأسعار', 'اطلب بضاعة', 'app:request', 'أجولة حبوب في مخزن'],
+    ['banners/sell.jpg', 'اعرض بضاعتك لكل المصانع', 'يراه المشترون في كل المحافظات', 'اعرض بضاعتك', 'app:sell', 'شاحنة تنقل الحبوب'],
+  ].forEach(([image, title, sub, button, link, alt], i) => put(`banners/b${i + 1}`, { image, title, sub, button, link, alt, order: i + 1, active: true }));
+}
+
 function build(buyerUid, sellerUid) {
   const testBuyer = { id: buyerUid, company: 'مصنع النور للأعلاف', area: 'السادات', gov: 'المنوفية', kind: 'factory', role: 'buy', phone: BUYER_PHONE,
     name: 'الحاج محمود عبد الله', years: 18, about: 'مصنع أعلاف دواجن ومواشي بطاقة 200 طن يومياً. نشتري ذرة صفراء وكسب صويا وردة بشكل يومي.' };
@@ -227,7 +245,7 @@ function build(buyerUid, sellerUid) {
   const all = [...sellers, ...buyers, testBuyer, testSeller];
   const company = Object.fromEntries(all.map((c) => [c.id, c]));
 
-  for (const p of products) put(`materials/${p.id}`, { name: p.name, icon: p.icon, order: p.order, origins: p.origins });
+  catalogue();
 
   for (const c of all) {
     put(`users/${c.id}`, {
@@ -298,13 +316,6 @@ function build(buyerUid, sellerUid) {
     }
     put(`prices/${p.id}`, { days });
   }
-
-  // Home banners (FeedTech's own; paid banners can be added the same way).
-  [
-    ['banners/prices.jpg', 'كل أسعار الأعلاف في جيبك', 'متوسط سعر 20 منتجاً يومياً', 'شاهد الأسعار', 'app:prices', 'حبوب ذرة صفراء'],
-    ['banners/request.jpg', 'اطلب مرة واحدة والعروض تصلك', 'اكتب طلبك وتصلك الأسعار', 'اطلب بضاعة', 'app:request', 'أجولة حبوب في مخزن'],
-    ['banners/sell.jpg', 'اعرض بضاعتك لكل المصانع', 'يراه المشترون في كل المحافظات', 'اعرض بضاعتك', 'app:sell', 'شاحنة تنقل الحبوب'],
-  ].forEach(([image, title, sub, button, link, alt], i) => put(`banners/b${i + 1}`, { image, title, sub, button, link, alt, order: i + 1, active: true }));
 
   // Requests, negotiations (with their full history), orders, price requests, notifications.
   const note = (to, from, type, text, kind, target, read, hours) =>
@@ -459,7 +470,8 @@ async function testAccounts() {
 }
 
 // ── Run ─────────────────────────────────────────────────────────────────────
-console.log(EMU ? 'Seeding the local emulators' : `Seeding the LIVE project ${PROJECT}`);
+console.log(EMU ? 'Seeding the local emulators'
+  : PROD ? `PRODUCTION project ${PROJECT}: catalogue and banners only` : `Seeding the LIVE test project ${PROJECT}`);
 const accounts = EMU ? await testAccounts() : null;
 const seeder = (await signInAnonymously(auth)).user.uid;
 console.log('1/4 Opening a temporary write window for this script…');
@@ -487,14 +499,23 @@ try {
         priceAt: ts(hoursAgo(50)), createdAt: ts(hoursAgo(50)) }],
     ]);
   }
-  const found = accounts ?? await testAccounts();
-  const demo = new Set([found[BUYER_PHONE], found[SELLER_PHONE], ...sellers.map((s) => s.id), ...buyers.map((b) => b.id)]);
-  console.log('2/4 Removing old demo data, keeping real users…');
-  await cleanUp(demo);
-  console.log('3/4 Writing demo data…');
-  const stats = build(found[BUYER_PHONE], found[SELLER_PHONE]);
-  await commitAll(ops);
-  console.log(`   ${products.length} products, ${stats.ads} ads, ${stats.history} price updates, ${sellers.length} sellers, ${buyers.length} factories + 2 test accounts`);
+  if (PROD) {
+    // Real users only: never demo companies, test accounts or made-up prices.
+    console.log('2/4 Writing the catalogue and home banners…');
+    catalogue();
+    put('_seed/ping', null);
+    await commitAll(ops);
+    console.log(`3/4 ${products.length} products and 3 banners written`);
+  } else {
+    const found = accounts ?? await testAccounts();
+    const demo = new Set([found[BUYER_PHONE], found[SELLER_PHONE], ...sellers.map((s) => s.id), ...buyers.map((b) => b.id)]);
+    console.log('2/4 Removing old demo data, keeping real users…');
+    await cleanUp(demo);
+    console.log('3/4 Writing demo data…');
+    const stats = build(found[BUYER_PHONE], found[SELLER_PHONE]);
+    await commitAll(ops);
+    console.log(`   ${products.length} products, ${stats.ads} ads, ${stats.history} price updates, ${sellers.length} sellers, ${buyers.length} factories + 2 test accounts`);
+  }
 } finally {
   console.log('4/4 Restoring the real security rules…');
   await useRules(null);

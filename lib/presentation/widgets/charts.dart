@@ -3,6 +3,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/presentation/widgets/feedback.dart';
 import 'package:feedtech/shared/constants/app_theme.dart';
@@ -26,7 +27,7 @@ class ChangeText extends StatelessWidget {
     if (ch == 0) return Text('بدون تغيير', style: style);
     final p = previous == null || previous == 0 ? '' : ' (${pct(ch * 100 / previous!)})';
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(ch > 0 ? Icons.arrow_drop_up : Icons.arrow_drop_down, color: changeColor(ch), size: big ? 30 : 24),
+      Icon(ch > 0 ? Symbols.arrow_drop_up_rounded : Symbols.arrow_drop_down_rounded, color: changeColor(ch), size: big ? 30 : 24),
       Text('${fmt(ch.abs())}$p', style: style, textDirection: TextDirection.ltr),
     ]);
   }

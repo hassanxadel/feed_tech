@@ -1,0 +1,14 @@
+/* Shared look of the privacy policy and terms pages (same colours as the app). */
+:root { --green: #1B7A43; --ink: #1F2933; --muted: #5F6B7A; --line: #E4E7EB; --group: #F2F3F6; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--ink); font: 18px/1.8 Tahoma, "Segoe UI", Arial, sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 24px 20px 64px; }
+header { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+header img { width: 48px; height: 48px; border-radius: 12px; }
+h1 { font-size: 28px; margin: 0; }
+h2 { font-size: 21px; margin: 32px 0 8px; color: var(--green); }
+p, li { margin: 6px 0; }
+ul { padding-inline-start: 24px; }
+.muted { color: var(--muted); font-size: 16px; }
+.box { background: var(--group); border-radius: 16px; padding: 14px 18px; margin: 16px 0; }
+a { color: var(--green); }

@@ -2,16 +2,21 @@ import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:feedtech/domain/market_rules.dart';
 import 'package:feedtech/models/me.dart';
 import 'package:feedtech/presentation/screens/verification/verification_screens.dart';
 import 'package:feedtech/presentation/widgets/app_logo.dart';
 import 'package:feedtech/presentation/widgets/feedback.dart';
+import 'package:feedtech/presentation/widgets/ios.dart';
 import 'package:feedtech/presentation/widgets/photos.dart';
 import 'package:feedtech/presentation/widgets/pickers.dart';
 import 'package:feedtech/presentation/widgets/step_flow.dart';
+import 'package:feedtech/services/app_services.dart';
 import 'package:feedtech/services/drafts_service.dart';
 import 'package:feedtech/services/firebase_service.dart';
 import 'package:feedtech/services/photo_service.dart';
@@ -73,6 +78,27 @@ Widget _pinField(BuildContext context, TextEditingController c, {String? error, 
       onSubmitted: (_) => onDone?.call(),
     );
 
+/// "By continuing you agree to the terms and the privacy policy", both opening in the browser.
+class _LegalLinks extends StatelessWidget {
+  const _LegalLinks(this.lead);
+  final String lead;
+  @override
+  Widget build(BuildContext context) {
+    Widget link(String label, Uri url) => TextButton(
+          style: TextButton.styleFrom(minimumSize: const Size(48, 44), padding: const EdgeInsets.symmetric(horizontal: 6)),
+          onPressed: () => launchUrl(url, mode: LaunchMode.inAppBrowserView),
+          child: Text(label),
+        );
+    return Column(children: [
+      Text(lead, style: tt(context).bodySmall?.copyWith(color: C.muted), textAlign: TextAlign.center),
+      Wrap(alignment: WrapAlignment.center, children: [
+        link('شروط الاستخدام', AppEnv.termsUrl),
+        link('سياسة الخصوصية', AppEnv.privacyUrl),
+      ]),
+    ]);
+  }
+}
+
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
   @override
@@ -123,21 +149,22 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 20),
               FilledButton.icon(
                 onPressed: _busy ? null : _login,
-                icon: _busy
-                    ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 3))
-                    : const Icon(Icons.login),
+                icon: _busy ? const SizedBox.square(dimension: 24, child: CupertinoActivityIndicator()) : const Icon(Symbols.login_rounded),
                 label: Text(_busy ? 'جارٍ الدخول…' : 'دخول'),
               ),
               const SizedBox(height: 28),
               Text('هل هذه أول مرة تستخدم فيد تك؟', style: tt(context).titleMedium, textAlign: TextAlign.center),
               const SizedBox(height: 8),
               OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CreateAccountScreen())),
-                icon: const Icon(Icons.person_add_alt),
+                onPressed: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const CreateAccountScreen())),
+                icon: const Icon(Symbols.person_add_rounded),
                 label: const Text('أنشئ حساباً جديداً'),
               ),
               const SizedBox(height: 12),
-              Text('نسيت الرقم السري؟ تواصل معنا وسنساعدك في استعادته.', style: tt(context).bodySmall, textAlign: TextAlign.center),
+              Text('نسيت الرقم السري؟ تواصل معنا وسنساعدك في استعادته.',
+                  style: tt(context).bodySmall?.copyWith(color: C.muted), textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              const _LegalLinks('باستخدامك فيد تك فأنت توافق على'),
             ]),
           ),
         ),
@@ -176,35 +203,37 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('حساب جديد')),
-        body: AutofillGroup(
-          child: ListView(padding: const EdgeInsets.all(24), children: [
-            Text('رقم هاتفك المحمول', style: tt(context).titleLarge),
-            const SizedBox(height: 8),
-            _phoneField(context, _phone, _phoneError),
-            const SizedBox(height: 20),
-            Text('اختر رقماً سرياً من 6 أرقام', style: tt(context).titleLarge),
-            Text('ستدخل به كل مرة. اختر رقماً سهلاً تتذكره ولا يعرفه غيرك.', style: tt(context).bodyMedium),
-            const SizedBox(height: 8),
-            _pinField(context, _pin, error: _pinError),
-            const SizedBox(height: 20),
-            Text('اكتب الرقم السري مرة أخرى', style: tt(context).titleLarge),
-            const SizedBox(height: 8),
-            _pinField(context, _pin2, error: _pin2Error, onDone: _create),
-          ]),
-        ),
-        bottomNavigationBar: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: FilledButton(
-              onPressed: _busy ? null : _create,
-              child: _busy
-                  ? const SizedBox.square(dimension: 26, child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white))
-                  : const Text('التالي'),
-            ),
+  Widget build(BuildContext context) => IosPage(
+        title: 'حساب جديد',
+        large: false,
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+        bottomBar: BottomActions(children: [
+          FilledButton(
+            onPressed: _busy ? null : _create,
+            child: _busy ? const CupertinoActivityIndicator(color: Colors.white) : const Text('التالي'),
           ),
-        ),
+        ]),
+        children: [
+          AutofillGroup(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('رقم هاتفك المحمول', style: tt(context).titleLarge),
+              const SizedBox(height: 8),
+              _phoneField(context, _phone, _phoneError),
+              const SizedBox(height: 20),
+              Text('اختر رقماً سرياً من 6 أرقام', style: tt(context).titleLarge),
+              Text('ستدخل به كل مرة. اختر رقماً سهلاً تتذكره ولا يعرفه غيرك.',
+                  style: tt(context).bodyMedium?.copyWith(color: C.muted)),
+              const SizedBox(height: 8),
+              _pinField(context, _pin, error: _pinError),
+              const SizedBox(height: 20),
+              Text('اكتب الرقم السري مرة أخرى', style: tt(context).titleLarge),
+              const SizedBox(height: 8),
+              _pinField(context, _pin2, error: _pin2Error, onDone: _create),
+              const SizedBox(height: 20),
+              const _LegalLinks('بإنشاء الحساب فأنت توافق على'),
+            ]),
+          ),
+        ],
       );
 }
 
@@ -355,7 +384,7 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
                       image: _photo == null ? null : DecorationImage(image: MemoryImage(_photo!), fit: BoxFit.cover),
                     ),
                     child: _photo == null
-                        ? Icon(kinds[_kind]?.icon ?? Icons.add_a_photo_outlined, size: 64, color: C.green)
+                        ? Icon(kinds[_kind]?.icon ?? Symbols.add_a_photo_rounded, size: 64, color: C.green)
                         : null,
                   ),
                 ),
@@ -367,8 +396,8 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
                 final b = await pickAvatar(context);
                 if (b != null) setState(() => _photo = b);
               },
-              icon: const Icon(Icons.add_a_photo_outlined),
-              label: Text(_photo == null ? 'التقط صورة أو اختر من المعرض' : 'غيّر الصورة'),
+              icon: const Icon(Symbols.add_a_photo_rounded),
+              label: Text(_photo == null ? 'التقط صورة أو اختر من الصور' : 'غيّر الصورة'),
             ),
             if (_photo != null)
               TextButton(onPressed: () => setState(() => _photo = null), child: const Text('احذف الصورة')),

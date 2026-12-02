@@ -3,6 +3,9 @@
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
+  "storage": {
+    "rules": "storage.rules"
+  },
   "hosting": {
     "public": "build/web",
     "ignore": [
@@ -33,15 +36,16 @@
       "android": {
         "default": {
           "projectId": "feedtech-fabe2",
-          "appId": "1:1093508744862:android:7e04020445560b32e4dd8f",
-          "fileOutput": "android/app/google-services.json"
+          "appId": "1:1093508744862:android:a9d475af073f08b9e4dd8f",
+          "fileOutput": "android/app/src/dev/google-services.json"
         }
       },
       "dart": {
         "lib/firebase_options.dart": {
           "projectId": "feedtech-fabe2",
           "configurations": {
-            "android": "1:1093508744862:android:7e04020445560b32e4dd8f",
+            "android": "1:1093508744862:android:a9d475af073f08b9e4dd8f",
+            "ios": "1:1093508744862:ios:de07497c05f4023be4dd8f",
             "web": "1:1093508744862:web:1ad84d37ddc2b7a5e4dd8f"
           }
         }

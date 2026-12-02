@@ -1,6 +1,7 @@
-"""Draws the FeedTech app icons (green tile, white ear of grain) into web/.
+"""Draws the FeedTech app icons (green tile, white ear of grain) into web/ and assets/icon/.
 
 Run from the project root:  python tool/make_icons.py
+Then:  dart run flutter_launcher_icons  &&  dart run flutter_native_splash:create
 """
 import math
 from pathlib import Path
@@ -9,7 +10,9 @@ from PIL import Image, ImageDraw
 
 GREEN = (27, 122, 67, 255)  # #1B7A43, C.green in app_theme.dart
 WHITE = (255, 255, 255, 255)
-WEB = Path(__file__).resolve().parent.parent / "web"
+ROOT = Path(__file__).resolve().parent.parent
+WEB = ROOT / "web"
+ASSETS = ROOT / "assets" / "icon"
 
 
 def grain(draw: ImageDraw.ImageDraw, cx: float, cy: float, s: float) -> None:
@@ -47,4 +50,12 @@ if __name__ == "__main__":
         icon(s, False).save(WEB / "icons" / f"Icon-{s}.png")
         icon(s, True).save(WEB / "icons" / f"Icon-maskable-{s}.png")
     icon(64, False).save(WEB / "favicon.png")
-    print("icons written to", WEB)
+    # Phones: a full-bleed 1024 tile (iOS rounds it itself and refuses transparency), the Android
+    # adaptive-icon foreground (grain inside the 66% safe zone), and the splash mark.
+    ASSETS.mkdir(parents=True, exist_ok=True)
+    icon(1024, True).convert("RGB").save(ASSETS / "app_icon.png")
+    fg = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+    grain(ImageDraw.Draw(fg), 512, 512, 1024 * 0.42)
+    fg.save(ASSETS / "foreground.png")
+    icon(512, False).save(ASSETS / "splash.png")
+    print("icons written to", WEB, "and", ASSETS)

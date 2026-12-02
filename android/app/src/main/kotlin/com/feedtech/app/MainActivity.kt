@@ -1,4 +1,4 @@
-package com.feedtech.feedtech
+package com.feedtech.app
 
 import io.flutter.embedding.android.FlutterActivity
 

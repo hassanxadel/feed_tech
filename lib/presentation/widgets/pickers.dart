@@ -1,10 +1,13 @@
-// Choices: option tiles, product cards, the place picker, segmented buttons, date choice and the number stepper.
+// Choices: option lists, product cards, the place picker, segmented control, day choice and the number stepper.
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/domain/market_rules.dart';
 import 'package:feedtech/models/commodity.dart';
 import 'package:feedtech/presentation/widgets/feedback.dart';
+import 'package:feedtech/presentation/widgets/ios.dart';
 import 'package:feedtech/shared/constants/app_constants.dart';
 import 'package:feedtech/shared/constants/app_theme.dart';
 import 'package:feedtech/shared/constants/egypt_places.dart';
@@ -18,6 +21,22 @@ class Opt<T> {
   final IconData? icon;
 }
 
+/// The mark at the end of a choice row: a filled green check when chosen, an empty ring otherwise.
+class _Mark extends StatelessWidget {
+  const _Mark({required this.on, this.multi = false});
+  final bool on, multi;
+  @override
+  Widget build(BuildContext context) => Icon(
+        on
+            ? (multi ? Symbols.check_box_rounded : Symbols.check_circle_rounded)
+            : (multi ? Symbols.check_box_outline_blank_rounded : Symbols.radio_button_unchecked_rounded),
+        size: 30,
+        fill: on ? 1 : 0,
+        color: on ? C.green : C.edge,
+      );
+}
+
+/// One choice row, on its own (rounded) or inside [Options].
 class OptionTile extends StatelessWidget {
   const OptionTile(
       {super.key, required this.label, required this.selected, required this.onTap, this.sub, this.icon, this.multi = false});
@@ -29,60 +48,44 @@ class OptionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
-        child: Semantics(
-          selected: selected,
-          button: true,
-          child: Material(
-            color: selected ? C.greenBg : Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: selected ? C.green : C.line, width: selected ? 3 : 1.5),
-            ),
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(16),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 68),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: Row(children: [
-                    if (icon != null) ...[Icon(icon, size: 34, color: C.green), const SizedBox(width: 14)],
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(label, style: tt(context).titleMedium),
-                        if (sub != null) Text(sub!, style: tt(context).bodySmall),
-                      ]),
-                    ),
-                    Icon(
-                      multi
-                          ? (selected ? Icons.check_box : Icons.check_box_outline_blank)
-                          : (selected ? Icons.check_circle : Icons.radio_button_unchecked),
-                      size: 32,
-                      color: selected ? C.green : C.muted,
-                    ),
-                  ]),
-                ),
-              ),
-            ),
-          ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(R.card),
+          child: ColoredBox(color: C.group, child: asRow()),
         ),
+      );
+
+  /// The same choice as a bare row, for use inside a [Section].
+  Widget asRow() => IosTile(
+        title: label,
+        subtitle: sub,
+        icon: icon,
+        selected: selected,
+        chevron: false,
+        trailing: _Mark(on: selected, multi: multi),
+        onTap: onTap,
       );
 }
 
+/// A list of choices in one grouped block; the chosen row is tinted and checked.
 class Options<T> extends StatelessWidget {
-  const Options({super.key, required this.items, required this.selected, required this.onSelect});
+  const Options({super.key, required this.items, required this.selected, required this.onSelect, this.header});
   final List<Opt<T>> items;
   final T? selected;
   final ValueChanged<T> onSelect;
+  final String? header;
   @override
-  Widget build(BuildContext context) => Column(children: [
-        for (final o in items)
-          OptionTile(
-              label: o.label, sub: o.sub, icon: o.icon, selected: o.value == selected, onTap: () => onSelect(o.value)),
-      ]);
+  Widget build(BuildContext context) => Section(
+        header: header,
+        inset: items.any((o) => o.icon != null) ? 66 : 16,
+        children: [
+          for (final o in items)
+            OptionTile(label: o.label, sub: o.sub, icon: o.icon, selected: o.value == selected, onTap: () => onSelect(o.value))
+                .asRow(),
+        ],
+      );
 }
 
-/// Several big chips in a wrap (for short values).
+/// Short values as capsule chips in a wrap.
 class ChipPick<T> extends StatelessWidget {
   const ChipPick({super.key, required this.items, required this.selected, required this.onSelect});
   final List<Opt<T>> items;
@@ -93,75 +96,38 @@ class ChipPick<T> extends StatelessWidget {
         for (final o in items)
           ChoiceChip(
             label: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 56, minHeight: 32),
-                child: Text(o.label, textAlign: TextAlign.center)),
+              constraints: const BoxConstraints(minWidth: 56, minHeight: 32),
+              child: Text(o.label,
+                  textAlign: TextAlign.center,
+                  style: tt(context).labelMedium?.copyWith(color: o.value == selected ? Colors.white : C.ink)),
+            ),
             selected: o.value == selected,
-            onSelected: (_) => onSelect(o.value),
+            onSelected: (_) {
+              Haptic.select();
+              onSelect(o.value);
+            },
           ),
       ]);
 }
 
-/// Two or three big side-by-side buttons; exactly one is on (e.g. sort by price / nearest).
-class Segmented<T> extends StatelessWidget {
+/// Two or three side-by-side choices: the iOS segmented control.
+class Segmented<T extends Object> extends StatelessWidget {
   const Segmented({super.key, required this.items, required this.selected, required this.onSelect});
   final List<Opt<T>> items;
   final T selected;
   final ValueChanged<T> onSelect;
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-            color: C.surface, borderRadius: BorderRadius.circular(18), border: Border.all(color: C.line, width: 1.5)),
-        child: Row(children: [
-          for (final o in items)
-            Expanded(
-              child: Semantics(
-                selected: o.value == selected,
-                button: true,
-                child: Material(
-                  color: o.value == selected ? C.green : Colors.transparent,
-                  borderRadius: BorderRadius.circular(14),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () => onSelect(o.value),
-                    child: SizedBox(
-                      height: 52,
-                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        if (o.icon != null) ...[
-                          Icon(o.icon, size: 24, color: o.value == selected ? Colors.white : C.ink),
-                          const SizedBox(width: 6),
-                        ],
-                        Flexible(
-                          child: Text(o.label,
-                              overflow: TextOverflow.ellipsis,
-                              style: tt(context).labelMedium?.copyWith(color: o.value == selected ? Colors.white : C.ink)),
-                        ),
-                      ]),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ]),
-      );
+  Widget build(BuildContext context) =>
+      Segments<T>(items: [for (final o in items) (o.value, o.label, o.icon)], selected: selected, onSelect: onSelect);
 }
 
 /// Opens a list of options in a sheet and returns the chosen value.
-Future<T?> pickOption<T>(BuildContext context, String title, List<Opt<T>> items, T? selected) =>
-    showModalBottomSheet<T>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.85),
-          child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), shrinkWrap: true, children: [
-            Text(title, style: tt(c).headlineSmall),
-            const SizedBox(height: 12),
-            Options<T>(items: items, selected: selected, onSelect: (v) => Navigator.pop(c, v)),
-          ]),
-        ),
-      ),
+Future<T?> pickOption<T>(BuildContext context, String title, List<Opt<T>> items, T? selected) => showSheet<T>(
+      context,
+      title: title,
+      builder: (c) => ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), shrinkWrap: true, children: [
+        Options<T>(items: items, selected: selected, onSelect: (v) => Navigator.pop(c, v)),
+      ]),
     );
 
 // ── Products ────────────────────────────────────────────────────────────────
@@ -179,26 +145,31 @@ class ProductCard extends StatelessWidget {
       selected: selected,
       button: true,
       child: Material(
-        color: selected ? C.greenBg : Colors.white,
+        color: selected ? C.greenBg : C.group,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: selected ? C.green : C.line, width: selected ? 3 : 1.5),
+          borderRadius: BorderRadius.circular(R.card),
+          side: BorderSide(color: selected ? C.green : Colors.transparent, width: 2.5),
         ),
         child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
+          onTap: () {
+            Haptic.select();
+            onTap();
+          },
+          highlightColor: C.pressed,
+          borderRadius: BorderRadius.circular(R.card),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 92),
+            constraints: const BoxConstraints(minHeight: 88),
             child: Padding(
               padding: const EdgeInsets.all(10),
               child: Row(children: [
                 Container(
                   width: 44,
                   height: 44,
-                  decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-                  child: Icon(selected ? Icons.check : commodityIcon(c.icon), color: selected ? C.green : fg, size: 26),
+                  decoration: BoxDecoration(color: selected ? C.green : bg, borderRadius: BorderRadius.circular(12)),
+                  child: Icon(selected ? Symbols.check_rounded : commodityIcon(c.icon),
+                      color: selected ? Colors.white : fg, size: 26),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
                 Expanded(child: Text(c.name, style: tt(context).titleSmall, maxLines: 3)),
               ]),
             ),
@@ -227,35 +198,29 @@ class ProductGrid extends StatelessWidget {
 }
 
 /// Product picker sheet; returns the product id, or '' for "all products" when [allowAll].
-Future<String?> pickProduct(BuildContext context, String? selected, {bool allowAll = false}) =>
-    showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.88),
-          child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), shrinkWrap: true, children: [
-            Text('اختر المنتج', style: tt(c).headlineSmall),
-            const SizedBox(height: 12),
-            ProductGrid(
-              selected: selected,
-              onSelect: (id) => Navigator.pop(c, id),
-              leading: allowAll
-                  ? OptionTile(
-                      label: 'كل المنتجات', icon: Icons.apps, selected: selected == null, onTap: () => Navigator.pop(c, ''))
-                  : null,
-            ),
-          ]),
+Future<String?> pickProduct(BuildContext context, String? selected, {bool allowAll = false}) => showSheet<String>(
+      context,
+      title: 'اختر المنتج',
+      builder: (c) => ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), shrinkWrap: true, children: [
+        ProductGrid(
+          selected: selected,
+          onSelect: (id) => Navigator.pop(c, id),
+          leading: allowAll
+              ? OptionTile(
+                  label: 'كل المنتجات',
+                  icon: Symbols.apps_rounded,
+                  selected: selected == null,
+                  onTap: () => Navigator.pop(c, ''))
+              : null,
         ),
-      ),
+      ]),
     );
 
 // ── Places: governorate, then city ──────────────────────────────────────────
 
 /// Full-screen, searchable: first the governorate, then a city or area inside it. Returns (gov, city).
 Future<(String, String)?> pickPlace(BuildContext context, {String? gov}) =>
-    Navigator.of(context).push<(String, String)>(MaterialPageRoute(builder: (_) => _PlacePicker(gov)));
+    Navigator.of(context).push<(String, String)>(CupertinoPageRoute(builder: (_) => _PlacePicker(gov)));
 
 class _PlacePicker extends StatefulWidget {
   const _PlacePicker(this.gov);
@@ -278,31 +243,12 @@ class _PlacePickerState extends State<_PlacePicker> {
   static String _norm(String s) =>
       s.replaceAll(RegExp('[أإآ]'), 'ا').replaceAll('ة', 'ه').replaceAll('ى', 'ي').trim();
 
-  Widget _row(String title, {String? sub, bool industrial = false, required VoidCallback onTap}) => InkWell(
+  Widget _row(String title, {String? sub, bool industrial = false, required VoidCallback onTap}) => IosTile(
+        title: title,
+        subtitle: sub,
         onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 64),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title, style: tt(context).titleMedium),
-                  if (sub != null) Text(sub, style: tt(context).bodySmall),
-                ]),
-              ),
-              if (industrial) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(color: C.goldBg, borderRadius: BorderRadius.circular(8)),
-                  child: Text('منطقة صناعية', style: tt(context).labelSmall?.copyWith(color: C.goldInk)),
-                ),
-                const SizedBox(width: 8),
-              ],
-              const Icon(Icons.chevron_right, color: C.muted, size: 28),
-            ]),
-          ),
-        ),
+        trailing: industrial ? const _IndustrialTag() : null,
+        chevron: true,
       );
 
   @override
@@ -339,42 +285,39 @@ class _PlacePickerState extends State<_PlacePicker> {
         if (!didPop) _back();
       },
       child: Scaffold(
-        appBar: AppBar(
-          leading: IconButton(tooltip: 'رجوع', icon: const Icon(Icons.arrow_back), onPressed: _back),
-          title: Text(gov == null ? 'اختر المحافظة' : 'اختر المدينة أو المنطقة'),
+        appBar: CupertinoNavigationBar(
+          leading: CupertinoNavigationBarBackButton(previousPageTitle: 'رجوع', onPressed: _back, color: C.green),
+          middle: Text(gov == null ? 'اختر المحافظة' : 'محافظة $gov'),
+          backgroundColor: const Color(0xF2FFFFFF),
+          border: const Border(bottom: BorderSide(color: C.line, width: 0.6)),
         ),
         body: Column(children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (gov != null) ...[
-                Text('محافظة $gov', style: tt(context).titleLarge),
-                const SizedBox(height: 8),
-              ],
-              TextField(
-                controller: _search,
-                onChanged: (_) => setState(() {}),
-                style: tt(context).titleMedium,
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.search, size: 28),
-                  hintText: gov == null ? 'ابحث باسم المحافظة أو المدينة' : 'ابحث باسم المدينة',
-                  suffixIcon: _search.text.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: 'مسح',
-                          icon: const Icon(Icons.close),
-                          onPressed: () => setState(() => _search.clear())),
-                ),
-              ),
-            ]),
+            child: CupertinoSearchTextField(
+              controller: _search,
+              onChanged: (_) => setState(() {}),
+              placeholder: gov == null ? 'ابحث باسم المحافظة أو المدينة' : 'ابحث باسم المدينة',
+              style: tt(context).bodyMedium,
+              placeholderStyle: tt(context).bodyMedium?.copyWith(color: C.muted),
+              padding: const EdgeInsetsDirectional.fromSTEB(8, 12, 8, 12),
+              itemSize: 24,
+            ),
           ),
+          if (gov != null)
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(20, 4, 20, 8),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text('اختر المدينة أو المنطقة', style: tt(context).titleMedium),
+              ),
+            ),
           Expanded(
             child: rows.isEmpty
-                ? Center(child: Text('لا توجد نتائج. جرّب كتابة الاسم بشكل آخر.', style: tt(context).bodyMedium))
-                : ListView.separated(
-                    itemCount: rows.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
-                    itemBuilder: (_, i) => rows[i],
+                ? const MessageView(icon: Symbols.search_off_rounded, title: 'لا توجد نتائج', text: 'جرّب كتابة الاسم بشكل آخر')
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                    children: [Section(children: rows)],
                   ),
           ),
         ]),
@@ -383,7 +326,17 @@ class _PlacePickerState extends State<_PlacePicker> {
   }
 }
 
-/// The chosen place, as one big tile that opens the picker.
+class _IndustrialTag extends StatelessWidget {
+  const _IndustrialTag();
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(color: C.goldBg, borderRadius: BorderRadius.circular(8)),
+        child: Text('منطقة صناعية', style: tt(context).labelSmall?.copyWith(color: C.goldInk)),
+      );
+}
+
+/// The chosen place, as one row that opens the picker.
 class PlaceTile extends StatelessWidget {
   const PlaceTile({super.key, required this.city, required this.gov, required this.onPick, this.hint = 'المكان'});
   final String? city, gov;
@@ -392,22 +345,24 @@ class PlaceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final has = (city ?? '').isNotEmpty;
-    return OptionTile(
-      icon: Icons.place_outlined,
-      label: has ? placeLabel(city, gov) : 'اختر المحافظة والمدينة',
-      sub: has ? '$hint · اضغط للتغيير' : 'اضغط هنا',
-      selected: has,
-      onTap: () async {
-        final p = await pickPlace(context, gov: gov);
-        if (p != null) onPick(p.$1, p.$2);
-      },
-    );
+    return Section(children: [
+      IosTile(
+        icon: Symbols.location_on_rounded,
+        title: has ? placeLabel(city, gov) : 'اختر المحافظة والمدينة',
+        subtitle: has ? '$hint · اضغط للتغيير' : 'اضغط هنا',
+        selected: has,
+        onTap: () async {
+          final p = await pickPlace(context, gov: gov);
+          if (p != null) onPick(p.$1, p.$2);
+        },
+      ),
+    ]);
   }
 }
 
 // ── Dates and numbers ───────────────────────────────────────────────────────
 
-/// Delivery day choices + "pick a day from the calendar". Returns millis or null.
+/// Delivery day choices + "another day" on the iOS date wheel. Returns millis.
 class DatePick extends StatelessWidget {
   const DatePick({super.key, required this.selected, required this.onSelect});
   final int? selected;
@@ -416,37 +371,34 @@ class DatePick extends StatelessWidget {
   Widget build(BuildContext context) {
     final fixed = {for (final (d, _) in deliveryChoices) dayMillis(d)};
     final custom = selected != null && !fixed.contains(selected);
-    return Column(children: [
+    return Section(inset: 16, children: [
       for (final (d, label) in deliveryChoices)
         OptionTile(
           label: label,
           sub: dateText(DateTime.fromMillisecondsSinceEpoch(dayMillis(d))),
           selected: selected == dayMillis(d),
           onTap: () => onSelect(dayMillis(d)),
-        ),
+        ).asRow(),
       OptionTile(
-        icon: Icons.calendar_month,
-        label: custom ? 'يوم ${dayLabel(DateTime.fromMillisecondsSinceEpoch(selected!))}' : 'اختر يوماً آخر من التقويم',
+        icon: Symbols.calendar_month_rounded,
+        label: custom ? 'يوم ${dayLabel(DateTime.fromMillisecondsSinceEpoch(selected!))}' : 'اختر يوماً آخر',
+        sub: 'من التقويم',
         selected: custom,
         onTap: () async {
           final now = DateTime.now();
-          final d = await showDatePicker(
-            context: context,
-            firstDate: now,
-            lastDate: now.add(const Duration(days: 120)),
-            initialDate: now.add(const Duration(days: 3)),
-            helpText: 'اختر يوم التسليم',
-            cancelText: 'إلغاء',
-            confirmText: 'تم',
-          );
+          final today = DateTime(now.year, now.month, now.day);
+          final d = await pickDay(context,
+              initial: custom ? DateTime.fromMillisecondsSinceEpoch(selected!) : today.add(const Duration(days: 3)),
+              first: today,
+              last: today.add(const Duration(days: 120)));
           if (d != null) onSelect(DateTime(d.year, d.month, d.day).millisecondsSinceEpoch);
         },
-      ),
+      ).asRow(),
     ]);
   }
 }
 
-/// Big number with − / + buttons; tap the number to type it.
+/// Big number with round − / + buttons; tap the number to type it.
 class NumberStepper extends StatelessWidget {
   const NumberStepper({
     super.key,
@@ -469,51 +421,75 @@ class NumberStepper extends StatelessWidget {
 
   Future<void> _type(BuildContext context) async {
     final ctrl = TextEditingController(text: '$value');
-    final r = await showDialog<int>(
+    final r = await showCupertinoDialog<int>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('اكتب الرقم'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          textDirection: TextDirection.ltr,
-          style: tt(c).headlineSmall,
-          decoration: InputDecoration(suffixText: unit),
-          onSubmitted: (t) => Navigator.pop(c, parseAmount(t)),
+      barrierDismissible: true,
+      builder: (c) => CupertinoAlertDialog(
+        title: Text('اكتب الرقم', style: tt(c).titleMedium),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: CupertinoTextField(
+            controller: ctrl,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            textAlign: TextAlign.center,
+            textDirection: TextDirection.ltr,
+            style: tt(c).headlineSmall,
+            suffix: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text(unit, style: tt(c).bodySmall)),
+            onSubmitted: (t) => Navigator.pop(c, parseAmount(t)),
+          ),
         ),
         actions: [
-          OutlinedButton(onPressed: () => Navigator.pop(c), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(c, parseAmount(ctrl.text)), child: const Text('تم')),
+          CupertinoDialogAction(onPressed: () => Navigator.pop(c), child: Text('إلغاء', style: tt(c).titleSmall?.copyWith(color: C.green))),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(c, parseAmount(ctrl.text)),
+            child: Text('تم', style: tt(c).titleSmall?.copyWith(color: C.green)),
+          ),
         ],
       ),
     );
     if (r != null) _set(r);
   }
 
-  Widget _btn(BuildContext context, IconData icon, String label, int delta) => SizedBox(
-        width: 84,
-        height: 84,
-        child: FilledButton.tonal(
-          style: FilledButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(84, 84)),
-          onPressed: (value + delta < min || value + delta > max) ? null : () => _set(value + delta),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 34),
-            Text(label, style: tt(context).labelSmall),
-          ]),
+  Widget _btn(BuildContext context, IconData icon, String label, int delta) {
+    final enabled = !(value + delta < min || value + delta > max);
+    return Semantics(
+      button: true,
+      label: label,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Material(
+          color: enabled ? C.greenBg : C.group,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            highlightColor: const Color(0x22000000),
+            onTap: enabled
+                ? () {
+                    Haptic.select();
+                    _set(value + delta);
+                  }
+                : null,
+            child: SizedBox.square(dimension: 68, child: Icon(icon, size: 34, color: enabled ? C.green : C.edge, weight: 600)),
+          ),
         ),
-      );
+        const SizedBox(height: 4),
+        ExcludeSemantics(child: Text(label, style: tt(context).labelSmall?.copyWith(color: C.muted))),
+      ]),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Column(children: [
         Row(children: [
-          _btn(context, Icons.add, 'زيادة', step),
+          _btn(context, Symbols.add_rounded, 'زيادة', step),
           Expanded(
             child: InkWell(
               onTap: () => _type(context),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(R.field),
+              highlightColor: C.pressed,
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
                 child: Column(children: [
                   FittedBox(child: Text(fmt(value), style: tt(context).displaySmall)),
                   Text(unit, style: tt(context).titleSmall),
@@ -522,7 +498,7 @@ class NumberStepper extends StatelessWidget {
               ),
             ),
           ),
-          _btn(context, Icons.remove, 'نقص', -step),
+          _btn(context, Symbols.remove_rounded, 'نقص', -step),
         ]),
         if (quick.isNotEmpty) ...[
           const SizedBox(height: 16),
@@ -530,8 +506,11 @@ class NumberStepper extends StatelessWidget {
             for (final q in quick)
               ActionChip(
                 label: Text(quickRelative ? (q > 0 ? '+${fmt(q)}' : '−${fmt(-q)}') : fmt(q),
-                    textDirection: TextDirection.ltr),
-                onPressed: () => _set(quickRelative ? value + q : q),
+                    textDirection: TextDirection.ltr, style: tt(context).labelMedium),
+                onPressed: () {
+                  Haptic.select();
+                  _set(quickRelative ? value + q : q);
+                },
               ),
           ]),
         ],

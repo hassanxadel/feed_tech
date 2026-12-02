@@ -4,7 +4,9 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:feedtech/domain/market_rules.dart';
@@ -14,6 +16,8 @@ import 'package:feedtech/presentation/screens/main_shell.dart';
 import 'package:feedtech/presentation/screens/prices/prices_screens.dart';
 import 'package:feedtech/presentation/screens/requests/requests_screens.dart';
 import 'package:feedtech/presentation/widgets/feedback.dart';
+import 'package:feedtech/presentation/widgets/ios.dart';
+import 'package:feedtech/services/app_services.dart';
 import 'package:feedtech/services/firebase_service.dart';
 import 'package:feedtech/shared/constants/app_theme.dart';
 
@@ -56,7 +60,8 @@ class _BannerCarouselState extends State<BannerCarousel> {
     super.initState();
     // Moves on every 7 seconds; a swipe restarts the wait.
     _timer = Timer.periodic(const Duration(seconds: 7), (_) {
-      if (_count > 1 && _page.hasClients) {
+      // Still when the phone asks for less motion.
+      if (_count > 1 && _page.hasClients && !MediaQuery.of(context).disableAnimations) {
         _page.animateToPage((_at + 1) % _count, duration: const Duration(milliseconds: 450), curve: Curves.easeInOut);
       }
     });
@@ -120,14 +125,16 @@ class _BannerCard extends StatelessWidget {
   const _BannerCard({required this.b});
   final Json b;
 
+  // Our own banners are stored as paths on the website ("banners/sell.jpg"). The web app resolves them
+  // against its own page; phones have no page, so they load them from the site's full address.
   Widget _photo() => Image.network(
-        b['image'] as String,
+        kIsWeb ? b['image'] as String : Uri.parse('${AppEnv.webUrl}/').resolve(b['image'] as String).toString(),
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
         semanticLabel: (b['alt'] ?? '') as String,
         errorBuilder: (_, __, ___) => const ColoredBox(
-            color: C.greenBg, child: Center(child: Icon(Icons.image_outlined, color: C.green, size: 48))),
+            color: C.greenBg, child: Center(child: Icon(Symbols.image_rounded, color: C.green, size: 48))),
       );
 
   @override
@@ -137,7 +144,7 @@ class _BannerCard extends StatelessWidget {
       button: true,
       label: title,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(R.card),
         child: Material(
           color: _panel,
           child: InkWell(
@@ -168,7 +175,7 @@ class _BannerCard extends StatelessWidget {
                               child: Row(mainAxisSize: MainAxisSize.min, children: [
                                 Text(b['button'] as String, style: tt(context).labelMedium?.copyWith(color: C.ink)),
                                 const SizedBox(width: 4),
-                                const Icon(Icons.chevron_right, color: C.ink, size: 22),
+                                Icon(forwardIcon(context), color: C.ink, size: 22),
                               ]),
                             ),
                         ]),
