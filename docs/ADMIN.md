@@ -69,10 +69,13 @@ never send it by chat or e-mail, and delete it when you are done.
    ```
    Each command prints a **temporary password** once. Give the manager theirs yourself (a call or a private
    message).
-3. Delete the key file, then in Google Cloud console → IAM → Service accounts → `firebase-adminsdk…` → Keys,
-   delete that key too.
-4. Open the dashboard and sign in. The first sign-in asks for a new password: at least 12 characters with an
-   English letter, a digit and a symbol, not containing the e-mail name.
+3. Delete the key file. Then in Google Cloud console → IAM → Service accounts, **click** `firebase-adminsdk…`
+   (do not tick or delete the account: Firebase needs it to make keys) → **Keys** tab → delete only the key there.
+   Deleted the account by mistake? It can be restored for 30 days: refresh IAM → IAM, copy the number after
+   `?uid=` on the `deleted:serviceAccount:firebase-adminsdk…` row, then in Cloud Shell run
+   `gcloud iam service-accounts undelete <that number> --project <project id>`, and delete any key on its Keys tab.
+4. Open the dashboard and sign in with **exactly** the e-mail from step 2. The first sign-in asks for a new
+   password: at least 12 characters with an English letter, a digit and a symbol, not containing the e-mail name.
 
 Later, without the key (Blaze): the owner manages the head manager in **المشرفون** (add, disable, temporary
 password). With the key: `node admins.mjs reset|disable|enable --email …` and `node admins.mjs list`.
