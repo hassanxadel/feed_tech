@@ -294,7 +294,8 @@ service cloud.firestore {
     // A negotiation is private to its buyer and seller (staff read it for the numbers). Mirrors
     // lib/features/deals/domain/deal_rules.dart: only the side that did NOT send the last price may answer it.
     match /negotiations/{id} {
-      allow read: if signedIn() && (isParty(resource.data) || isAdmin());
+      // A deleted one reads as missing ("no longer exists"), not as an error.
+      allow read: if signedIn() && (resource == null || isParty(resource.data) || isAdmin());
       allow create: if active()
         && createKeys(['buyerId', 'sellerId', 'parties', 'buyerCompany', 'sellerCompany', 'materialId', 'specs', 'price', 'qty',
           'deliveryDate', 'payment', 'place', 'note', 'requestId', 'adId', 'status', 'lastBy', 'createdAt', 'updatedAt'],
@@ -332,7 +333,8 @@ service cloud.firestore {
 
     // Orders: created by the buyer from an agreed negotiation, at the agreed price and quantity.
     match /orders/{id} {
-      allow read: if signedIn() && (isParty(resource.data) || isAdmin());
+      // A deleted one reads as missing ("no longer exists"), not as an error.
+      allow read: if signedIn() && (resource == null || isParty(resource.data) || isAdmin());
       allow create: if active()
         && createKeys(['negotiationId', 'buyerId', 'sellerId', 'parties', 'buyerCompany', 'sellerCompany', 'materialId', 'specs',
           'qty', 'price', 'total', 'payment', 'deliveryDate', 'place', 'status', 'createdAt', 'updatedAt'],

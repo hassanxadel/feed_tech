@@ -37,16 +37,13 @@ exports.pushNotification = onDocumentCreated('notifications/{id}', async (event)
   const push = (await ref.get()).data() ?? {};
   const tokens = push.tokens ?? [];
   if (tokens.length === 0 || (push.muted ?? []).includes(topicOf(n.type))) return;
-  // The app icon badge on iPhone: how many notifications are still unread.
-  const unread = (await db.collection('notifications').where('to', '==', n.to).where('read', '==', false).count().get())
-    .data().count;
   const res = await getMessaging().sendEachForMulticast({
     tokens,
     notification: { title: n.title || 'فيد تك', body: n.text },
     // Opens the right screen when tapped (screenFor in lib/features/notifications/presentation).
     data: { kind: String(n.kind || ''), target: String(n.target || ''), id: event.params.id },
     android: { priority: 'high', notification: { sound: 'default', channelId: 'feedtech' } },
-    apns: { payload: { aps: { sound: 'default', badge: unread } } },
+    apns: { payload: { aps: { sound: 'default' } } },
     webpush: { fcmOptions: { link: '/' }, notification: { icon: '/icons/Icon-192.png', dir: 'rtl', lang: 'ar' } },
   });
   // Forget tokens of phones and browsers that uninstalled the app or blocked notifications.

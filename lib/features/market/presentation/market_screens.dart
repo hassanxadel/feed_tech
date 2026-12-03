@@ -130,7 +130,7 @@ class _MarketScreenState extends State<MarketScreen> {
                 ),
                 Segmented<AdSort>(
                   items: const [
-                    Opt(AdSort.price, 'الأقل سعراً', icon: Symbols.sell_rounded),
+                    Opt(AdSort.price, 'الأرخص', icon: Symbols.sell_rounded),
                     Opt(AdSort.near, 'الأقرب', icon: Symbols.near_me_rounded),
                     Opt(AdSort.newest, 'الأحدث', icon: Symbols.schedule_rounded),
                   ],

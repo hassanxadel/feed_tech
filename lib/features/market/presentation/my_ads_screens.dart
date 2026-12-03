@@ -487,16 +487,17 @@ class _MyAdActions extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(foregroundColor: C.red, backgroundColor: C.redBg),
+          child: ActionButton(
+            kind: ButtonKind.outlined,
+            destructive: true,
             onPressed: () async {
               final yes =
                   await confirm(context, 'هل تريد حذف هذا الإعلان نهائياً؟ لا يمكن التراجع عن الحذف.', yes: 'نعم، احذفه');
               if (!yes || !context.mounted) return;
               if (await attempt(context, () => deps.ads.delete(ad)) && context.mounted) showDone(context, 'تم حذف الإعلان');
             },
-            icon: const Icon(Symbols.delete_rounded),
-            label: const Text('حذف'),
+            icon: Symbols.delete_rounded,
+            label: 'حذف',
           ),
         ),
       ]),

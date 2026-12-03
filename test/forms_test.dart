@@ -23,6 +23,11 @@ void main() {
       expect(find.text('من فضلك اكتب رقم الموبايل'), findsOneWidget);
       expect(find.text('اكتب الرقم السري'), findsOneWidget);
       expect(f.auth.signIns, isEmpty);
+      // Correcting a field clears its error at once.
+      await tester.enterText(find.byType(TextField).at(0), '0101');
+      await settle(tester);
+      expect(find.text('من فضلك اكتب رقم الموبايل'), findsNothing);
+      expect(find.text('اكتب الرقم السري'), findsOneWidget);
     });
 
     testWidgets('Arabic digits and spaces are accepted', (tester) async {
