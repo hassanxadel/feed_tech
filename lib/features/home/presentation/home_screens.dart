@@ -1,8 +1,12 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/features/market/domain/market_rules.dart';
+import 'package:feedtech/app/activity.dart';
+import 'package:feedtech/app/di.dart';
+import 'package:feedtech/core/widgets/motion.dart';
+import 'package:feedtech/core/widgets/skeleton.dart';
+import 'package:feedtech/features/market/domain/ad.dart';
+import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/features/market/presentation/my_ads_screens.dart';
 import 'package:feedtech/features/home/presentation/banners.dart';
@@ -15,28 +19,11 @@ import 'package:feedtech/core/widgets/app_logo.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/info_widgets.dart';
 import 'package:feedtech/core/widgets/ios.dart';
-import 'package:feedtech/core/data/firebase.dart';
-import 'package:feedtech/features/market/data/market_service.dart';
-import 'package:feedtech/core/data/queries.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
 
-/// Opens a screen with the iOS slide and swipe-back.
-void open(BuildContext context, Widget screen) =>
-    Navigator.of(context).push(CupertinoPageRoute(builder: (_) => screen));
-
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.profile});
-  final Json profile; // passed so the screen rebuilds when the profile changes
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen> {
-  @override
-  void initState() {
-    super.initState();
-    if (Me.sells) remindExpiringAds().catchError((_) {/* try again next time the app opens */});
-  }
+  final Business profile; // passed so the screen rebuilds when the profile changes
 
   @override
   Widget build(BuildContext context) {
@@ -63,15 +50,11 @@ class _HomeScreenState extends State<HomeScreen> {
         SizedBox(width: 10),
         Text('FeedTech', textDirection: TextDirection.ltr, style: TextStyle(color: C.green)),
       ]),
-      trailing: Live(
-        myNotifications.where('read', isEqualTo: false),
-        loading: LabeledIcon(icon: Symbols.notifications_rounded, label: 'التنبيهات', onTap: () {}),
-        builder: (context, docs) => LabeledIcon(
-          icon: Symbols.notifications_rounded,
-          label: 'التنبيهات',
-          badge: docs.length,
-          onTap: () => open(context, const NotificationsScreen()),
-        ),
+      trailing: LabeledIcon(
+        icon: Symbols.notifications_rounded,
+        label: 'التنبيهات',
+        badge: ActivityScope.of(context).unread,
+        onTap: () => open(context, const NotificationsScreen()),
       ),
       children: [
         // The two main actions stay at the top so nobody has to look for them.
@@ -100,18 +83,14 @@ class _HomeScreenState extends State<HomeScreen> {
 class _NeedsReply extends StatelessWidget {
   const _NeedsReply();
   @override
-  Widget build(BuildContext context) => Live(myNegotiations, loading: const SizedBox(), builder: (context, negos) {
-        return Live(myOrders, loading: const SizedBox(), builder: (context, orders) {
-          return Live(myPriceRequests, loading: const SizedBox(), builder: (context, quotes) {
-            final n = negos.where((d) => myTurn(d.data())).length +
-                negos
-                    .where((d) =>
-                        d.data()['status'] == 'agreed' && d.data()['orderId'] == null && d.data()['buyerId'] == myUid)
-                    .length +
-                orders.where((o) => o.data()['status'] == 'new' && o.data()['sellerId'] == myUid).length +
-                quotes.where((q) => waitingForMyPrice(q.data())).length;
-            if (n == 0) return const SizedBox();
-            return Padding(
+  Widget build(BuildContext context) {
+    final n = ActivityScope.of(context).waiting;
+    return AnimatedSize(
+      duration: Motion.of(context),
+      curve: Motion.curve,
+      child: n == 0
+          ? const SizedBox(width: double.infinity)
+          : Padding(
               padding: const EdgeInsets.only(top: 14),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(R.card),
@@ -126,10 +105,9 @@ class _NeedsReply extends StatelessWidget {
                   ),
                 ),
               ),
-            );
-          });
-        });
-      });
+            ),
+    );
+  }
 }
 
 /// The three newest live ads, with "عرض الكل" opening the market.
@@ -138,12 +116,13 @@ class _LatestAds extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SectionTitle('أحدث الإعلانات', action: 'عرض الكل', onAction: () => shellTab.value = 1),
-        Live(liveAdsQuery, loading: const SizedBox(height: 200, child: LoadingView()), builder: (context, all) {
-          final ads = liveOnly(all)..sort((a, b) => publishedOf(b.data()).compareTo(publishedOf(a.data())));
+        Live<List<Ad>>(deps.ads.watchLive(limit: 3), loading: const SkeletonList(count: 2), builder: (context, ads) {
           if (ads.isEmpty) {
             return const MessageView(icon: Symbols.storefront_rounded, title: 'لا توجد إعلانات اليوم بعد');
           }
-          return Column(children: [for (final a in ads.take(3)) AdCard(id: a.id, ad: a.data())]);
+          return Column(children: [
+            for (final (i, a) in ads.indexed) EnterAnimation(key: ValueKey(a.id), index: i, child: AdCard(ad: a)),
+          ]);
         }),
       ]);
 }

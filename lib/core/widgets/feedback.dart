@@ -1,15 +1,17 @@
-// Messages, confirmations, loading/empty/error states and live Firestore builders.
+// Messages, confirmations, loading/empty/error states, live builders and the in-app banner.
 
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/core/widgets/ios.dart';
 import 'package:feedtech/core/env/app_env.dart';
-import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/core/utils/validators.dart';
+import 'package:feedtech/core/widgets/motion.dart';
+import 'package:feedtech/core/widgets/skeleton.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
 
 TextTheme tt(BuildContext c) => Theme.of(c).textTheme;
@@ -69,6 +71,9 @@ Future<bool> attempt(BuildContext context, Future<void> Function() write) async 
     return true;
   } on TimeoutException {
     if (context.mounted) showProblem(context, 'الاتصال ضعيف جداً. تأكد من الإنترنت قبل المحاولة مرة أخرى.');
+    return false;
+  } on ValidationError catch (e) {
+    if (context.mounted) showProblem(context, e.message);
     return false;
   } catch (e, st) {
     if (e is! FirebaseException || e.code != 'permission-denied') reportError(e, st, reason: 'write');
@@ -139,40 +144,150 @@ Widget errorView([VoidCallback? retry]) => MessageView(
       onAction: retry,
     );
 
-/// A live query with loading and error states built in.
-class Live extends StatelessWidget {
-  const Live(this.query, {super.key, required this.builder, this.loading = const LoadingView()});
-  final Query<Json> query;
-  final Widget Function(BuildContext, List<QDoc>) builder;
+/// A live stream with loading (skeleton) and error states built in.
+class Live<T> extends StatelessWidget {
+  const Live(this.stream, {super.key, required this.builder, this.loading = const SkeletonList()});
+  final Stream<T> stream;
+  final Widget Function(BuildContext, T) builder;
   final Widget loading;
   @override
-  Widget build(BuildContext context) => StreamBuilder<QuerySnapshot<Json>>(
-        stream: query.snapshots(),
+  Widget build(BuildContext context) => StreamBuilder<T>(
+        stream: stream,
         builder: (context, s) {
           if (s.hasError) return errorView();
           if (!s.hasData) return loading;
-          return builder(context, s.data!.docs);
+          return AnimatedSwitcher(duration: Motion.of(context, Motion.fast), child: builder(context, s.data as T));
         },
       );
 }
 
-/// A live single document with loading and error states built in (whole screens).
-class LiveDoc extends StatelessWidget {
-  const LiveDoc(this.ref, {super.key, required this.builder});
-  final DocumentReference<Json> ref;
-  final Widget Function(BuildContext, Doc) builder;
+/// A live single item for a whole screen: skeleton while loading, a message when it no longer exists.
+class LiveOne<T> extends StatelessWidget {
+  const LiveOne(this.stream, {super.key, required this.builder});
+  final Stream<T?> stream;
+  final Widget Function(BuildContext, T) builder;
   @override
-  Widget build(BuildContext context) => StreamBuilder<Doc>(
-        stream: ref.snapshots(),
+  Widget build(BuildContext context) => StreamBuilder<T?>(
+        stream: stream,
         builder: (context, s) {
           if (s.hasError) return IosPage(title: '', large: false, children: [errorView()]);
-          if (!s.hasData) return const IosPage(title: '', large: false, children: [SizedBox(height: 120), LoadingView()]);
-          if (!s.data!.exists) {
+          if (s.connectionState == ConnectionState.waiting && !s.hasData) {
+            return const IosPage(title: '', large: false, children: [SkeletonRows(count: 5)]);
+          }
+          if (s.data == null) {
             return const IosPage(title: '', large: false, children: [
               MessageView(icon: Symbols.search_off_rounded, title: 'هذا العنصر لم يعد موجوداً'),
             ]);
           }
-          return builder(context, s.data!);
+          return builder(context, s.data as T);
         },
+      );
+}
+
+// ── In-app banner ──────────────────────────────────────────────────────────────
+
+OverlayEntry? _banner;
+
+/// A notification that slides down from the top while the app is open; tap it to open, swipe it away.
+void showTopBanner(String title, String text, {VoidCallback? onTap}) {
+  final overlay = appNavigator.currentState?.overlay;
+  if (overlay == null) return;
+  _banner?.remove();
+  late final OverlayEntry entry;
+  void close() {
+    if (entry.mounted) entry.remove();
+    if (_banner == entry) _banner = null;
+  }
+
+  entry = OverlayEntry(builder: (c) => _TopBanner(title: title, text: text, onTap: onTap, onClose: close));
+  _banner = entry;
+  overlay.insert(entry);
+  Haptic.select();
+}
+
+class _TopBanner extends StatefulWidget {
+  const _TopBanner({required this.title, required this.text, required this.onClose, this.onTap});
+  final String title, text;
+  final VoidCallback? onTap;
+  final VoidCallback onClose;
+  @override
+  State<_TopBanner> createState() => _TopBannerState();
+}
+
+class _TopBannerState extends State<_TopBanner> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: Motion.normal);
+  Timer? _timer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_c.status == AnimationStatus.dismissed) {
+      Motion.reduced(context) ? _c.value = 1 : _c.forward();
+      _timer = Timer(const Duration(seconds: 6), _hide);
+    }
+  }
+
+  Future<void> _hide() async {
+    _timer?.cancel();
+    if (!mounted) return;
+    await _c.reverse();
+    widget.onClose();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+        top: 0,
+        left: 0,
+        right: 0,
+        child: SafeArea(
+          child: SlideTransition(
+            position: Tween(begin: const Offset(0, -1.3), end: Offset.zero)
+                .animate(CurvedAnimation(parent: _c, curve: Motion.curve)),
+            child: Dismissible(
+              key: const ValueKey('banner'),
+              direction: DismissDirection.up,
+              onDismissed: (_) => widget.onClose(),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                child: Material(
+                  color: Colors.white,
+                  elevation: 8,
+                  shadowColor: const Color(0x33000000),
+                  borderRadius: BorderRadius.circular(R.card),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(R.card),
+                    onTap: () {
+                      _hide();
+                      widget.onTap?.call();
+                    },
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          const IconSquare(Symbols.notifications_rounded, color: C.green),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                              Text(widget.title, style: tt(context).titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              Text(widget.text, style: tt(context).bodyMedium, maxLines: 3, overflow: TextOverflow.ellipsis),
+                            ]),
+                          ),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       );
 }

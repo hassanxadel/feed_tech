@@ -17,3 +17,13 @@ DealStatus? nextStatus(DealStatus current, DealAction action, {required bool act
     DealAction.cancel => DealStatus.cancelled,
   };
 }
+
+const orderLabels = {'new': 'جديدة', 'confirmed': 'مؤكدة', 'delivered': 'تم التسليم', 'cancelled': 'ملغاة'};
+
+/// Where an order can go next. The seller confirms a new order; either side marks delivery
+/// or cancels before delivery. firestore.rules enforces the same table.
+List<String> orderMoves(String status, {required bool isSeller}) => switch (status) {
+      'new' => [if (isSeller) 'confirmed', 'cancelled'],
+      'confirmed' => ['delivered', 'cancelled'],
+      _ => const [],
+    };

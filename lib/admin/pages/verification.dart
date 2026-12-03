@@ -9,7 +9,6 @@ import 'package:feedtech/admin/doc_viewer.dart';
 import 'package:feedtech/admin/pages/activity.dart';
 import 'package:feedtech/admin/pages/users.dart';
 import 'package:feedtech/admin/ui.dart';
-import 'package:feedtech/features/profile/data/verification_service.dart' show PapersStatus, papersStatus;
 import 'package:feedtech/core/constants/egypt_places.dart';
 
 Widget paperTag(Json u, Json? review) => switch (papersStatus(u, review)) {

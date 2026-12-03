@@ -1,5 +1,6 @@
-// Phone notifications (push). Every in-app notification (the `notifications` collection) is also
-// sent as a push by the Cloud Function in functions/index.js, to the tokens saved here.
+// Phone notifications (Firebase Cloud Messaging). The Cloud Function `pushNotification` sends every
+// new in-app notification to the tokens saved here, unless the user switched that topic off. While the
+// app is open, the in-app banner shows it instead (lib/features/notifications/presentation).
 
 import 'dart:async';
 
@@ -7,29 +8,37 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
-import 'package:feedtech/features/profile/domain/me.dart';
-import 'package:feedtech/core/env/app_env.dart';
 import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/features/notifications/domain/app_notification.dart';
 
-class Push {
-  static final _m = FirebaseMessaging.instance;
-  static final _subs = <StreamSubscription<Object?>>[];
+/// Web push needs the project's public VAPID key: `--dart-define=VAPID_KEY=...` (Firebase console →
+/// Project settings → Cloud Messaging → Web Push certificates).
+const _vapidKey = String.fromEnvironment('VAPID_KEY');
+
+class FcmPushService implements PushService {
+  final _m = FirebaseMessaging.instance;
+  final _subs = <StreamSubscription<Object?>>[];
+  String? _uid; // the account whose token is saved, so sign-out removes it from the right document
 
   /// Private: a push token must not be readable by other users.
-  static DocumentReference<Json> get _doc => db.doc('users/$myUid/private/push');
+  DocumentReference<Json> _doc(String uid) => db.doc('users/$uid/private/push');
 
-  static Future<void> _save(String token) =>
-      _doc.set({'tokens': FieldValue.arrayUnion([token]), 'at': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+  Future<String?> _token() => _m.getToken(vapidKey: kIsWeb && _vapidKey.isNotEmpty ? _vapidKey : null);
 
-  /// Whether this phone already lets the app show notifications.
-  static Future<bool> allowed() async {
+  Future<void> _save(String token) => _doc(authUid).set(
+      {'tokens': FieldValue.arrayUnion([token]), 'platform': defaultTargetPlatform.name, 'at': FieldValue.serverTimestamp()},
+      SetOptions(merge: true));
+
+  @override
+  Future<bool> allowed() async {
     if (!await _m.isSupported()) return false;
     final s = (await _m.getNotificationSettings()).authorizationStatus;
     return s == AuthorizationStatus.authorized || s == AuthorizationStatus.provisional;
   }
 
-  /// Asks the phone for permission. Returns null on success, or what the user should do.
-  static Future<String?> enable() async {
+  @override
+  Future<String?> enable() async {
     if (!await _m.isSupported()) {
       return kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
           ? 'على الآيفون: اضغط زر المشاركة في الأسفل، واختر "إضافة إلى الشاشة الرئيسية". افتح التطبيق من الأيقونة الجديدة ثم ارجع هنا وفعّل التنبيهات.'
@@ -41,54 +50,50 @@ class Push {
           ? 'يجب أن توافق على التنبيهات عندما يسألك المتصفح. إذا رفضتها سابقاً، فعّلها من إعدادات المتصفح.'
           : 'التنبيهات مغلقة لهذا التطبيق. افتح إعدادات الهاتف ← التطبيقات ← فيد تك ← التنبيهات، وفعّلها.';
     }
-    final token = await _m.getToken();
+    final token = await _token();
     if (token == null) return 'تعذّر تفعيل التنبيهات الآن. حاول مرة أخرى لاحقاً.';
     await _save(token);
+    _uid = authUid;
     return null;
   }
 
-  /// After sign-in: keeps this phone's token current and handles notifications that arrive or are tapped.
-  static Future<void> start({required void Function(String text) onShow, required void Function(String kind, String target) onOpen}) async {
+  @override
+  Future<void> start({required void Function(String kind, String target) onOpen}) async {
     stop();
     try {
-      // Older versions saved tokens on the public profile; move them to the private document.
-      final old = (Me.data['fcmTokens'] as List?)?.cast<String>();
-      if (old != null) {
-        if (old.isNotEmpty) await _doc.set({'tokens': FieldValue.arrayUnion(old)}, SetOptions(merge: true));
-        await db.doc('users/$myUid').update({'fcmTokens': FieldValue.delete()});
-      }
-      if (!await allowed()) return;
-      final token = await _m.getToken();
-      if (token != null) await _save(token);
       void route(RemoteMessage m) => onOpen((m.data['kind'] ?? '') as String, (m.data['target'] ?? '') as String);
-      _subs
-        ..add(_m.onTokenRefresh.listen(_save))
-        ..add(FirebaseMessaging.onMessage.listen((m) {
-          final text = m.notification?.body;
-          if (text != null && text.isNotEmpty) onShow(text);
-        }))
-        ..add(FirebaseMessaging.onMessageOpenedApp.listen(route));
+      // Taps are handled even before permission is known (a notification can open a cold app).
+      _subs.add(FirebaseMessaging.onMessageOpenedApp.listen(route));
       final first = await _m.getInitialMessage();
       if (first != null) route(first);
+      if (!await allowed()) return;
+      final token = await _token();
+      if (token != null) await _save(token);
+      _uid = authUid;
+      _subs.add(_m.onTokenRefresh.listen(_save));
     } catch (e, st) {
       reportError(e, st, reason: 'push start');
     }
   }
 
-  static void stop() {
+  @override
+  void stop() {
     for (final s in _subs) {
       s.cancel();
     }
     _subs.clear();
   }
 
-  /// Before sign-out: this phone stops receiving the signed-out account's notifications.
-  static Future<void> forget() async {
+  @override
+  Future<void> forget() async {
     stop();
+    final uid = _uid;
+    _uid = null;
+    if (uid == null) return;
     try {
-      if (!await allowed()) return; // getToken would otherwise ask for permission on the web
-      final token = await _m.getToken();
-      if (token != null) await _doc.set({'tokens': FieldValue.arrayRemove([token])}, SetOptions(merge: true));
+      final token = await _token();
+      if (token != null) await _doc(uid).set({'tokens': FieldValue.arrayRemove([token])}, SetOptions(merge: true));
+      if (!kIsWeb) await _m.deleteToken(); // the next account on this phone gets a fresh token
     } catch (e, st) {
       reportError(e, st, reason: 'push forget');
     }

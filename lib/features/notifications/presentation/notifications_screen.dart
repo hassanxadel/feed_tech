@@ -1,130 +1,208 @@
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/features/market/domain/market_rules.dart';
-import 'package:feedtech/features/deals/presentation/deals_screens.dart';
-import 'package:feedtech/features/home/presentation/home_screens.dart';
-import 'package:feedtech/features/market/presentation/market_screens.dart';
-import 'package:feedtech/features/deals/presentation/my_orders_screen.dart';
-import 'package:feedtech/features/profile/presentation/profile_screens.dart';
-import 'package:feedtech/features/requests/presentation/requests_screens.dart';
+import 'package:feedtech/app/di.dart';
+import 'package:feedtech/core/data/drafts.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/core/utils/dates.dart';
+import 'package:feedtech/core/utils/formatters.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/info_widgets.dart';
 import 'package:feedtech/core/widgets/ios.dart';
-import 'package:feedtech/core/data/firebase.dart';
-import 'package:feedtech/features/notifications/data/push_service.dart';
-import 'package:feedtech/core/data/queries.dart';
-import 'package:feedtech/core/theme/app_theme.dart';
-import 'package:feedtech/core/utils/formatters.dart';
+import 'package:feedtech/core/widgets/motion.dart';
+import 'package:feedtech/core/widgets/skeleton.dart';
+import 'package:feedtech/features/deals/presentation/deals_screens.dart';
+import 'package:feedtech/features/deals/presentation/my_orders_screen.dart';
+import 'package:feedtech/features/market/presentation/market_screens.dart';
+import 'package:feedtech/features/notifications/domain/app_notification.dart';
+import 'package:feedtech/features/profile/domain/me.dart';
+import 'package:feedtech/features/profile/presentation/profile_screens.dart';
+import 'package:feedtech/features/requests/presentation/requests_screens.dart';
 
-const _icons = {
-  'request': Symbols.campaign_rounded,
-  'offer': Symbols.local_offer_rounded,
-  'counter': Symbols.price_change_rounded,
-  'accept': Symbols.handshake_rounded,
-  'decline': Symbols.block_rounded,
-  'cancel': Symbols.cancel_rounded,
-  'order': Symbols.receipt_long_rounded,
-  'reminder': Symbols.alarm_rounded,
-  'verified': Symbols.verified_rounded,
-  'papers': Symbols.upload_file_rounded,
-  'price-request': Symbols.request_quote_rounded,
-  'price-reply': Symbols.price_check_rounded,
-  'expiry': Symbols.timer_rounded,
-};
+/// Icon per notification type (functions/notify.js writes the types).
+IconData notificationIcon(String type) => switch (type) {
+      'request' => Symbols.campaign_rounded,
+      'offer' => Symbols.local_offer_rounded,
+      'counter' => Symbols.price_change_rounded,
+      'accept' => Symbols.handshake_rounded,
+      'decline' || 'cancel' => Symbols.block_rounded,
+      'reminder' || 'expiry' => Symbols.timer_rounded,
+      'verified' => Symbols.verified_rounded,
+      'papers' => Symbols.upload_file_rounded,
+      'price-request' => Symbols.request_quote_rounded,
+      'price-reply' => Symbols.price_check_rounded,
+      'search' => Symbols.manage_search_rounded,
+      'subscription' => Symbols.workspace_premium_rounded,
+      _ when type.startsWith('order') => Symbols.receipt_long_rounded,
+      _ => Symbols.notifications_rounded,
+    };
 
-/// The screen a notification points to (used for in-app notifications and tapped phone notifications).
+/// The screen a notification points to (in-app list, the top banner, and tapped phone notifications).
 Widget? screenFor(String? kind, String target) => switch (kind) {
       'request' when target.isNotEmpty => RequestScreen(id: target),
       'negotiation' when target.isNotEmpty => NegotiationScreen(id: target),
       'order' when target.isNotEmpty => OrderScreen(id: target),
+      'ad' when target.isNotEmpty => AdScreen(id: target),
       'myAds' => target.isEmpty ? const MyOrdersScreen(initialTab: 1) : AdScreen(id: target),
       'priceRequest' when target.isNotEmpty => PriceRequestScreen(id: target),
-      'profile' => ProfileScreen(uid: myUid),
+      'profile' || 'verification' => ProfileScreen(uid: Me.uid),
       _ => null,
     };
 
+/// Opens what a notification is about and marks it read.
+void openNotification(BuildContext context, AppNotification n) {
+  if (!n.read) deps.notifications.markRead(n.id).ignore();
+  final screen = screenFor(n.kind, n.target);
+  if (screen != null) open(context, screen);
+}
+
 class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
-
-  void _open(BuildContext context, QDoc n) {
-    final d = n.data();
-    if (d['read'] != true) n.reference.update({'read': true});
-    final screen = screenFor(d['kind'] as String?, (d['target'] ?? '') as String);
-    if (screen != null) open(context, screen);
-  }
 
   @override
   Widget build(BuildContext context) => IosPage(
         title: 'التنبيهات',
         refreshable: true,
+        trailing: LabeledIcon(
+          icon: Symbols.tune_rounded,
+          label: 'الإعدادات',
+          onTap: () => open(context, const NotificationSettingsScreen()),
+        ),
         children: [
           const _PushCard(),
-          Live(myNotifications, builder: (context, docs) {
-            final unread = docs.where((d) => d.data()['read'] != true).toList();
-            // shortcut: loads all of a user's notifications; add paging when lists grow past a few hundred.
-            final list = newest(docs, 'at');
+          Live<List<AppNotification>>(deps.notifications.watchMine(), loading: const SkeletonRows(count: 6),
+              builder: (context, list) {
             if (list.isEmpty) {
               return const MessageView(
                   icon: Symbols.notifications_rounded, title: 'لا توجد تنبيهات بعد', text: 'سنبلغك هنا بالعروض والطلبات الجديدة');
             }
-            return Section(
-              inset: 66,
-              trailing: unread.isEmpty
-                  ? null
-                  : TextButton(
-                      onPressed: () => attempt(context, () async {
-                        final b = db.batch();
-                        for (final d in unread) {
-                          b.update(d.reference, {'read': true});
-                        }
-                        await b.commit();
-                      }),
-                      child: const Text('تحديد الكل كمقروء'),
-                    ),
-              header: unread.isEmpty ? 'كل التنبيهات' : 'جديد: ${unread.length}',
-              children: [
-                for (final n in list)
-                  IosTile(
-                    icon: _icons[(n.data()['type'] as String).replaceFirst(RegExp(r'^order-.*'), 'order')] ??
-                        Symbols.notifications_rounded,
-                    title: n.data()['text'] as String,
-                    subtitle: ago(timeOf(n.data()['at'])),
-                    selected: n.data()['read'] != true,
-                    badge: n.data()['read'] != true ? 1 : 0,
-                    onTap: () => _open(context, n),
+            final unread = [for (final n in list) if (!n.read) n.id];
+            final today = startOfDay(DateTime.now());
+            final groups = [
+              ('اليوم', [for (final n in list) if (!n.at.isBefore(today)) n]),
+              ('سابقاً', [for (final n in list) if (n.at.isBefore(today)) n]),
+            ];
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (unread.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: ActionButton(
+                    kind: ButtonKind.outlined,
+                    icon: Symbols.done_all_rounded,
+                    label: 'تحديد الكل كمقروء (${unread.length})',
+                    onPressed: () async => attempt(context, () => deps.notifications.markAllRead(unread)),
                   ),
-              ],
-            );
+                ),
+              for (final (title, items) in groups)
+                if (items.isNotEmpty)
+                  Section(header: title, inset: 66, children: [
+                    for (final (i, n) in items.indexed)
+                      EnterAnimation(key: ValueKey(n.id), index: i, child: _NotificationTile(n)),
+                  ]),
+            ]);
           }),
         ],
       );
 }
 
+class _NotificationTile extends StatelessWidget {
+  const _NotificationTile(this.n);
+  final AppNotification n;
+  @override
+  Widget build(BuildContext context) => IosTile(
+        icon: notificationIcon(n.type),
+        iconColor: n.read ? C.muted : C.green,
+        title: n.title.isEmpty ? n.text : n.title,
+        subtitle: n.title.isEmpty ? ago(n.at) : '${n.text}\n${ago(n.at)}',
+        selected: !n.read,
+        badge: n.read ? 0 : 1,
+        onTap: () => openNotification(context, n),
+      );
+}
+
+/// Phone notifications per kind. In-app notifications always stay in the list.
+class NotificationSettingsScreen extends StatelessWidget {
+  const NotificationSettingsScreen({super.key});
+  @override
+  Widget build(BuildContext context) => IosPage(title: 'إعدادات التنبيهات', large: false, children: [
+        const _PushCard(always: true),
+        Live<Set<String>>(deps.notifications.watchMuted(), loading: const SkeletonRows(count: 7), builder: (context, muted) {
+          return Section(
+            header: 'ما الذي يصلك على الهاتف؟',
+            footer: 'كل التنبيهات تظهر دائماً داخل التطبيق. هذه الاختيارات للهاتف فقط.',
+            inset: 66,
+            children: [
+              for (final MapEntry(key: topic, value: (title, sub)) in pushTopics.entries)
+                SwitchTile(
+                  icon: _topicIcons[topic] ?? Symbols.notifications_rounded,
+                  title: title,
+                  subtitle: sub,
+                  value: !muted.contains(topic),
+                  onChanged: (on) => attempt(context, () => deps.notifications.setMuted(topic, !on)),
+                ),
+            ],
+          );
+        }),
+      ]);
+}
+
+const _topicIcons = {
+  'requests': Symbols.campaign_rounded,
+  'offers': Symbols.local_offer_rounded,
+  'prices': Symbols.request_quote_rounded,
+  'orders': Symbols.receipt_long_rounded,
+  'ads': Symbols.timer_rounded,
+  'searches': Symbols.manage_search_rounded,
+  'account': Symbols.verified_user_rounded,
+};
+
+/// After the first thing a business publishes or asks for: explains why phone notifications help, then
+/// lets the phone ask for permission. Asked once per phone; the notifications screen keeps the button.
+Future<void> askForNotifications(BuildContext context) async {
+  const key = 'push-asked';
+  if (await Drafts.load(key) != null || await deps.push.allowed()) return;
+  await Drafts.save(key, {'at': DateTime.now().millisecondsSinceEpoch});
+  final ctx = appNavigator.currentContext;
+  if (ctx == null || !ctx.mounted) return;
+  final yes = await actionSheet<bool>(
+    ctx,
+    title: 'هل نرسل لك التنبيهات على الهاتف؟',
+    message: 'نخبرك فوراً عندما يرد عليك تاجر بسعر أو عرض، أو تصلك طلبية، حتى لو كان التطبيق مغلقاً. '
+        'سيسألك الهاتف الآن: اضغط "سماح".',
+    actions: [
+      (true, 'نعم، أرسلوا لي التنبيهات', Symbols.notifications_active_rounded),
+      (false, 'ليس الآن', Symbols.schedule_rounded),
+    ],
+  );
+  if (yes != true) return;
+  final problem = await deps.push.enable().catchError((Object _) => 'تعذّر تفعيل التنبيهات الآن. حاول مرة أخرى لاحقاً.');
+  final c = appNavigator.currentContext;
+  if (c == null || !c.mounted) return;
+  problem == null ? showDone(c, 'تم تفعيل التنبيهات') : showInfo(c, problem);
+}
+
 /// Offers to turn on phone notifications until the phone allows them.
 class _PushCard extends StatefulWidget {
-  const _PushCard();
+  const _PushCard({this.always = false});
+  final bool always; // on the settings screen: also says when they are on
   @override
   State<_PushCard> createState() => _PushCardState();
 }
 
 class _PushCardState extends State<_PushCard> {
-  late final Future<bool> _allowed = Push.allowed().catchError((_) => true);
+  late final Future<bool> _allowed = deps.push.allowed().catchError((Object _) => true);
   bool _done = false;
   String? _message;
-  bool _busy = false;
 
   Future<void> _enable() async {
-    setState(() => _busy = true);
     String? m;
     try {
-      m = await Push.enable();
+      m = await deps.push.enable();
     } catch (_) {
       m = 'تعذّر تفعيل التنبيهات الآن. حاول مرة أخرى لاحقاً.';
     }
     if (!mounted) return;
     setState(() {
-      _busy = false;
       _message = m;
       _done = m == null;
     });
@@ -135,7 +213,15 @@ class _PushCardState extends State<_PushCard> {
   Widget build(BuildContext context) => FutureBuilder<bool>(
         future: _allowed,
         builder: (context, s) {
-          if (s.data != false || _done) return const SizedBox();
+          if (s.data == null) return const SizedBox();
+          if (s.data! || _done) {
+            return widget.always
+                ? const Padding(
+                    padding: EdgeInsets.only(bottom: 16),
+                    child: Pill('التنبيهات مفعّلة على هذا الهاتف', icon: Symbols.check_rounded, color: C.green, bg: C.greenBg),
+                  )
+                : const SizedBox();
+          }
           return Padding(
             padding: const EdgeInsets.only(bottom: 16),
             child: Panel(
@@ -150,11 +236,7 @@ class _PushCardState extends State<_PushCard> {
                 ]),
                 const SizedBox(height: 10),
                 if (_message != null) ...[Text(_message!, style: tt(context).bodyMedium), const SizedBox(height: 10)],
-                FilledButton.icon(
-                  onPressed: _busy ? null : _enable,
-                  icon: const Icon(Symbols.notifications_active_rounded),
-                  label: const Text('فعّل التنبيهات'),
-                ),
+                ActionButton(onPressed: _enable, icon: Symbols.notifications_active_rounded, label: 'فعّل التنبيهات'),
               ]),
             ),
           );

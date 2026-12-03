@@ -16,6 +16,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:feedtech/firebase_options.dart' as test;
 import 'package:feedtech/firebase_options_prod.dart' as prod;
 import 'package:feedtech/app/auth_gate.dart';
+import 'package:feedtech/app/di.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/env/app_env.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
@@ -51,6 +52,7 @@ Future<void> main() async {
     };
     await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   }
+  deps = Deps.firebase();
   runApp(const FeedTechApp());
 }
 

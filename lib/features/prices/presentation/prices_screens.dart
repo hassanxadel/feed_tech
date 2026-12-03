@@ -4,38 +4,37 @@
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/features/market/domain/market_rules.dart';
-import 'package:feedtech/features/catalog/domain/product.dart';
-import 'package:feedtech/features/home/presentation/home_screens.dart';
-import 'package:feedtech/features/market/presentation/market_screens.dart';
+import 'package:feedtech/app/di.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/core/utils/formatters.dart';
 import 'package:feedtech/core/widgets/charts.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/info_widgets.dart';
 import 'package:feedtech/core/widgets/ios.dart';
 import 'package:feedtech/core/widgets/pickers.dart';
-import 'package:feedtech/core/data/firebase.dart';
-import 'package:feedtech/features/prices/data/price_service.dart';
-import 'package:feedtech/core/data/queries.dart';
-import 'package:feedtech/core/theme/app_theme.dart';
-import 'package:feedtech/core/utils/formatters.dart';
+import 'package:feedtech/core/widgets/skeleton.dart';
+import 'package:feedtech/features/catalog/domain/product.dart';
+import 'package:feedtech/features/catalog/presentation/product_style.dart';
+import 'package:feedtech/features/market/domain/ad.dart';
+import 'package:feedtech/features/market/domain/market_rules.dart';
+import 'package:feedtech/features/market/presentation/market_screens.dart';
+import 'package:feedtech/features/prices/domain/prices.dart';
 
 /// Everything the price views need, built from the live ads and the saved daily averages.
 class _Market {
-  _Market(List<QDoc> ads, List<QDoc> saved) {
+  _Market(List<Ad> ads, this.history) {
     final now = DateTime.now();
-    final live = [for (final a in ads) a.data()];
-    today = statsByProduct(live, now);
-    saveTodayPrices(today);
-    history = {for (final d in saved) d.id: d.data()};
-    for (final a in live) {
-      if (isLive(a, now)) count[a['materialId'] as String] = (count[a['materialId']] ?? 0) + 1;
+    _live = [for (final a in ads) if (a.isLiveAt(now)) a];
+    today = statsByProduct(_live, now);
+    deps.prices.saveToday(today);
+    for (final a in _live) {
+      count[a.materialId] = (count[a.materialId] ?? 0) + 1;
     }
-    _live = live.where((a) => isLive(a, now)).toList();
   }
   late final Map<String, Stats> today;
-  late final Map<String, Json> history;
+  final Map<String, Map<String, int>> history;
   final count = <String, int>{};
-  late final List<Json> _live;
+  late final List<Ad> _live;
 
   Series series(String id) => priceSeries(history[id], today: today[id]?.avg);
   int? previous(String id) => previousAverage(history[id]);
@@ -48,18 +47,17 @@ class _Market {
   Map<String, Stats> byOrigin(String id) {
     final prices = <String, List<int>>{};
     for (final a in _live) {
-      final p = priceOf(a);
-      if (a['materialId'] == id && p != null && a['origin'] != null) (prices[a['origin'] as String] ??= []).add(p);
+      if (a.materialId == id && a.price != null && a.origin != null) (prices[a.origin!] ??= []).add(a.price!);
     }
     return {for (final e in prices.entries) e.key: statsOf(e.value)!};
   }
 }
 
-Widget _withMarket(Widget Function(BuildContext, _Market) builder, {Widget loading = const LoadingView()}) =>
-    Live(liveAdsQuery,
+Widget _withMarket(Widget Function(BuildContext, _Market) builder, {Widget loading = const SkeletonRows()}) =>
+    Live<List<Ad>>(deps.ads.watchLive(),
         loading: loading,
-        builder: (context, ads) =>
-            Live(pricesQuery, loading: loading, builder: (context, saved) => builder(context, _Market(ads, saved))));
+        builder: (context, ads) => Live<Map<String, Map<String, int>>>(deps.prices.watchDays(),
+            loading: loading, builder: (context, saved) => builder(context, _Market(ads, saved))));
 
 /// Home section "أسعار اليوم": one big chart with a product selector, then the most traded products.
 class TodayPricesSection extends StatefulWidget {
@@ -77,7 +75,7 @@ class _TodayPricesSectionState extends State<TodayPricesSection> {
             sub: 'متوسط سعر الطن من إعلانات اليوم',
             action: 'عرض الكل',
             onAction: () => open(context, const PriceAnalysisScreen())),
-        _withMarket(loading: const SizedBox(height: 420, child: LoadingView()), (context, m) {
+        _withMarket(loading: const SizedBox(height: 420, child: SkeletonCard()), (context, m) {
           // Most traded first, so the rows show what moves the market today.
           final ranked = [...Catalog.all]..sort((a, b) => (m.count[b.id] ?? 0).compareTo(m.count[a.id] ?? 0));
           if (ranked.isEmpty) return const SizedBox();

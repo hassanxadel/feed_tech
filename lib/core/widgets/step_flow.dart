@@ -6,6 +6,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/widgets/motion.dart';
 import 'package:feedtech/core/data/drafts.dart';
 import 'package:feedtech/core/data/firebase.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
@@ -25,6 +26,8 @@ class StepFlow extends StatelessWidget {
     this.busy = false,
     this.extra,
     this.banner,
+    this.error,
+    this.errorTick = 0,
   });
   final String title, nextLabel;
   final int step, total;
@@ -32,6 +35,8 @@ class StepFlow extends StatelessWidget {
   final VoidCallback onNext, onBack;
   final bool busy;
   final Widget? extra, banner;
+  final String? error; // shown under the question, shaking on every failed "التالي"
+  final int errorTick;
 
   @override
   Widget build(BuildContext context) => PopScope(
@@ -72,7 +77,7 @@ class StepFlow extends StatelessWidget {
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                children: [child],
+                children: [child, FieldError(error, tick: errorTick)],
               ),
             ),
           ]),
@@ -132,13 +137,32 @@ mixin DraftForm<T extends StatefulWidget> on State<T> {
 
   void _persist() => Drafts.save(draftKey, {...v, '_step': step});
 
+  String? error;
+  int errorTick = 0;
+
   void set(String key, Object? value) {
-    setState(() => v[key] = value);
+    setState(() {
+      v[key] = value;
+      error = null;
+    });
     _persist();
   }
 
+  /// Shows [problem] under the question (or clears it). True when there is one.
+  bool fail(String? problem) {
+    setState(() {
+      error = problem;
+      if (problem != null) errorTick++;
+    });
+    if (problem != null) Haptic.warn();
+    return problem != null;
+  }
+
   void go(int s) {
-    setState(() => step = s);
+    setState(() {
+      step = s;
+      error = null;
+    });
     _persist();
   }
 

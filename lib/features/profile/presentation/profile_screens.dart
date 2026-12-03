@@ -1,35 +1,35 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:feedtech/features/catalog/domain/product.dart';
-import 'package:feedtech/features/profile/domain/me.dart';
-import 'package:feedtech/features/deals/presentation/deals_screens.dart';
-import 'package:feedtech/features/home/presentation/home_screens.dart';
-import 'package:feedtech/features/market/presentation/market_screens.dart';
-import 'package:feedtech/features/deals/presentation/my_orders_screen.dart';
-import 'package:feedtech/features/requests/presentation/requests_screens.dart';
-import 'package:feedtech/features/profile/presentation/verification_screens.dart';
+import 'package:feedtech/app/di.dart';
+import 'package:feedtech/core/constants/app_constants.dart';
+import 'package:feedtech/core/constants/egypt_places.dart';
+import 'package:feedtech/core/data/drafts.dart';
+import 'package:feedtech/core/data/photo_store.dart';
+import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/core/utils/validators.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/info_widgets.dart';
 import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/widgets/motion.dart';
 import 'package:feedtech/core/widgets/photos.dart';
 import 'package:feedtech/core/widgets/pickers.dart';
+import 'package:feedtech/core/widgets/skeleton.dart';
 import 'package:feedtech/core/widgets/step_flow.dart';
-import 'package:feedtech/features/profile/data/account_service.dart';
-import 'package:feedtech/core/env/app_env.dart';
-import 'package:feedtech/core/data/drafts.dart';
-import 'package:feedtech/core/data/firebase.dart';
-import 'package:feedtech/core/data/photo_store.dart';
-import 'package:feedtech/features/notifications/data/push_service.dart';
-import 'package:feedtech/core/data/queries.dart';
-import 'package:feedtech/features/profile/data/verification_service.dart';
-import 'package:feedtech/core/constants/app_constants.dart';
-import 'package:feedtech/core/theme/app_theme.dart';
-import 'package:feedtech/core/constants/egypt_places.dart';
+import 'package:feedtech/features/catalog/domain/product.dart';
+import 'package:feedtech/features/catalog/presentation/product_style.dart';
+import 'package:feedtech/features/deals/presentation/deals_screens.dart';
+import 'package:feedtech/features/deals/presentation/my_orders_screen.dart';
+import 'package:feedtech/features/market/domain/ad.dart';
+import 'package:feedtech/features/market/presentation/market_screens.dart';
+import 'package:feedtech/features/notifications/presentation/notifications_screen.dart';
+import 'package:feedtech/features/profile/domain/business.dart';
+import 'package:feedtech/features/profile/domain/me.dart';
+import 'package:feedtech/features/profile/presentation/verification_screens.dart';
+import 'package:feedtech/features/requests/presentation/requests_screens.dart';
 
 /// A company page: info, logo, product photos. Your own page also has your lists, settings and sign-out.
 class ProfileScreen extends StatelessWidget {
@@ -37,41 +37,38 @@ class ProfileScreen extends StatelessWidget {
   final String uid;
 
   @override
-  Widget build(BuildContext context) => LiveDoc(db.doc('users/$uid'), builder: (context, doc) {
-        final u = doc.data()!;
-        final mine = uid == myUid;
-        final gallery = List<String>.from((u['gallery'] ?? const []) as List);
-        final mats = List<String>.from((u['materials'] ?? const []) as List);
+  Widget build(BuildContext context) => LiveOne<Business>(deps.profiles.watch(uid), builder: (context, u) {
+        final mine = uid == Me.uid;
+        final gallery = u.gallery;
+        final mats = u.materials;
         return IosPage(
-          title: mine ? 'حسابي' : (u['company'] ?? '') as String,
+          title: mine ? 'حسابي' : u.company,
           large: mine,
           children: [
             Panel(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  Avatar(u['logo'] as String?, size: 84, kind: kindOf(u)),
+                  Avatar(u.logo, size: 84, kind: u.kind),
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text((u['company'] ?? '') as String, style: tt(context).titleLarge),
-                      if (u['verified'] == true) const VerifiedBadge(),
-                      if ((u['name'] ?? '').toString().isNotEmpty)
-                        Text(u['name'] as String, style: tt(context).bodyMedium),
-                      Text(placeLabel(u['area'] as String?, u['gov'] as String?),
+                      Text(u.company, style: tt(context).titleLarge),
+                      if (u.verified) const VerifiedBadge(),
+                      if (u.name.isNotEmpty) Text(u.name, style: tt(context).bodyMedium),
+                      Text(placeLabel(u.area, u.gov),
                           style: tt(context).bodyMedium?.copyWith(color: C.muted)),
                     ]),
                   ),
                 ]),
                 const SizedBox(height: 12),
                 Wrap(spacing: 8, runSpacing: 8, children: [
-                  Pill(kinds[kindOf(u)]!.label, icon: kinds[kindOf(u)]!.icon),
-                  if (((u['years'] ?? 0) as num) > 0)
-                    Pill('في السوق منذ ${u['years']} سنة', icon: Symbols.history_edu_rounded),
+                  if (kinds[u.kind] != null) Pill(kinds[u.kind]!.label, icon: kinds[u.kind]!.icon),
+                  if (u.years > 0) Pill('في السوق منذ ${u.years} سنة', icon: Symbols.history_edu_rounded),
                   for (final m in mats) Pill(Catalog.byId(m).name, icon: commodityIcon(Catalog.byId(m).icon)),
                 ]),
-                if ((u['about'] ?? '').toString().isNotEmpty) ...[
+                if (u.about.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  Text(u['about'] as String, style: tt(context).bodyLarge),
+                  Text(u.about, style: tt(context).bodyLarge),
                 ],
                 if (mine) ...[
                   const SizedBox(height: 12),
@@ -97,7 +94,7 @@ class ProfileScreen extends StatelessWidget {
                   label: 'صورة منتج',
                   child: InkWell(
                     borderRadius: BorderRadius.circular(R.field),
-                    onTap: () => _viewPhoto(context, p, mine ? doc : null),
+                    onTap: () => _viewPhoto(context, p, mine),
                     child: PhotoBox(p, size: 104),
                   ),
                 ),
@@ -107,12 +104,7 @@ class ProfileScreen extends StatelessWidget {
                   onTap: () async {
                     final id = await addPhoto(context);
                     if (id == null || !context.mounted) return;
-                    if (await attempt(
-                            context,
-                            () => doc.reference.update({
-                                  'gallery': FieldValue.arrayUnion([id])
-                                })) &&
-                        context.mounted) {
+                    if (await attempt(context, () => deps.profiles.addToGallery(id)) && context.mounted) {
                       showDone(context, 'تمت إضافة الصورة');
                     }
                   },
@@ -151,6 +143,14 @@ class ProfileScreen extends StatelessWidget {
                   onTap: () => open(context, const OrdersScreen()),
                 ),
               ]),
+              Section(header: 'الإعدادات', inset: 66, children: [
+                IosTile(
+                  icon: Symbols.notifications_rounded,
+                  title: 'التنبيهات',
+                  subtitle: 'اختر ما يصلك على الهاتف',
+                  onTap: () => open(context, const NotificationSettingsScreen()),
+                ),
+              ]),
               Section(header: 'المساعدة والخصوصية', inset: 66, children: [
                 IosTile(
                   icon: Symbols.privacy_tip_rounded,
@@ -177,9 +177,8 @@ class ProfileScreen extends StatelessWidget {
                       return;
                     }
                     if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
-                    await Push.forget();
-                    await Drafts.clearAll();
-                    await FirebaseAuth.instance.signOut();
+                    await deps.push.forget();
+                    await deps.auth.signOut();
                   },
                 ),
               ]),
@@ -197,36 +196,33 @@ class ProfileScreen extends StatelessWidget {
               ),
             ] else ...[
               const SectionTitle('إعلانات الشركة'),
-              Live(db.collection('ads').where('sellerId', isEqualTo: uid), builder: (context, all) {
-                final ads = liveOnly(all);
+              Live<List<Ad>>(deps.ads.watchBySeller(uid), loading: const SkeletonList(count: 2), builder: (context, all) {
+                final now = DateTime.now();
+                final ads = [for (final a in all) if (a.isLiveAt(now)) a];
                 return ads.isEmpty
                     ? Text('لا توجد إعلانات الآن', style: tt(context).bodyMedium?.copyWith(color: C.muted))
-                    : Column(children: [for (final a in ads) AdCard(id: a.id, ad: a.data())]);
+                    : Column(children: [for (final a in ads) AdCard(ad: a)]);
               }),
             ],
           ],
         );
       });
 
-  void _viewPhoto(BuildContext context, String id, Doc? ownProfile) => showDialog<void>(
+  void _viewPhoto(BuildContext context, String id, bool mine) => showDialog<void>(
         context: context,
         builder: (c) => Dialog(
           insetPadding: const EdgeInsets.all(12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(R.sheet)),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Padding(padding: const EdgeInsets.all(8), child: PhotoBox(id, size: MediaQuery.sizeOf(c).width - 60)),
-            if (ownProfile != null)
+            if (mine)
               TextButton.icon(
                 style: TextButton.styleFrom(foregroundColor: C.red),
                 onPressed: () async {
                   Navigator.pop(c);
                   if (await confirm(context, 'هل تحذف هذه الصورة؟', destructive: true, yes: 'نعم، احذفها') &&
                       context.mounted) {
-                    await attempt(
-                        context,
-                        () => ownProfile.reference.update({
-                              'gallery': FieldValue.arrayRemove([id])
-                            }));
+                    await attempt(context, () => deps.profiles.removeFromGallery(id));
                   }
                 },
                 icon: const Icon(Symbols.delete_rounded),
@@ -238,7 +234,6 @@ class ProfileScreen extends StatelessWidget {
       );
 }
 
-/// Asks twice (a warning, then the PIN), then deletes the account and its data.
 /// Asks twice (a confirmation, then the PIN) and deletes the account. Also offered to suspended accounts.
 Future<void> deleteAccountFlow(BuildContext context) async {
   if (!await confirm(
@@ -286,9 +281,14 @@ Future<void> deleteAccountFlow(BuildContext context) async {
   final nav = Navigator.of(context);
   final ok = await attempt(context, () async {
     try {
-      await deleteMyAccount(pin);
-    } on WrongPin {
-      wrongPin = true;
+      await deps.push.forget();
+      await deps.profiles.deleteAccount(pin);
+    } on AuthFailure catch (e) {
+      if (const {'wrong-password', 'invalid-credential', 'invalid-login-credentials'}.contains(e.code)) {
+        wrongPin = true;
+      } else {
+        rethrow;
+      }
     }
   });
   if (!context.mounted) return;
@@ -304,10 +304,10 @@ Future<void> deleteAccountFlow(BuildContext context) async {
 class SuspendedScreen extends StatelessWidget {
   const SuspendedScreen({super.key});
   @override
-  Widget build(BuildContext context) => StreamBuilder(
+  Widget build(BuildContext context) => StreamBuilder<Review?>(
         // The reason is private to the business and staff (moderation/{uid}).
-        stream: moderationOf(myUid).snapshots(),
-        builder: (context, s) => _page(context, (s.data?.data()?['suspendReason'] ?? '') as String),
+        stream: deps.profiles.watchReview(),
+        builder: (context, s) => _page(context, s.data?.suspendReason ?? ''),
       );
 
   Widget _page(BuildContext context, String reason) => Scaffold(
@@ -326,8 +326,8 @@ class SuspendedScreen extends StatelessWidget {
                 const SizedBox(height: 24),
                 FilledButton.icon(
                   onPressed: () async {
-                    await Drafts.clearAll();
-                    await FirebaseAuth.instance.signOut();
+                    await deps.push.forget();
+                    await deps.auth.signOut();
                   },
                   icon: const Icon(Symbols.logout_rounded),
                   label: const Text('تسجيل الخروج'),
@@ -348,61 +348,78 @@ class SuspendedScreen extends StatelessWidget {
 /// Edit company info. Saved as a draft while typing, so nothing is lost.
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key, required this.profile});
-  final Json profile;
+  final Business profile;
   @override
   State<EditProfileScreen> createState() => _EditProfileScreenState();
 }
 
 class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
-  bool _busy = false;
   @override
   String get draftKey => 'profile';
   @override
-  Json defaults() => {
-        'company': widget.profile['company'] ?? '',
-        'name': widget.profile['name'] ?? '',
-        'area': widget.profile['area'] ?? Me.area,
-        'gov': widget.profile['gov'] ?? govOf(widget.profile['area'] as String?),
-        'kind': kindOf(widget.profile),
-        'years': ((widget.profile['years'] ?? 0) as num).toInt(),
-        'about': widget.profile['about'] ?? '',
-        'materials': List<String>.from((widget.profile['materials'] ?? const []) as List),
-        'logo': widget.profile['logo'],
+  Map<String, dynamic> defaults() {
+    final p = widget.profile;
+    return {
+      'company': p.company,
+      'name': p.name,
+      'area': p.area.isEmpty ? Me.area : p.area,
+      'gov': p.gov.isEmpty ? govOf(p.area) : p.gov,
+      'kind': p.kind,
+      'years': p.years,
+      'about': p.about,
+      'materials': p.materials,
+      'logo': p.logo,
+    };
+  }
+
+  String? _fieldError(String key) => _shown.contains(key) ? _problemOf(key) : null;
+  final _shown = <String>{};
+
+  String? _problemOf(String key) => switch (key) {
+        'company' => Validate.text(v['company'] as String, required: 'اكتب اسم الشركة أو النشاط', max: Limits.company, min: 2),
+        'name' => Validate.text(v['name'] as String, required: 'اكتب اسمك', max: Limits.name, min: 2),
+        'about' => Validate.text(v['about'] as String, max: Limits.about),
+        _ => null,
       };
 
-  Widget _field(String key, String label, {int lines = 1, int max = 60}) => Padding(
+  BusinessInput get _input => BusinessInput(
+        company: (v['company'] as String).trim(),
+        name: (v['name'] as String).trim(),
+        kind: v['kind'] as String,
+        role: kinds[v['kind']]?.role ?? 'both',
+        area: v['area'] as String? ?? '',
+        gov: v['gov'] as String? ?? '',
+        materials: List<String>.from(v['materials'] as List),
+        logo: v['logo'] as String?,
+        years: v['years'] as int,
+        about: (v['about'] as String).trim(),
+      );
+
+  Widget _field(String key, String label, {int lines = 1, int max = Limits.name}) => Padding(
         padding: const EdgeInsets.only(bottom: 14),
-        child: TextFormField(
-          key: ValueKey('$key$restored'),
-          initialValue: v[key] as String,
-          maxLines: lines,
-          maxLength: max,
-          decoration: InputDecoration(labelText: label, counterText: lines == 1 ? '' : null),
-          onChanged: (t) => set(key, t),
-        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Focus(
+            onFocusChange: (f) {
+              if (!f) setState(() => _shown.add(key)); // checked when the user leaves the field
+            },
+            child: TextFormField(
+              key: ValueKey('$key$restored'),
+              initialValue: v[key] as String,
+              maxLines: lines,
+              maxLength: max,
+              decoration: InputDecoration(labelText: label, counterText: lines == 1 ? '' : null),
+              onChanged: (t) => set(key, t),
+            ),
+          ),
+          FieldError(_fieldError(key), tick: errorTick),
+        ]),
       );
 
   Future<void> _save() async {
-    if ((v['company'] as String).trim().length < 2) return showProblem(context, 'اكتب اسم الشركة');
-    if ((v['area'] as String? ?? '').isEmpty) return showProblem(context, 'اختر المحافظة والمدينة');
-    setState(() => _busy = true);
-    final ok = await attempt(
-        context,
-        () => db.doc('users/$myUid').update({
-              'company': (v['company'] as String).trim(),
-              'name': (v['name'] as String).trim(),
-              'area': v['area'],
-              'gov': v['gov'],
-              'kind': v['kind'],
-              'role': kinds[v['kind']]!.role,
-              'years': v['years'],
-              'about': (v['about'] as String).trim(),
-              'materials': v['materials'],
-              'logo': v['logo'],
-            }));
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (!ok) return;
+    _shown.addAll(['company', 'name', 'about']);
+    if (fail(_input.problem())) return;
+    final ok = await attempt(context, () => deps.profiles.update(_input));
+    if (!ok || !mounted) return;
     Drafts.clear(draftKey);
     showDone(context, 'تم حفظ بياناتك');
     Navigator.pop(context);
@@ -413,12 +430,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
         title: 'بيانات الشركة',
         large: false,
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        bottomBar: BottomActions(children: [
-          FilledButton(
-            onPressed: _busy ? null : _save,
-            child: _busy ? const LoadingDots() : const Text('احفظ'),
-          ),
-        ]),
+        bottomBar: BottomActions(children: [ActionButton(onPressed: _save, label: 'احفظ')]),
         children: [
           if (restoredBanner != null) restoredBanner!,
           Center(
@@ -441,8 +453,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
             ),
           ),
           const SizedBox(height: 16),
-          _field('company', 'اسم المصنع أو المحل أو الشركة'),
-          _field('name', 'اسمك'),
+          _field('company', 'اسم المصنع أو المحل أو الشركة *', max: Limits.company),
+          _field('name', 'اسمك *'),
           PlaceTile(
             city: v['area'] as String?,
             gov: v['gov'] as String?,
@@ -476,7 +488,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
           const SizedBox(height: 8),
           NumberStepper(value: v['years'] as int, min: 0, max: 100, unit: 'سنة', onChanged: (x) => set('years', x)),
           const SizedBox(height: 16),
-          _field('about', 'نبذة عن الشركة (اختياري)', lines: 4, max: 500),
+          _field('about', 'نبذة عن الشركة (اختياري)', lines: 4, max: Limits.about),
+          FieldError(error, tick: errorTick),
         ],
       );
 }

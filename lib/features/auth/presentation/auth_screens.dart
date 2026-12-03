@@ -1,51 +1,39 @@
 import 'dart:typed_data';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:feedtech/features/market/domain/market_rules.dart';
-import 'package:feedtech/features/profile/domain/me.dart';
-import 'package:feedtech/features/profile/presentation/verification_screens.dart';
+import 'package:feedtech/app/di.dart';
+import 'package:feedtech/core/constants/app_constants.dart';
+import 'package:feedtech/core/data/drafts.dart';
+import 'package:feedtech/core/data/photo_store.dart';
+import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/core/utils/arabic.dart';
+import 'package:feedtech/core/utils/validators.dart';
 import 'package:feedtech/core/widgets/app_logo.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/widgets/motion.dart';
 import 'package:feedtech/core/widgets/photos.dart';
 import 'package:feedtech/core/widgets/pickers.dart';
 import 'package:feedtech/core/widgets/step_flow.dart';
-import 'package:feedtech/core/env/app_env.dart';
-import 'package:feedtech/core/data/drafts.dart';
-import 'package:feedtech/core/data/firebase.dart';
-import 'package:feedtech/core/data/photo_store.dart';
-import 'package:feedtech/features/profile/data/verification_service.dart';
-import 'package:feedtech/core/constants/app_constants.dart';
-import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/features/profile/domain/business.dart';
+import 'package:feedtech/features/profile/presentation/verification_screens.dart';
 
 // Sign-in is phone number + a 6-digit PIN the user chooses (no SMS: SMS sign-in needs the Blaze plan).
-// Firebase email/password sign-in is used underneath; the phone becomes a hidden login name.
+// Firebase email/password sign-in is used underneath; the phone becomes a hidden login name
+// (lib/features/profile/data/firebase_profile_repository.dart).
 // shortcut: phone numbers are not verified by SMS; switch to phone auth after upgrading to Blaze.
 
-/// "01012345678" / "+20 10 1234 5678" / Arabic digits → "+201012345678", or null if not an Egyptian mobile.
-String? toE164(String raw) {
-  var d = westernDigits(raw).replaceAll(RegExp(r'[^0-9]'), '');
-  if (d.startsWith('20') && d.length == 12) d = '0${d.substring(2)}';
-  return RegExp(r'^01[0125]\d{8}$').hasMatch(d) ? '+2$d' : null;
-}
-
-String loginName(String e164) => '${e164.substring(1)}@phone.feedtech.app';
-
-String? _pinOf(String raw) {
-  final p = westernDigits(raw).trim();
-  return RegExp(r'^\d{6}$').hasMatch(p) ? p : null;
-}
+String _digits(String raw) => westernDigits(raw).trim();
 
 String authMessage(Object e) {
-  final code = e is FirebaseAuthException ? e.code : '';
+  final code = e is AuthFailure ? e.code : '';
   return switch (code) {
     'invalid-credential' ||
+    'invalid-login-credentials' ||
     'wrong-password' ||
     'user-not-found' ||
     'invalid-email' =>
@@ -65,7 +53,8 @@ Widget _phoneField(BuildContext context, TextEditingController c, String? error)
       textAlign: TextAlign.center,
       autofillHints: const [AutofillHints.telephoneNumber],
       style: tt(context).headlineSmall?.copyWith(letterSpacing: 2),
-      decoration: InputDecoration(hintText: 'مثال: 01012345678', errorText: error, errorMaxLines: 3),
+      // Red outline only: the message itself is the FieldError under the field.
+      decoration: InputDecoration(hintText: 'مثال: 01012345678', error: error == null ? null : const SizedBox.shrink()),
     );
 
 Widget _pinField(BuildContext context, TextEditingController c, {String? error, VoidCallback? onDone}) => TextField(
@@ -77,7 +66,8 @@ Widget _pinField(BuildContext context, TextEditingController c, {String? error, 
       maxLength: 6,
       autofillHints: const [AutofillHints.password],
       style: tt(context).headlineSmall?.copyWith(letterSpacing: 10),
-      decoration: InputDecoration(hintText: '••••••', counterText: '', errorText: error, errorMaxLines: 3),
+      decoration:
+          InputDecoration(hintText: '••••••', counterText: '', error: error == null ? null : const SizedBox.shrink()),
       onSubmitted: (_) => onDone?.call(),
     );
 
@@ -112,22 +102,19 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _phone = TextEditingController(), _pin = TextEditingController();
   String? _phoneError, _pinError;
-  bool _busy = false;
+  int _tick = 0;
 
   Future<void> _login() async {
-    final e164 = toE164(_phone.text), pin = _pinOf(_pin.text);
     setState(() {
-      _phoneError = e164 == null ? 'اكتب رقم هاتف محمول مصري صحيحاً، 11 رقماً يبدأ بـ 01' : null;
-      _pinError = pin == null ? 'الرقم السري 6 أرقام' : null;
+      _phoneError = Validate.mobile(_phone.text);
+      _pinError = Validate.pin(_pin.text);
+      _tick++;
     });
-    if (e164 == null || pin == null) return;
-    setState(() => _busy = true);
+    if (_phoneError != null || _pinError != null) return Haptic.warn();
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(email: loginName(e164), password: pin);
+      await deps.auth.signIn(toE164(_phone.text)!, _digits(_pin.text));
     } catch (e) {
       if (mounted) setState(() => _pinError = authMessage(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -146,24 +133,19 @@ class _LoginScreenState extends State<LoginScreen> {
               Text('رقم هاتفك المحمول', style: tt(context).titleLarge),
               const SizedBox(height: 8),
               _phoneField(context, _phone, _phoneError),
+              FieldError(_phoneError, tick: _tick),
               const SizedBox(height: 16),
               Text('الرقم السري (6 أرقام)', style: tt(context).titleLarge),
               const SizedBox(height: 8),
               _pinField(context, _pin, error: _pinError, onDone: _login),
+              FieldError(_pinError, tick: _tick),
               const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: _busy ? null : _login,
-                icon: _busy
-                    ? const SizedBox.square(dimension: 24, child: CupertinoActivityIndicator())
-                    : const Icon(Symbols.login_rounded),
-                label: Text(_busy ? 'جارٍ الدخول…' : 'دخول'),
-              ),
+              ActionButton(onPressed: _login, icon: Symbols.login_rounded, label: 'دخول'),
               const SizedBox(height: 28),
               Text('هل هذه أول مرة تستخدم فيد تك؟', style: tt(context).titleMedium, textAlign: TextAlign.center),
               const SizedBox(height: 8),
               OutlinedButton.icon(
-                onPressed: () =>
-                    Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const CreateAccountScreen())),
+                onPressed: () => open(context, const CreateAccountScreen()),
                 icon: const Icon(Symbols.person_add_rounded),
                 label: const Text('أنشئ حساباً جديداً'),
               ),
@@ -188,24 +170,21 @@ class CreateAccountScreen extends StatefulWidget {
 class _CreateAccountScreenState extends State<CreateAccountScreen> {
   final _phone = TextEditingController(), _pin = TextEditingController(), _pin2 = TextEditingController();
   String? _phoneError, _pinError, _pin2Error;
-  bool _busy = false;
+  int _tick = 0;
 
   Future<void> _create() async {
-    final e164 = toE164(_phone.text), pin = _pinOf(_pin.text);
     setState(() {
-      _phoneError = e164 == null ? 'اكتب رقم هاتف محمول مصري صحيحاً، 11 رقماً يبدأ بـ 01' : null;
-      _pinError = pin == null ? 'اختر 6 أرقام تتذكرها' : null;
-      _pin2Error = pin != null && _pinOf(_pin2.text) != pin ? 'الرقمان غير متطابقين. اكتبه مرة أخرى.' : null;
+      _phoneError = Validate.mobile(_phone.text);
+      _pinError = Validate.pin(_pin.text) == null ? null : 'اختر 6 أرقام تتذكرها';
+      _pin2Error = _pinError == null && _digits(_pin2.text) != _digits(_pin.text) ? 'الرقمان غير متطابقين. اكتبه مرة أخرى.' : null;
+      _tick++;
     });
-    if (e164 == null || pin == null || _pin2Error != null) return;
-    setState(() => _busy = true);
+    if (_phoneError != null || _pinError != null || _pin2Error != null) return Haptic.warn();
     try {
-      await FirebaseAuth.instance.createUserWithEmailAndPassword(email: loginName(e164), password: pin);
+      await deps.auth.createAccount(toE164(_phone.text)!, _digits(_pin.text));
       if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
     } catch (e) {
       if (mounted) setState(() => _phoneError = authMessage(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -214,28 +193,26 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
         title: 'حساب جديد',
         large: false,
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-        bottomBar: BottomActions(children: [
-          FilledButton(
-            onPressed: _busy ? null : _create,
-            child: _busy ? const CupertinoActivityIndicator(color: Colors.white) : const Text('التالي'),
-          ),
-        ]),
+        bottomBar: BottomActions(children: [ActionButton(onPressed: _create, label: 'التالي')]),
         children: [
           AutofillGroup(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('رقم هاتفك المحمول', style: tt(context).titleLarge),
+              Text('رقم هاتفك المحمول *', style: tt(context).titleLarge),
               const SizedBox(height: 8),
               _phoneField(context, _phone, _phoneError),
+              FieldError(_phoneError, tick: _tick),
               const SizedBox(height: 20),
               Text('اختر رقماً سرياً من 6 أرقام', style: tt(context).titleLarge),
               Text('ستدخل به كل مرة. اختر رقماً سهلاً تتذكره ولا يعرفه غيرك.',
                   style: tt(context).bodyMedium?.copyWith(color: C.muted)),
               const SizedBox(height: 8),
               _pinField(context, _pin, error: _pinError),
+              FieldError(_pinError, tick: _tick),
               const SizedBox(height: 20),
               Text('اكتب الرقم السري مرة أخرى', style: tt(context).titleLarge),
               const SizedBox(height: 8),
               _pinField(context, _pin2, error: _pin2Error, onDone: _create),
+              FieldError(_pin2Error, tick: _tick),
               const SizedBox(height: 20),
               const _LegalLinks('بإنشاء الحساب فأنت توافق على'),
             ]),
@@ -260,22 +237,22 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
   @override
   String get draftKey => 'signup';
   @override
-  Json defaults() => {'name': '', 'kind': null, 'company': '', 'area': null, 'gov': null};
+  Map<String, dynamic> defaults() => {'name': '', 'kind': null, 'company': '', 'area': null, 'gov': null};
 
   String? get _kind => v['kind'] as String?;
   bool get _factory => _kind == 'factory';
 
   Future<void> _next({bool sendPapers = true}) async {
     final missing = switch (step) {
-      1 => (v['name'] as String).trim().length < 2 ? 'اكتب اسمك' : null,
+      1 => Validate.text(v['name'] as String, required: 'اكتب اسمك', min: 2, max: Limits.name),
       2 => _kind == null ? 'اختر من أنت' : null,
-      3 =>
-        (v['company'] as String).trim().length < 2 ? (_factory ? 'اكتب اسم المصنع' : 'اكتب اسم المحل أو الشركة') : null,
+      3 => Validate.text(v['company'] as String,
+          required: _factory ? 'اكتب اسم المصنع' : 'اكتب اسم المحل أو الشركة', min: 2, max: Limits.company),
       4 => v['area'] == null ? 'اختر المحافظة والمدينة' : null,
       6 => sendPapers && missingPaper(_papers) != null ? 'أضف ${missingPaper(_papers)} أيضاً' : null,
       _ => null,
     };
-    if (missing != null) return showProblem(context, missing);
+    if (fail(missing)) return;
     if (step < _steps) return go(step + 1);
     setState(() => _busy = true);
     var papersFailed = false;
@@ -286,31 +263,24 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
       var sent = false;
       if (sendPapers) {
         try {
-          await uploadPapers(_papers);
+          await deps.profiles.uploadPapers(_papers);
           sent = true;
         } catch (e, st) {
           reportError(e, st, reason: 'papers upload at sign-up');
           papersFailed = true;
         }
       }
-      final b = db.batch()
-        ..set(db.doc('users/$myUid'), {
-          'name': (v['name'] as String).trim(),
-          'company': (v['company'] as String).trim(),
-          'area': v['area'],
-          'gov': v['gov'],
-          'kind': _kind,
-          'role': kinds[_kind]!.role,
-          if (logo != null) 'logo': logo,
-          'materials': <String>[],
-          'gallery': <String>[],
-          'about': '',
-          'years': 0,
-          'createdAt': FieldValue.serverTimestamp(),
-        })
-        ..set(db.doc('users/$myUid/private/contact'), {'phone': Me.phone});
-      if (sent) b.set(moderationOf(myUid), papersSent(), SetOptions(merge: true));
-      await b.commit();
+      await deps.profiles.create(BusinessInput(
+        name: (v['name'] as String).trim(),
+        company: (v['company'] as String).trim(),
+        area: v['area'] as String,
+        gov: v['gov'] as String? ?? '',
+        kind: _kind!,
+        role: kinds[_kind]!.role,
+        logo: logo,
+        materials: const [],
+      ));
+      if (sent) await deps.profiles.sendPapers();
     });
     if (!mounted) return;
     setState(() => _busy = false);
@@ -327,8 +297,9 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
         key: ValueKey('$key$restored'),
         initialValue: v[key] as String,
         autofocus: true,
+        maxLength: key == 'company' ? Limits.company : Limits.name,
         style: tt(context).titleMedium,
-        decoration: InputDecoration(hintText: hint),
+        decoration: InputDecoration(hintText: hint, counterText: ''),
         onChanged: (t) => set(key, t),
         onFieldSubmitted: (_) => _next(),
       );
@@ -342,6 +313,8 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
       total: _steps,
       busy: _busy,
       banner: restoredBanner,
+      error: error,
+      errorTick: errorTick,
       // The optional steps can always be skipped; the last one sends the papers only if some were added.
       nextLabel: switch (step) {
         5 => _photo == null ? 'تخطَّ هذه الخطوة' : 'التالي',
@@ -352,11 +325,11 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
       extra: last && anyPaper
           ? TextButton(onPressed: _busy ? null : () => _next(sendPapers: false), child: const Text('ابدأ دون توثيق'))
           : null,
-      onBack: step == 1 ? () => FirebaseAuth.instance.signOut() : back,
+      onBack: step == 1 ? () => deps.auth.signOut() : back,
       child: switch (step) {
-        1 => Column(children: [const Ask('ما اسمك؟'), _text('name', 'مثال: محمود عبد الله')]),
+        1 => Column(children: [const Ask('ما اسمك؟ *'), _text('name', 'مثال: محمود عبد الله')]),
         2 => Column(children: [
-            const Ask('من أنت؟', hint: 'يمكنك الشراء والبيع في أي وقت، وتغيير هذا لاحقاً من حسابك'),
+            const Ask('من أنت؟ *', hint: 'يمكنك الشراء والبيع في أي وقت، وتغيير هذا لاحقاً من حسابك'),
             Options<String>(
               items: [for (final k in kinds.entries) Opt(k.key, k.value.label, sub: k.value.sub, icon: k.value.icon)],
               selected: _kind,
@@ -364,7 +337,7 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
             ),
           ]),
         3 => Column(children: [
-            Ask(_factory ? 'ما اسم المصنع؟' : 'ما اسم المحل أو الشركة؟',
+            Ask(_factory ? 'ما اسم المصنع؟ *' : 'ما اسم المحل أو الشركة؟ *',
                 hint: 'هذا هو الاسم الذي تراه المصانع والتجار'),
             _text(
                 'company',
@@ -375,7 +348,7 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
                 }),
           ]),
         4 => Column(children: [
-            Ask(_factory ? 'أين المصنع؟' : 'أين المخزن أو المحل؟', hint: 'يساعدنا على أن نعرض لك الأقرب إليك'),
+            Ask(_factory ? 'أين المصنع؟ *' : 'أين المخزن أو المحل؟ *', hint: 'يساعدنا على أن نعرض لك الأقرب إليك'),
             PlaceTile(
               city: v['area'] as String?,
               gov: v['gov'] as String?,

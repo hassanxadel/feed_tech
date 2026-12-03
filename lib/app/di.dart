@@ -1,0 +1,67 @@
+// The composition root: the one place that decides which implementation each repository uses.
+// main() sets [deps] to the Firebase versions; tests set it to in-memory fakes.
+
+import 'package:feedtech/features/catalog/data/firebase_catalog_repository.dart';
+import 'package:feedtech/features/catalog/domain/product.dart';
+import 'package:feedtech/features/deals/data/firebase_deal_repository.dart';
+import 'package:feedtech/features/deals/domain/deal.dart';
+import 'package:feedtech/features/home/data/firebase_banner_repository.dart';
+import 'package:feedtech/features/home/domain/promo_banner.dart';
+import 'package:feedtech/features/market/data/firebase_ad_repository.dart';
+import 'package:feedtech/features/market/data/firebase_search_repository.dart';
+import 'package:feedtech/features/market/domain/ad.dart';
+import 'package:feedtech/features/market/domain/ad_search.dart';
+import 'package:feedtech/features/notifications/data/firebase_notification_repository.dart';
+import 'package:feedtech/features/notifications/data/push_service.dart';
+import 'package:feedtech/features/notifications/domain/app_notification.dart';
+import 'package:feedtech/features/prices/data/firebase_price_repository.dart';
+import 'package:feedtech/features/prices/domain/prices.dart';
+import 'package:feedtech/features/profile/data/firebase_profile_repository.dart';
+import 'package:feedtech/features/profile/domain/business.dart';
+import 'package:feedtech/features/requests/data/firebase_request_repository.dart';
+import 'package:feedtech/features/requests/domain/buy_request.dart';
+
+class Deps {
+  Deps({
+    required this.auth,
+    required this.profiles,
+    required this.catalog,
+    required this.ads,
+    required this.searches,
+    required this.requests,
+    required this.deals,
+    required this.notifications,
+    required this.push,
+    required this.prices,
+    required this.banners,
+  });
+
+  factory Deps.firebase() => Deps(
+        auth: FirebaseAuthRepository(),
+        profiles: FirebaseProfileRepository(),
+        catalog: FirebaseCatalogRepository(),
+        ads: FirebaseAdRepository(),
+        searches: FirebaseSearchRepository(),
+        requests: FirebaseRequestRepository(),
+        deals: FirebaseDealRepository(),
+        notifications: FirebaseNotificationRepository(),
+        push: FcmPushService(),
+        prices: FirebasePriceRepository(),
+        banners: FirebaseBannerRepository(),
+      );
+
+  final AuthRepository auth;
+  final ProfileRepository profiles;
+  final CatalogRepository catalog;
+  final AdRepository ads;
+  final SearchRepository searches;
+  final RequestRepository requests;
+  final DealRepository deals;
+  final NotificationRepository notifications;
+  final PushService push;
+  final PriceRepository prices;
+  final BannerRepository banners;
+}
+
+/// Set once in main() (or by a test) before the first screen is built.
+late Deps deps;
