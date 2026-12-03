@@ -1,10 +1,16 @@
 rules_version = '2';
-// The app does not use Cloud Storage yet: photos are stored compressed in Firestore (/photos), see
-// lib/services/photo_service.dart. Everything is closed until that moves here after the Blaze upgrade.
+// Verification papers: verification/{uid}/register and verification/{uid}/taxCard, a photo or a PDF.
+// Only the business itself and FeedTech staff (custom claim role = owner | manager, see firestore.rules)
+// can open them. Product and profile photos are still stored compressed in Firestore (/photos).
 service firebase.storage {
   match /b/{bucket}/o {
-    match /{allPaths=**} {
-      allow read, write: if false;
+    match /verification/{uid}/{name} {
+      allow read: if request.auth != null
+        && (request.auth.uid == uid || request.auth.token.get('role', '') in ['owner', 'manager']);
+      allow create, update: if request.auth != null && request.auth.uid == uid && name in ['register', 'taxCard']
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp|heic)|application/pdf');
+      allow delete: if request.auth != null && request.auth.uid == uid; // account deletion
     }
   }
 }
