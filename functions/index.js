@@ -1,7 +1,8 @@
 // Cloud Functions (they need the Blaze plan):
 //   cd functions && npm install && cd .. && firebase deploy --only functions --project <project-id>
 //
-// pushNotification: a phone push for every in-app notification.
+// notify.js: every in-app notification, created from database changes and two hourly/daily reminders.
+// pushNotification: sends each new notification to the user's phones, unless they switched that topic off.
 // staffCreate / staffSetDisabled / staffResetPassword: the owner manages the head manager's account from the
 // admin dashboard (lib/admin). The same can be done without Blaze with tool/admins.mjs.
 const { onDocumentCreated } = require('firebase-functions/v2/firestore');
@@ -15,25 +16,42 @@ const { randomInt } = require('node:crypto');
 initializeApp();
 const db = getFirestore();
 
+Object.assign(exports, require('./notify'));
+
+// Notification type → the switch in Profile › التنبيهات (pushTopics in lib/features/notifications/domain).
+function topicOf(type) {
+  if (type === 'request') return 'requests';
+  if (['offer', 'counter', 'accept', 'decline', 'cancel'].includes(type)) return 'offers';
+  if (type === 'price-request' || type === 'price-reply') return 'prices';
+  if (String(type).startsWith('order')) return 'orders';
+  if (type === 'expiry') return 'ads';
+  if (type === 'search') return 'searches';
+  return 'account'; // verified, papers, subscription
+}
+
 exports.pushNotification = onDocumentCreated('notifications/{id}', async (event) => {
   const n = event.data?.data();
   if (!n) return;
   // Tokens are private to the user (users/{uid}/private/push), never on the public profile.
   const ref = db.doc(`users/${n.to}/private/push`);
-  const tokens = (await ref.get()).get('tokens') || [];
-  if (tokens.length === 0) return;
+  const push = (await ref.get()).data() ?? {};
+  const tokens = push.tokens ?? [];
+  if (tokens.length === 0 || (push.muted ?? []).includes(topicOf(n.type))) return;
+  // The app icon badge on iPhone: how many notifications are still unread.
+  const unread = (await db.collection('notifications').where('to', '==', n.to).where('read', '==', false).count().get())
+    .data().count;
   const res = await getMessaging().sendEachForMulticast({
     tokens,
-    notification: { title: 'فيد تك', body: n.text },
-    // Opens the right screen when tapped (see lib/presentation/screens/notifications).
-    data: { kind: String(n.kind || ''), target: String(n.target || '') },
-    android: { priority: 'high', notification: { sound: 'default' } },
-    apns: { payload: { aps: { sound: 'default' } } },
+    notification: { title: n.title || 'فيد تك', body: n.text },
+    // Opens the right screen when tapped (screenFor in lib/features/notifications/presentation).
+    data: { kind: String(n.kind || ''), target: String(n.target || ''), id: event.params.id },
+    android: { priority: 'high', notification: { sound: 'default', channelId: 'feedtech' } },
+    apns: { payload: { aps: { sound: 'default', badge: unread } } },
     webpush: { fcmOptions: { link: '/' }, notification: { icon: '/icons/Icon-192.png', dir: 'rtl', lang: 'ar' } },
   });
   // Forget tokens of phones and browsers that uninstalled the app or blocked notifications.
   const dead = tokens.filter((_, i) => !res.responses[i].success &&
-    ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token']
+    ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token', 'messaging/invalid-argument']
       .includes(res.responses[i].error?.code));
   if (dead.length) await ref.update({ tokens: FieldValue.arrayRemove(...dead) });
 });

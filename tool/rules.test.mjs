@@ -1,5 +1,5 @@
-// Security-rules tests for the admin dashboard: what an app user, the head manager, the owner, a disabled
-// manager and a suspended business can and cannot do when they call Firestore / Storage directly.
+// Security-rules tests: what an app user, the head manager, the owner, a disabled manager and a suspended
+// business can and cannot do when they call Firestore / Storage directly, and the server-side form checks.
 //   firebase emulators:start --only auth,firestore,storage --project feedtech-fabe2
 //   cd tool && npm run test:rules
 // Uses its own document ids and removes them afterwards, so it can run next to seeded emulator data.
@@ -24,6 +24,21 @@ const env = await initializeTestEnvironment({
   storage: { host: '127.0.0.1', port: 9199, rules: readFileSync('../storage.rules', 'utf8') },
 });
 const as = (uid, claims = {}) => env.authenticatedContext(uid, { firebase: { sign_in_provider: 'password' }, ...claims });
+// An app user as the app signs them in: phone 01000000901 → login name 201000000901@phone.feedtech.app.
+const phoneUser = as(U1, { email: '201000000901@phone.feedtech.app' }).firestore();
+const hour = 3600e3;
+/** A valid ad as the app writes it, with [over] replacing fields. */
+const ad = (sellerId, over = {}) => ({
+  sellerId, company: 'one', sellerLogo: null, area: 'السادات', gov: 'المنوفية', materialId: 'yellow_corn', origin: null,
+  specs: '', packaging: 'bulk', qty: 100, minOrder: 10, hidePrice: false, price: 25000, payments: ['cash'], deliveryDays: 0,
+  photos: [], notes: '', active: true, priceAt: serverTimestamp(), publishedAt: serverTimestamp(),
+  expiresAt: Timestamp.fromMillis(Date.now() + 24 * hour), createdAt: serverTimestamp(), ...over,
+});
+const buyRequest = (buyerId, over = {}) => ({
+  buyerId, company: 'one', area: 'السادات', gov: 'المنوفية', materialId: 'yellow_corn', origin: null, qty: 50, specs: '',
+  packaging: 'bulk', budget: 25000, deliveryDate: Timestamp.fromMillis(Date.now() + 48 * hour), payment: 'cash', notes: '',
+  open: true, createdAt: serverTimestamp(), ...over,
+});
 const user = as(U1).firestore(), pending = as(U2).firestore(), suspended = as(SUS).firestore();
 const owner = as(OWNER, { role: 'owner' }).firestore(), manager = as(MGR, { role: 'manager' }).firestore();
 const offManager = as(OFF, { role: 'manager' }).firestore(), fakeOwner = as(FAKE, { role: 'owner' }).firestore();
@@ -44,7 +59,7 @@ before(async () => {
     await put(`admins/${OWNER}`, { role: 'owner', name: 'o', disabled: false });
     await put(`admins/${MGR}`, { role: 'manager', name: 'm', disabled: false });
     await put(`admins/${OFF}`, { role: 'manager', name: 'off', disabled: true });
-    await put(`users/${U1}`, { company: 'one' });
+    await put(`users/${U1}`, { company: 'one', name: 'اسم' });
     await put(`moderation/${U1}`, { papers: 'rejected', papersReason: 'old' });
     await put(`users/${U1}/private/contact`, { phone: '+201000000901' });
     await put(`users/${U2}`, { company: 'two' });
@@ -65,9 +80,13 @@ after(async () => {
   await env.withSecurityRulesDisabled(async (c) => {
     const db = c.firestore();
     const mine = (d) => d.id.includes(run) || JSON.stringify(d.data()).includes(run);
-    for (const col of ['users', 'moderation', 'admins', 'activity', 'subscriptions', 'ads', 'notifications']) {
+    for (const col of ['users', 'moderation', 'admins', 'activity', 'subscriptions', 'ads', 'requests', 'notifications']) {
       for (const d of (await getDocs(collection(db, col))).docs.filter(mine)) {
-        if (col === 'users') await deleteDoc(doc(db, `users/${d.id}/private/contact`));
+        if (col === 'users') {
+          for (const sub of ['private', 'searches']) {
+            for (const s of (await getDocs(collection(db, `users/${d.id}/${sub}`))).docs) await deleteDoc(s.ref);
+          }
+        }
         await deleteDoc(d.ref);
       }
     }
@@ -122,6 +141,8 @@ describe('an app user calling the database directly gets nothing of the dashboar
     await assertFails(uploadString(ref(st, `verification/${U1}/register`), 'x', 'raw', { contentType: 'text/html' }));
     await assertFails(uploadString(ref(st, `verification/${U1}/other`), 'x', 'raw', { contentType: 'image/png' }));
     await assertFails(uploadString(ref(st, `verification/${U2}/register`), 'x', 'raw', { contentType: 'image/png' }));
+    await assertFails(uploadString(ref(st, `verification/${U1}/register`), 'x'.repeat(5 * 1024 * 1024 + 1), 'raw',
+      { contentType: 'application/pdf' })); // over 5 MB
   });
 });
 
@@ -194,9 +215,77 @@ describe('owner: everything, always logged', () => {
 
 describe('a suspended business', () => {
   test('cannot post, but can still read', async () => {
-    await assertFails(setDoc(doc(collection(suspended, 'ads')), { sellerId: SUS, materialId: 'bran', price: 1 }));
+    await assertFails(setDoc(doc(collection(suspended, 'ads')), ad(SUS, { company: id('ad') })));
     await assertSucceeds(getDocs(query(collection(suspended, 'ads'), where('sellerId', '==', SUS))));
-    await assertSucceeds(setDoc(doc(collection(pending, 'ads')), { sellerId: U2, materialId: 'bran', price: 1 })); // others can
+    await assertSucceeds(setDoc(doc(collection(pending, 'ads')), ad(U2, { company: id('ad') }))); // others can
+  });
+});
+
+describe('the server checks every form like the app does', () => {
+  const tag = { company: id('form') }; // marks the documents for clean-up
+  test('ads: sensible numbers, a known packaging and payment, at most 24 hours, no extra fields', async () => {
+    const add = (over) => setDoc(doc(collection(user, 'ads')), ad(U1, { ...tag, ...over }));
+    await assertSucceeds(add({}));
+    await assertSucceeds(add({ price: null, hidePrice: true }));
+    await assertFails(add({ price: 25000, hidePrice: true })); // a hidden price is never stored
+    await assertFails(add({ price: 5 }));
+    await assertFails(add({ price: '25000' }));
+    await assertFails(add({ qty: 0 }));
+    await assertFails(add({ minOrder: 500 })); // more than the quantity
+    await assertFails(add({ packaging: 'boxes' }));
+    await assertFails(add({ payments: [] }));
+    await assertFails(add({ payments: ['bitcoin'] }));
+    await assertFails(add({ photos: ['1', '2', '3', '4', '5'] }));
+    await assertFails(add({ notes: 'x'.repeat(501) }));
+    await assertFails(add({ expiresAt: Timestamp.fromMillis(Date.now() + 72 * hour) }));
+    await assertFails(add({ views: 1000 }));
+    await assertFails(add({ sellerId: U2 }));
+  });
+  test('buyer requests: delivery not in the past, budget and quantity in range; only closing is an edit', async () => {
+    const add = (over) => setDoc(doc(collection(user, 'requests')), buyRequest(U1, { ...tag, ...over }));
+    await assertSucceeds(add({}));
+    await assertFails(add({ deliveryDate: Timestamp.fromMillis(Date.now() - 72 * hour) }));
+    await assertFails(add({ budget: 0 }));
+    await assertFails(add({ qty: 1000001 }));
+    await assertFails(add({ payment: 'card' }));
+    const r = doc(collection(user, 'requests'));
+    await assertSucceeds(setDoc(r, buyRequest(U1, tag)));
+    await assertFails(updateDoc(r, { budget: 1 }));
+    await assertSucceeds(updateDoc(r, { open: false }));
+  });
+  test('the contact phone is the sign-in phone; saved searches are checked', async () => {
+    await assertSucceeds(setDoc(doc(phoneUser, `users/${U1}/private/contact`), { phone: '+201000000901' }));
+    await assertFails(setDoc(doc(phoneUser, `users/${U1}/private/contact`), { phone: '+201099999999' }));
+    await assertFails(setDoc(doc(phoneUser, `users/${U1}/private/other`), { phone: '+201000000901' }));
+    await assertSucceeds(setDoc(doc(user, `users/${U1}/private/push`), { muted: ['offers'] }, { merge: true }));
+    await assertFails(setDoc(doc(user, `users/${U1}/private/push`), { muted: ['everything'] }, { merge: true }));
+    const search = (over) => setDoc(doc(collection(user, `users/${U1}/searches`)),
+      { owner: U1, product: 'yellow_corn', words: ['ذره'], filters: {}, createdAt: serverTimestamp(), ...over });
+    await assertSucceeds(search({}));
+    await assertFails(search({ owner: U2 }));
+    await assertFails(search({ words: Array(11).fill('x') }));
+    await assertFails(setDoc(doc(collection(pending, `users/${U1}/searches`)), { owner: U2, product: '', filters: {} }));
+  });
+  test('profiles: names have a length, staff fields are off limits', async () => {
+    await assertFails(updateDoc(doc(user, `users/${U1}`), { company: 'x' }));
+    await assertFails(updateDoc(doc(user, `users/${U1}`), { about: 'x'.repeat(601) }));
+    await assertFails(updateDoc(doc(user, `users/${U1}`), { kind: 'bank' }));
+    await assertSucceeds(updateDoc(doc(user, `users/${U1}`), { about: 'نبيع الذرة', years: 5 }));
+  });
+});
+
+describe('notifications come only from the server', () => {
+  const N = id('note');
+  before(() => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), `notifications/${N}`),
+    { to: U1, type: 'offer', title: 'عرض جديد', text: id('n'), kind: 'negotiation', target: 'x', read: false, at: Timestamp.now() })));
+  test('no app user can create one, for anyone', async () => {
+    await assertFails(setDoc(doc(collection(user, 'notifications')),
+      { to: U2, from: U1, type: 'offer', text: 'x', kind: '', target: '', read: false, at: serverTimestamp() }));
+  });
+  test('the owner marks it read, changes nothing else, and others cannot see it', async () => {
+    await assertFails(getDoc(doc(pending, `notifications/${N}`)));
+    await assertFails(updateDoc(doc(user, `notifications/${N}`), { text: 'changed' }));
+    await assertSucceeds(updateDoc(doc(user, `notifications/${N}`), { read: true }));
   });
 });
 

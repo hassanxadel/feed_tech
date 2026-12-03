@@ -8,8 +8,9 @@ service firebase.storage {
       allow read: if request.auth != null
         && (request.auth.uid == uid || request.auth.token.get('role', '') in ['owner', 'manager']);
       allow create, update: if request.auth != null && request.auth.uid == uid && name in ['register', 'taxCard']
-        && request.resource.size < 10 * 1024 * 1024
-        && request.resource.contentType.matches('image/(jpeg|png|webp|heic)|application/pdf');
+        // Same limits as Validate.file in lib/core/utils/validators.dart (Limits.maxPaperBytes, paperTypes).
+        && request.resource.size > 0 && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png)|application/pdf');
       allow delete: if request.auth != null && request.auth.uid == uid; // account deletion
     }
   }

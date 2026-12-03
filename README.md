@@ -50,7 +50,7 @@ arrives) and an expired ad to renew. The seller is verified ("موثّق"); the 
   governorate), and a filter sheet (max price, governorate, minimum quantity, packaging) with
   "تطبيق" and "مسح الكل"; the filter button shows how many filters are on.
 - **Places**: two-level searchable picker, all 27 governorates and their cities and industrial areas
-  (`lib/shared/constants/egypt_places.dart`). Typing a city finds it in any governorate.
+  (`lib/core/constants/egypt_places.dart`). Typing a city finds it in any governorate.
 - **Sign-up**: phone + PIN, then name → who you are (صاحب مصنع / تاجر / مورد) → business name → place →
   optional profile photo or logo (camera or gallery, cropped to a circle, compressed) → optional tax card
   and commercial register for the "موثّق" badge. The photo shows on the profile and on the user's ads.
