@@ -1,25 +1,56 @@
-import 'dart:typed_data';
+// Verification in the app: sending the commercial register and tax card, and seeing the review status.
+// FeedTech staff review them in the admin dashboard (lib/admin), never in this app.
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/presentation/screens/deals/deals_screens.dart';
 import 'package:feedtech/presentation/screens/home/home_screens.dart';
 import 'package:feedtech/presentation/widgets/feedback.dart';
 import 'package:feedtech/presentation/widgets/info_widgets.dart';
 import 'package:feedtech/presentation/widgets/ios.dart';
 import 'package:feedtech/presentation/widgets/photos.dart';
+import 'package:feedtech/services/app_services.dart';
 import 'package:feedtech/services/firebase_service.dart';
 import 'package:feedtech/services/verification_service.dart';
-import 'package:feedtech/shared/constants/app_constants.dart';
 import 'package:feedtech/shared/constants/app_theme.dart';
-import 'package:feedtech/shared/constants/egypt_places.dart';
 
-/// The two paper photos, each one big tap target. Used at sign-up and from the profile.
+/// A paper from the camera, the photos, or a PDF file.
+Future<PaperFile?> pickPaper(BuildContext context, String label) async {
+  final source = await actionSheet<String>(context, title: label, actions: const [
+    ('camera', 'التقط صورة بالكاميرا', Symbols.photo_camera_rounded),
+    ('gallery', 'اختر من الصور', Symbols.photo_library_rounded),
+    ('pdf', 'اختر ملف PDF', Symbols.picture_as_pdf_rounded),
+  ]);
+  if (source == null || !context.mounted) return null;
+  if (source != 'pdf') {
+    // Sharp enough to read the numbers.
+    final b = await takePhoto(context, source == 'camera' ? ImageSource.camera : ImageSource.gallery, maxSide: 1600);
+    return b == null ? null : PaperFile(b, 'image/jpeg');
+  }
+  FilePickerResult? r;
+  try {
+    r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['pdf'], withData: true);
+  } catch (_) {
+    if (context.mounted) showProblem(context, 'لا يمكن فتح الملفات. اسمح للتطبيق بذلك من إعدادات الهاتف.');
+    return null;
+  }
+  final f = r?.files.singleOrNull;
+  if (f?.bytes == null || !context.mounted) return null;
+  if (f!.bytes!.length > maxPaperBytes) {
+    showProblem(context, 'الملف أكبر من 5 ميجابايت. صوّر المستند بالكاميرا بدلاً منه.');
+    return null;
+  }
+  return PaperFile(f.bytes!, 'application/pdf', f.name);
+}
+
+/// The two papers, each one big tap target. Used at sign-up and from the profile.
 class PapersPicker extends StatelessWidget {
-  const PapersPicker({super.key, required this.photos, required this.onPick});
-  final Map<String, Uint8List> photos;
-  final void Function(String key, Uint8List bytes) onPick;
+  const PapersPicker({super.key, required this.files, required this.onPick});
+  final Map<String, PaperFile> files;
+  final void Function(String key, PaperFile file) onPick;
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -38,10 +69,10 @@ class PapersPicker extends StatelessWidget {
         for (final e in papers.entries) ...[
           _PaperSlot(
             label: e.value,
-            bytes: photos[e.key],
+            file: files[e.key],
             onTap: () async {
-              final b = await pickPhoto(context, maxSide: 1400); // sharp enough to read the numbers
-              if (b != null) onPick(e.key, b);
+              final f = await pickPaper(context, e.value);
+              if (f != null) onPick(e.key, f);
             },
           ),
           const SizedBox(height: 12),
@@ -50,23 +81,24 @@ class PapersPicker extends StatelessWidget {
           const Icon(Symbols.lock_rounded, color: C.muted),
           const SizedBox(width: 8),
           Expanded(
-              child: Text('تصل الصور إلى فريق فيد تك فقط للمراجعة، ولا يراها أحد غيره.',
+              child: Text('صورة أو ملف PDF. تصل المستندات إلى فريق فيد تك فقط للمراجعة، ولا يراها أحد غيره.',
                   style: tt(context).bodySmall?.copyWith(color: C.muted))),
         ]),
       ]);
 }
 
 class _PaperSlot extends StatelessWidget {
-  const _PaperSlot({required this.label, required this.bytes, required this.onTap});
+  const _PaperSlot({required this.label, required this.file, required this.onTap});
   final String label;
-  final Uint8List? bytes;
+  final PaperFile? file;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
-    final done = bytes != null;
+    final f = file;
+    final done = f != null;
     return Semantics(
       button: true,
-      label: done ? 'أضيفت صورة $label. اضغط لتغييرها' : 'صوّر $label',
+      label: done ? 'أضيف $label. اضغط لتغييره' : 'أضف $label',
       child: Material(
         color: done ? C.greenBg : C.group,
         shape: RoundedRectangleBorder(
@@ -87,16 +119,25 @@ class _PaperSlot extends StatelessWidget {
                 borderRadius: BorderRadius.circular(R.field),
                 child: SizedBox.square(
                   dimension: 84,
-                  child: done
-                      ? Image.memory(bytes!, fit: BoxFit.cover)
-                      : const ColoredBox(color: Colors.white, child: Icon(Symbols.add_a_photo_rounded, size: 36, color: C.green)),
+                  child: f == null
+                      ? const ColoredBox(
+                          color: Colors.white, child: Icon(Symbols.upload_file_rounded, size: 36, color: C.green))
+                      : f.isPdf
+                          ? const ColoredBox(
+                              color: Colors.white, child: Icon(Symbols.picture_as_pdf_rounded, size: 40, color: C.red))
+                          : Image.memory(f.bytes, fit: BoxFit.cover),
                 ),
               ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(label, style: tt(context).titleMedium),
-                  Text(done ? 'أضيفت. اضغط لتغييرها' : 'اضغط لتصويرها أو اختيارها من الصور',
+                  Text(
+                      f == null
+                          ? 'اضغط لتصويره أو اختيار صورة أو ملف PDF'
+                          : f.isPdf
+                              ? 'ملف PDF أضيف. اضغط لتغييره'
+                              : 'أضيفت الصورة. اضغط لتغييرها',
                       style: tt(context).bodySmall?.copyWith(color: done ? C.green : C.muted)),
                 ]),
               ),
@@ -111,10 +152,12 @@ class _PaperSlot extends StatelessWidget {
 }
 
 /// Which paper is still missing, or null when both are there.
-String? missingPaper(Map<String, Uint8List> photos) =>
-    [for (final e in papers.entries) if (!photos.containsKey(e.key)) e.value].firstOrNull;
+String? missingPaper(Map<String, PaperFile> files) => [
+      for (final e in papers.entries)
+        if (!files.containsKey(e.key)) e.value
+    ].firstOrNull;
 
-/// Sending the papers after sign-up (from the profile).
+/// Sending the papers after sign-up, or again after a rejection (from the profile).
 class PapersScreen extends StatefulWidget {
   const PapersScreen({super.key});
   @override
@@ -122,67 +165,136 @@ class PapersScreen extends StatefulWidget {
 }
 
 class _PapersScreenState extends State<PapersScreen> {
-  final _photos = <String, Uint8List>{};
-  bool _busy = false;
+  final _files = <String, PaperFile>{};
+  double? _progress; // null while not sending
 
   Future<void> _send() async {
-    final missing = missingPaper(_photos);
-    if (missing != null) return showProblem(context, 'أضف صورة $missing');
-    setState(() => _busy = true);
-    final ok = await attempt(context, () => addPapers(db.batch(), _photos).commit());
+    final missing = missingPaper(_files);
+    if (missing != null) return showProblem(context, 'أضف $missing');
+    if (!await Net.online()) {
+      if (mounted) showProblem(context, 'لا يوجد اتصال بالإنترنت. اتصل بالإنترنت ثم حاول مرة أخرى.');
+      return;
+    }
+    setState(() => _progress = 0);
+    try {
+      // No time limit here: a PDF can take a while on a weak connection, and the bar shows it moving.
+      await uploadPapers(_files, onProgress: (p) => mounted ? setState(() => _progress = p) : null);
+      await moderationOf(myUid).set(papersSent(), SetOptions(merge: true));
+    } catch (e, st) {
+      reportError(e, st, reason: 'papers upload');
+      if (mounted) {
+        setState(() => _progress = null);
+        showProblem(context, 'تعذّر رفع المستندات. تأكد من الإنترنت وحاول مرة أخرى.');
+      }
+      return;
+    }
     if (!mounted) return;
-    setState(() => _busy = false);
-    if (!ok) return;
-    showDone(context, 'وصلتنا الأوراق. سنراجعها ونبلغك');
+    showDone(context, 'وصلتنا المستندات. سنراجعها ونبلغك بالنتيجة');
     Navigator.pop(context);
   }
 
   @override
-  Widget build(BuildContext context) => IosPage(
-        title: 'وثّق حسابك',
-        large: false,
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        bottomBar: BottomActions(children: [
-          FilledButton(
-            onPressed: _busy ? null : _send,
-            child: _busy ? const LoadingDots() : const Text('أرسل للمراجعة'),
-          ),
-        ]),
-        children: [PapersPicker(photos: _photos, onPick: (k, b) => setState(() => _photos[k] = b))],
-      );
+  Widget build(BuildContext context) {
+    final p = _progress;
+    return IosPage(
+      title: 'وثّق حسابك',
+      large: false,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      bottomBar: BottomActions(children: [
+        if (p != null) ...[
+          LinearProgressIndicator(
+              value: p, minHeight: 8, borderRadius: BorderRadius.circular(4), color: C.green, backgroundColor: C.group),
+          const SizedBox(height: 8),
+        ],
+        FilledButton(
+          onPressed: p != null ? null : _send,
+          child: Text(p != null ? 'جارٍ الرفع… ${(p * 100).round()}%' : 'أرسل للمراجعة'),
+        ),
+      ]),
+      children: [PapersPicker(files: _files, onPick: (k, f) => setState(() => _files[k] = f))],
+    );
+  }
 }
 
-/// On your own profile: verified, under review, or an invitation to send the papers.
-class VerificationCard extends StatelessWidget {
+/// On your own profile: لم يتم الرفع / قيد المراجعة / تم التوثيق ✓ / مرفوض (with the reason and a re-upload button).
+class VerificationCard extends StatefulWidget {
   const VerificationCard({super.key, required this.user});
   final Json user;
   @override
-  Widget build(BuildContext context) {
-    final (icon, title, text, action) = user['verified'] == true
-        ? (Symbols.verified_rounded, 'حسابك موثّق', 'راجعنا البطاقة الضريبية والسجل التجاري. علامة "موثّق" تظهر بجانب اسمك.', null)
-        : user['papers'] == 'sent'
-            ? (Symbols.hourglass_top_rounded, 'أوراقك قيد المراجعة', 'سيصلك تنبيه عند انتهاء المراجعة.', null)
-            : (
-                Symbols.verified_rounded,
-                'وثّق حسابك',
-                user['papers'] == 'rejected'
-                    ? 'الصور السابقة لم تكن واضحة. صوّر البطاقة الضريبية والسجل التجاري مرة أخرى في إضاءة جيدة.'
-                    : 'أرسل صورة البطاقة الضريبية والسجل التجاري واحصل على علامة "موثّق". تثق المصانع والتجار أكثر بالحسابات الموثّقة.',
-                'أرسل الأوراق',
-              );
+  State<VerificationCard> createState() => _VerificationCardState();
+}
+
+class _VerificationCardState extends State<VerificationCard> {
+  // The status and the refusal reason are private (moderation/{uid}); the badge is on the public profile.
+  final _review = moderationOf(myUid).snapshots();
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder(
+        stream: _review,
+        builder: (context, s) {
+          // Until it loads, a verified business already knows its status; others wait a moment.
+          if (!s.hasData && !s.hasError && widget.user['verified'] != true) return const SizedBox.shrink();
+          return _card(context, s.data?.data());
+        },
+      );
+
+  Widget _card(BuildContext context, Json? review) {
+    final status = papersStatus(widget.user, review);
+    final reason = (review?['papersReason'] ?? '') as String;
+    final (icon, label, color, bg, text, action) = switch (status) {
+      PapersStatus.verified => (
+          Symbols.verified_rounded,
+          'تم التوثيق ✓',
+          C.green,
+          C.greenBg,
+          'راجعنا السجل التجاري والبطاقة الضريبية. علامة "موثّق" تظهر بجانب اسمك وعلى إعلاناتك وعروضك.',
+          null,
+        ),
+      PapersStatus.review => (
+          Symbols.hourglass_top_rounded,
+          'قيد المراجعة',
+          C.goldInk,
+          C.goldBg,
+          'وصلتنا المستندات ويراجعها فريق فيد تك. سيصلك تنبيه بالنتيجة.',
+          null,
+        ),
+      PapersStatus.rejected => (
+          Symbols.error_rounded,
+          'مرفوض',
+          C.red,
+          C.redBg,
+          'لم نتمكن من توثيق حسابك. صحّح ما في السبب ثم أعد رفع المستندات.',
+          'أعد رفع المستندات',
+        ),
+      PapersStatus.none => (
+          Symbols.upload_file_rounded,
+          'لم يتم الرفع',
+          C.goldInk,
+          C.goldBg,
+          'ارفع السجل التجاري والبطاقة الضريبية واحصل على علامة "موثّق". تثق المصانع والتجار أكثر بالحسابات الموثّقة.',
+          'ارفع المستندات',
+        ),
+    };
     return Panel(
-      color: C.goldBg,
+      color: bg,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, color: C.goldInk, size: 32, fill: 1),
+        Row(children: [
+          Icon(icon, color: color, size: 32, fill: 1),
           const SizedBox(width: 10),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: tt(context).titleMedium),
-              Text(text, style: tt(context).bodyMedium),
-            ]),
-          ),
+          Expanded(child: Text('توثيق الحساب', style: tt(context).titleMedium)),
+          Pill(label, color: color, bg: Colors.white),
         ]),
+        const SizedBox(height: 8),
+        Text(text, style: tt(context).bodyMedium),
+        if (status == PapersStatus.rejected && reason.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(R.field)),
+            child: Text('السبب: $reason',
+                style: tt(context).bodyMedium?.copyWith(color: C.red, fontWeight: FontWeight.w600)),
+          ),
+        ],
         if (action != null) ...[
           const SizedBox(height: 12),
           FilledButton.icon(
@@ -194,79 +306,4 @@ class VerificationCard extends StatelessWidget {
       ]),
     );
   }
-}
-
-/// Admins only: businesses waiting for a decision on their papers.
-class ReviewPapersScreen extends StatelessWidget {
-  const ReviewPapersScreen({super.key});
-  @override
-  Widget build(BuildContext context) => IosPage(title: 'مراجعة أوراق التوثيق', large: false, refreshable: true, children: [
-        Live(db.collection('users').where('papers', isEqualTo: 'sent'), builder: (context, users) {
-          if (users.isEmpty) {
-            return const MessageView(icon: Symbols.task_alt_rounded, title: 'لا توجد أوراق بانتظار المراجعة');
-          }
-          return Column(children: [for (final u in users) _ReviewCard(uid: u.id, user: u.data())]);
-        }),
-      ]);
-}
-
-class _ReviewCard extends StatelessWidget {
-  const _ReviewCard({required this.uid, required this.user});
-  final String uid;
-  final Json user;
-
-  Future<void> _decide(BuildContext context, bool approve) async {
-    final yes = await confirm(
-        context,
-        approve
-            ? 'هل توثّق ${user['company']}؟ ستظهر علامة "موثّق" بجانب اسمهم للجميع.'
-            : 'هل تعيد الأوراق إلى ${user['company']} ليرسلوها مرة أخرى؟',
-        yes: approve ? 'نعم، وثّق' : 'نعم، أعدها',
-        destructive: !approve);
-    if (yes && context.mounted && await attempt(context, () => reviewPapers(uid, approve: approve)) && context.mounted) {
-      showDone(context, approve ? 'تم توثيق الحساب' : 'أعدنا الأوراق وأبلغناهم');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: Panel(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text((user['company'] ?? '') as String, style: tt(context).titleLarge),
-            Text('${user['name'] ?? ''} · ${kinds[kindOf(user)]!.label} · ${placeLabel(user['area'] as String?, user['gov'] as String?)}',
-                style: tt(context).bodySmall?.copyWith(color: C.muted)),
-            const SizedBox(height: 10),
-            for (final e in papers.entries) ...[
-              Text(e.value, style: tt(context).titleSmall),
-              const SizedBox(height: 6),
-              FutureBuilder<Uint8List?>(
-                future: loadPaper(uid, e.key),
-                builder: (context, s) => ClipRRect(
-                  borderRadius: BorderRadius.circular(R.field),
-                  child: s.data == null
-                      ? Container(
-                          height: 120,
-                          color: C.group,
-                          alignment: Alignment.center,
-                          child: Text(s.connectionState == ConnectionState.done ? 'لا توجد صورة' : 'جارٍ تحميل الصورة…',
-                              style: tt(context).bodySmall),
-                        )
-                      : InteractiveViewer(maxScale: 5, child: Image.memory(s.data!, fit: BoxFit.contain)),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            FilledButton.icon(
-                onPressed: () => _decide(context, true), icon: const Icon(Symbols.verified_rounded), label: const Text('وثّق الحساب')),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(foregroundColor: C.red, backgroundColor: C.redBg),
-              onPressed: () => _decide(context, false),
-              icon: const Icon(Symbols.undo_rounded),
-              label: const Text('الصور غير واضحة، أعدها'),
-            ),
-          ]),
-        ),
-      );
 }

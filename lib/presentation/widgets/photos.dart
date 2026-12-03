@@ -20,7 +20,12 @@ Future<Uint8List?> pickPhoto(BuildContext context, {double maxSide = 1000}) asyn
     (ImageSource.camera, 'التقط صورة بالكاميرا', Symbols.photo_camera_rounded),
     (ImageSource.gallery, 'اختر من الصور', Symbols.photo_library_rounded),
   ]);
-  if (source == null) return null;
+  if (source == null || !context.mounted) return null;
+  return takePhoto(context, source, maxSide: maxSide);
+}
+
+/// A photo from the camera or the gallery, resized and compressed (≤ 500 KB). Returns its JPEG bytes.
+Future<Uint8List?> takePhoto(BuildContext context, ImageSource source, {double maxSide = 1000}) async {
   XFile? x;
   try {
     x = await ImagePicker().pickImage(source: source, maxWidth: maxSide, maxHeight: maxSide, imageQuality: 70);

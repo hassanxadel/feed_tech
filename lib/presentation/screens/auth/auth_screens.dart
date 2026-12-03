@@ -45,7 +45,10 @@ String? _pinOf(String raw) {
 String authMessage(Object e) {
   final code = e is FirebaseAuthException ? e.code : '';
   return switch (code) {
-    'invalid-credential' || 'wrong-password' || 'user-not-found' || 'invalid-email' =>
+    'invalid-credential' ||
+    'wrong-password' ||
+    'user-not-found' ||
+    'invalid-email' =>
       'رقم الهاتف أو الرقم السري غير صحيح. راجعهما وحاول مرة أخرى. إذا كانت هذه أول مرة، أنشئ حساباً جديداً.',
     'email-already-in-use' => 'هذا الرقم لديه حساب بالفعل. ارجع وادخل برقمك والرقم السري.',
     'too-many-requests' => 'محاولات كثيرة. انتظر قليلاً ثم حاول مرة أخرى.',
@@ -85,7 +88,8 @@ class _LegalLinks extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget link(String label, Uri url) => TextButton(
-          style: TextButton.styleFrom(minimumSize: const Size(48, 44), padding: const EdgeInsets.symmetric(horizontal: 6)),
+          style:
+              TextButton.styleFrom(minimumSize: const Size(48, 44), padding: const EdgeInsets.symmetric(horizontal: 6)),
           onPressed: () => launchUrl(url, mode: LaunchMode.inAppBrowserView),
           child: Text(label),
         );
@@ -149,14 +153,17 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 20),
               FilledButton.icon(
                 onPressed: _busy ? null : _login,
-                icon: _busy ? const SizedBox.square(dimension: 24, child: CupertinoActivityIndicator()) : const Icon(Symbols.login_rounded),
+                icon: _busy
+                    ? const SizedBox.square(dimension: 24, child: CupertinoActivityIndicator())
+                    : const Icon(Symbols.login_rounded),
                 label: Text(_busy ? 'جارٍ الدخول…' : 'دخول'),
               ),
               const SizedBox(height: 28),
               Text('هل هذه أول مرة تستخدم فيد تك؟', style: tt(context).titleMedium, textAlign: TextAlign.center),
               const SizedBox(height: 8),
               OutlinedButton.icon(
-                onPressed: () => Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const CreateAccountScreen())),
+                onPressed: () =>
+                    Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const CreateAccountScreen())),
                 icon: const Icon(Symbols.person_add_rounded),
                 label: const Text('أنشئ حساباً جديداً'),
               ),
@@ -249,7 +256,7 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
   static const _steps = 6;
   bool _busy = false;
   Uint8List? _photo; // kept out of the draft: photos are too big for it
-  final _papers = <String, Uint8List>{};
+  final _papers = <String, PaperFile>{};
   @override
   String get draftKey => 'signup';
   @override
@@ -262,16 +269,30 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
     final missing = switch (step) {
       1 => (v['name'] as String).trim().length < 2 ? 'اكتب اسمك' : null,
       2 => _kind == null ? 'اختر من أنت' : null,
-      3 => (v['company'] as String).trim().length < 2 ? (_factory ? 'اكتب اسم المصنع' : 'اكتب اسم المحل أو الشركة') : null,
+      3 =>
+        (v['company'] as String).trim().length < 2 ? (_factory ? 'اكتب اسم المصنع' : 'اكتب اسم المحل أو الشركة') : null,
       4 => v['area'] == null ? 'اختر المحافظة والمدينة' : null,
-      6 => sendPapers && missingPaper(_papers) != null ? 'أضف صورة ${missingPaper(_papers)} أيضاً' : null,
+      6 => sendPapers && missingPaper(_papers) != null ? 'أضف ${missingPaper(_papers)} أيضاً' : null,
       _ => null,
     };
     if (missing != null) return showProblem(context, missing);
     if (step < _steps) return go(step + 1);
     setState(() => _busy = true);
+    var papersFailed = false;
     final ok = await attempt(context, () async {
       final logo = _photo == null ? null : await savePhoto(_photo!);
+      // The papers go first, so the new profile can say they were sent. If they fail, the account is
+      // still created and the papers can be sent again from the profile.
+      var sent = false;
+      if (sendPapers) {
+        try {
+          await uploadPapers(_papers);
+          sent = true;
+        } catch (e, st) {
+          reportError(e, st, reason: 'papers upload at sign-up');
+          papersFailed = true;
+        }
+      }
       final b = db.batch()
         ..set(db.doc('users/$myUid'), {
           'name': (v['name'] as String).trim(),
@@ -288,15 +309,17 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
           'createdAt': FieldValue.serverTimestamp(),
         })
         ..set(db.doc('users/$myUid/private/contact'), {'phone': Me.phone});
-      if (sendPapers) addPapers(b, _papers);
+      if (sent) b.set(moderationOf(myUid), papersSent(), SetOptions(merge: true));
       await b.commit();
     });
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {
       Drafts.clear(draftKey);
-      showDone(context,
-          'مرحباً بك يا ${(v['name'] as String).trim()}${sendPapers ? ' وصلتنا أوراقك وسنراجعها' : ''}');
+      final hi = 'مرحباً بك يا ${(v['name'] as String).trim()}';
+      papersFailed
+          ? showProblem(context, '$hi. تعذّر رفع المستندات، أرسلها من حسابك ← توثيق الحساب')
+          : showDone(context, '$hi${sendPapers ? '. وصلتنا مستنداتك وسنراجعها' : ''}');
     }
   }
 
@@ -343,11 +366,13 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
         3 => Column(children: [
             Ask(_factory ? 'ما اسم المصنع؟' : 'ما اسم المحل أو الشركة؟',
                 hint: 'هذا هو الاسم الذي تراه المصانع والتجار'),
-            _text('company', switch (_kind) {
-              'factory' => 'مثال: مصنع النور للأعلاف',
-              'supplier' => 'مثال: المتحدة للزيوت والأكساب',
-              _ => 'مثال: الشرق لتجارة الحبوب',
-            }),
+            _text(
+                'company',
+                switch (_kind) {
+                  'factory' => 'مثال: مصنع النور للأعلاف',
+                  'supplier' => 'مثال: المتحدة للزيوت والأكساب',
+                  _ => 'مثال: الشرق لتجارة الحبوب',
+                }),
           ]),
         4 => Column(children: [
             Ask(_factory ? 'أين المصنع؟' : 'أين المخزن أو المحل؟', hint: 'يساعدنا على أن نعرض لك الأقرب إليك'),
@@ -404,8 +429,8 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
           ]),
         _ => Column(children: [
             const Ask('وثّق حسابك (اختياري)',
-                hint: 'صوّر البطاقة الضريبية والسجل التجاري. يمكنك إرسالهما لاحقاً من حسابك.'),
-            PapersPicker(photos: _papers, onPick: (k, b) => setState(() => _papers[k] = b)),
+                hint: 'السجل التجاري والبطاقة الضريبية، صورة أو PDF. يمكنك إرسالهما لاحقاً من حسابك.'),
+            PapersPicker(files: _papers, onPick: (k, f) => setState(() => _papers[k] = f)),
           ]),
       },
     );

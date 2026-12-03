@@ -7,6 +7,7 @@ import 'package:feedtech/presentation/screens/auth/auth_screens.dart';
 import 'package:feedtech/presentation/screens/home/home_screens.dart';
 import 'package:feedtech/presentation/screens/main_shell.dart';
 import 'package:feedtech/presentation/screens/notifications/notifications_screen.dart';
+import 'package:feedtech/presentation/screens/profile/profile_screens.dart';
 import 'package:feedtech/presentation/widgets/feedback.dart';
 import 'package:feedtech/services/account_service.dart';
 import 'package:feedtech/services/firebase_service.dart';
@@ -85,6 +86,12 @@ class _ProfileGateState extends State<ProfileGate> {
               if (!s.hasData) return const Scaffold(body: LoadingView());
               if (!s.data!.exists) return deletingAccount ? const Scaffold(body: LoadingView()) : const SignUpScreen();
               Me.data = s.data!.data()!;
+              if (Me.data['suspended'] == true) {
+                // Close any screen opened on top, so a suspension stops the account right away.
+                WidgetsBinding.instance
+                    .addPostFrameCallback((_) => appNavigator.currentState?.popUntil((r) => r.isFirst));
+                return const SuspendedScreen();
+              }
               _startPush();
               return MainShell(profile: Me.data);
             },

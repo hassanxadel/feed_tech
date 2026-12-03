@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import 'package:feedtech/services/drafts_service.dart';
 import 'package:feedtech/services/firebase_service.dart';
+import 'package:feedtech/services/verification_service.dart';
 
 /// Thrown when the PIN typed to confirm the deletion is wrong.
 class WrongPin implements Exception {}
@@ -22,12 +23,15 @@ Future<void> deleteMyAccount(String pin) async {
     // Firebase only deletes a sign-in that was confirmed recently, and it proves this is the owner.
     await user.reauthenticateWithCredential(EmailAuthProvider.credential(email: user.email!, password: pin));
   } on FirebaseAuthException catch (e) {
-    if (e.code == 'wrong-password' || e.code == 'invalid-credential' || e.code == 'invalid-login-credentials') throw WrongPin();
+    if (e.code == 'wrong-password' || e.code == 'invalid-credential' || e.code == 'invalid-login-credentials') {
+      throw WrongPin();
+    }
     rethrow;
   }
   deletingAccount = true;
   try {
     await _deleteData(user.uid);
+    await deletePapers(user.uid); // the commercial register and tax card in Cloud Storage
     await Drafts.clearAll();
     await user.delete();
   } finally {
@@ -36,7 +40,8 @@ Future<void> deleteMyAccount(String pin) async {
 }
 
 Future<void> _deleteData(String uid) async {
-  Future<List<DocumentReference<Json>>> refs(Query<Json> q) async => [for (final d in (await q.get()).docs) d.reference];
+  Future<List<DocumentReference<Json>>> refs(Query<Json> q) async =>
+      [for (final d in (await q.get()).docs) d.reference];
   final orders = await db.collection('orders').where('parties', arrayContains: uid).get();
   final doomed = <DocumentReference<Json>>[
     ...await refs(db.collection('ads').where('sellerId', isEqualTo: uid)),
@@ -46,6 +51,7 @@ Future<void> _deleteData(String uid) async {
     ...await refs(db.collection('notifications').where('to', isEqualTo: uid)),
     ...await refs(db.collection('photos').where('owner', isEqualTo: uid)),
     ...await refs(db.collection('users/$uid/private')),
+    moderationOf(uid), // papers status and staff reasons
     for (final o in orders.docs) o.reference.collection('contacts').doc(uid),
     db.doc('users/$uid'),
   ];

@@ -6,6 +6,7 @@ import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -32,7 +33,11 @@ Future<void> main() async {
       options: AppEnv.isProd ? prod.DefaultFirebaseOptions.currentPlatform : test.DefaultFirebaseOptions.currentPlatform);
   if (_emulator) {
     await FirebaseAuth.instance.useAuthEmulator('localhost', 9099);
+    // Keep no saved sign-in: a release web build checks a saved one while starting, before the emulator is
+    // attached, and then quietly talks to the live project for the rest of the visit.
+    if (kIsWeb) await FirebaseAuth.instance.setPersistence(Persistence.NONE);
     FirebaseFirestore.instance.useFirestoreEmulator('localhost', 8085);
+    await FirebaseStorage.instance.useStorageEmulator('localhost', 9199);
   } else {
     await _appCheck();
   }
