@@ -50,3 +50,8 @@ tool/node_modules/
 tool/seed.rules
 tool/firebase.seed.json
 functions/node_modules/
+
+# Service-account keys (tool/admins.mjs) are secrets: keep them outside the project, never commit them
+*firebase-adminsdk*.json
+*service-account*.json
+*serviceAccount*.json

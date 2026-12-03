@@ -1,7 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Phone + PIN accounts only (anonymous sign-ins, if ever enabled, see nothing).
+    // Phone + PIN accounts and staff e-mail accounts (anonymous sign-ins, if ever enabled, see nothing).
     function signedIn() {
       return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
@@ -16,6 +16,73 @@ service cloud.firestore {
     // An optional text field is absent, or a string of at most n characters.
     function text(d, key, n) { return !(key in d) || (d[key] is string && d[key].size() <= n); }
 
+    // ── FeedTech staff (admin dashboard, lib/admin) ─────────────────────────────────────────────
+    // The role is a custom claim on the sign-in, set only by tool/admins.mjs or the staff Cloud Functions
+    // (Admin SDK), so no app user can give it to themselves. A disabled staff account loses access at once,
+    // even before its last sign-in token expires.
+    function isAdmin() {
+      return signedIn() && request.auth.token.get('role', '') in ['owner', 'manager']
+        && get(/databases/$(database)/documents/admins/$(me())).data.get('disabled', false) != true;
+    }
+    function isOwner() { return isAdmin() && request.auth.token.role == 'owner'; }
+    // Every staff change names, in `adminLog`, an activity entry written in the same batch by the same person.
+    function logged(target) {
+      let log = getAfter(/databases/$(database)/documents/activity/$(request.resource.data.adminLog)).data;
+      return log.by == me() && log.target == target && log.at == request.time;
+    }
+    // A suspended business can still read and delete its account, but cannot post anything new.
+    function active() {
+      let u = /databases/$(database)/documents/users/$(me());
+      return signedIn() && (!exists(u) || get(u).data.get('suspended', false) != true);
+    }
+
+    // Staff profiles (name, e-mail, role): written by tool/admins.mjs and the staff Cloud Functions only.
+    match /admins/{uid} {
+      allow read: if isOwner() || (isAdmin() && me() == uid);
+      // The one change staff make themselves: the first-login password change is done.
+      allow update: if isAdmin() && me() == uid && changesOnly(['mustChangePassword', 'passwordChangedAt'])
+        && request.resource.data.mustChangePassword == false && request.resource.data.passwordChangedAt == request.time;
+    }
+
+    // Who did what, and when. Never edited or deleted. The head manager sees the verification entries only.
+    match /activity/{id} {
+      allow read: if isOwner() || (isAdmin() && resource.data.kind == 'verification');
+      allow create: if isAdmin() && request.resource.data.by == me() && request.resource.data.at == request.time
+        && request.resource.data.role == request.auth.token.role && text(request.resource.data, 'reason', 300)
+        && ((request.resource.data.kind == 'verification' && request.resource.data.action in ['verify', 'reject', 'revoke'])
+          || (isOwner() && request.resource.data.kind in ['account', 'subscription', 'settings']));
+    }
+
+    // settings/app: {fee} = the monthly subscription fee in EGP. The owner changes it in the dashboard.
+    match /settings/{id} {
+      allow read: if isAdmin();
+      allow create, update: if isOwner() && id == 'app'
+        && request.resource.data.keys().hasOnly(['fee', 'adminLog', 'updatedAt'])
+        && request.resource.data.fee is int && request.resource.data.fee > 0 && request.resource.data.fee <= 1000000
+        && request.resource.data.updatedAt == request.time && logged('settings');
+    }
+
+    // Paid subscriptions, recorded by the owner. `monthly` is the fee when it was paid, so changing the
+    // fee later does not rewrite past revenue. A mistake is cancelled (kept for the record), never deleted.
+    match /subscriptions/{id} {
+      allow read: if isAdmin();
+      allow create: if isOwner() && request.resource.data.keys().hasOnly(
+          ['uid', 'company', 'name', 'phone', 'gov', 'months', 'start', 'end', 'monthly', 'amount', 'cancelled',
+           'createdBy', 'createdAt', 'adminLog'])
+        && request.resource.data.months in [1, 3, 6, 12]
+        && request.resource.data.monthly is int && request.resource.data.monthly > 0
+        && request.resource.data.amount == request.resource.data.monthly * request.resource.data.months
+        && request.resource.data.start is timestamp && request.resource.data.end > request.resource.data.start
+        && request.resource.data.cancelled == false
+        && request.resource.data.createdBy == me() && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.resource.data.uid))
+        && logged(request.resource.data.uid);
+      allow update: if isOwner() && changesOnly(['cancelled', 'adminLog']) && request.resource.data.cancelled == true
+        && logged(resource.data.uid);
+    }
+
+    // ── The marketplace (the app) ───────────────────────────────────────────────────────────────
+
     // The catalogue is managed from the console / seed script only.
     match /materials/{id} {
       allow read: if signedIn();
@@ -26,49 +93,76 @@ service cloud.firestore {
     match /prices/{materialId} {
       allow read: if signedIn();
       // One day per write, and saved days are never removed (no one can wipe the history).
-      allow create: if signedIn() && request.resource.data.keys().hasOnly(['days']) && request.resource.data.days is map
+      allow create: if active() && request.resource.data.keys().hasOnly(['days']) && request.resource.data.days is map
         && request.resource.data.days.size() <= 1;
-      allow update: if signedIn() && request.resource.data.keys().hasOnly(['days']) && request.resource.data.days is map
+      allow update: if active() && request.resource.data.keys().hasOnly(['days']) && request.resource.data.days is map
         && request.resource.data.days.keys().hasAll(resource.data.days.keys())
         && request.resource.data.days.diff(resource.data.days).affectedKeys().size() <= 1;
     }
 
-    // Admins review verification papers. Added by hand in the console: admins/{uid}.
-    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(me())); }
-    match /admins/{uid} {
-      allow read: if signedIn() && me() == uid;
-    }
-
-    // Home banners (ours now, paid ones later): managed by admins only.
+    // Home banners (ours now, paid ones later): managed by the owner (Firebase console).
     match /banners/{id} {
       allow read: if signedIn();
-      allow write: if isAdmin();
+      allow write: if isOwner();
     }
 
-    // Company profiles are public to signed-in users; the phone number, push tokens and the verification
-    // papers live in /private and are never shared. Only an admin sets `verified` or decides on `papers`:
-    // the owner can only mark the papers as sent.
+    // Company profiles are public to signed-in users; the phone number and push tokens live in /private, and
+    // the review record (papers status, refusal and suspension reasons) in moderation/{uid}. The profile only
+    // shows the outcome, set by staff with a log entry: `verified` (the badge) and `suspended`.
     function profileTextOk(d) { return text(d, 'company', 80) && text(d, 'name', 60) && text(d, 'about', 600); }
     function affects(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasAny(keys); }
+    function staffKeys() { return ['verified', 'suspended', 'adminLog']; }
+    function userAfter(uid) { return getAfter(/databases/$(database)/documents/users/$(uid)).data; }
+    function modAfter(uid) { return getAfter(/databases/$(database)/documents/moderation/$(uid)).data; }
     match /users/{uid} {
       allow read: if signedIn();
-      allow create: if signedIn() && me() == uid && !('verified' in request.resource.data)
-        && profileTextOk(request.resource.data) && request.resource.data.get('papers', 'sent') == 'sent';
-      allow update: if signedIn() && (
-        (me() == uid && !affects(['verified']) && profileTextOk(request.resource.data)
-          && (!affects(['papers']) || request.resource.data.papers == 'sent'))
-        || (isAdmin() && changesOnly(['verified', 'papers'])));
+      allow create: if signedIn() && me() == uid && !request.resource.data.keys().hasAny(staffKeys())
+        && profileTextOk(request.resource.data);
+      allow update: if (signedIn() && me() == uid && resource.data.get('suspended', false) != true
+          && !affects(staffKeys()) && profileTextOk(request.resource.data))
+        // Verify, reject or remove the badge (owner or head manager), with the decision in moderation/{uid}.
+        || (isAdmin() && changesOnly(['verified', 'adminLog']) && logged(uid)
+          && request.resource.data.verified == (modAfter(uid).papers == 'approved'))
+        // Suspend or reactivate (owner only), with the reason in moderation/{uid}.
+        || (isOwner() && changesOnly(['suspended', 'adminLog']) && logged(uid) && request.resource.data.suspended is bool
+          && request.resource.data.suspended == ('suspendReason' in modAfter(uid)));
       allow delete: if signedIn() && me() == uid; // account deletion
       match /private/{docId} {
         allow read, write: if signedIn() && me() == uid;
-        allow read: if isAdmin() && docId in ['taxCard', 'register'];
       }
+    }
+    // A business's review record, readable by that business and staff only: papers = 'sent' (waiting) |
+    // 'approved' | 'rejected', papersAt, papersReason (why refused or why the badge was removed) and
+    // suspendReason. The papers themselves are in Cloud Storage (storage.rules).
+    function modChanges(keys) {
+      return resource == null ? request.resource.data.keys().hasOnly(keys) : changesOnly(keys);
+    }
+    match /moderation/{uid} {
+      allow read: if (signedIn() && me() == uid) || isAdmin();
+      // The business sends its papers (again after a refusal, which clears the old reason).
+      allow create, update: if (active() && me() == uid && modChanges(['papers', 'papersAt', 'papersReason'])
+          && request.resource.data.papers == 'sent' && request.resource.data.papersAt == request.time
+          && !('papersReason' in request.resource.data))
+        // Staff decide, together with users/{uid}.verified.
+        || (isAdmin() && modChanges(['papers', 'papersReason', 'adminLog']) && logged(uid)
+          && request.resource.data.papers in ['approved', 'rejected'] && text(request.resource.data, 'papersReason', 300)
+          && userAfter(uid).get('verified', false) == (request.resource.data.papers == 'approved'))
+        // The owner suspends or reactivates, together with users/{uid}.suspended.
+        || (isOwner() && modChanges(['suspendReason', 'adminLog']) && logged(uid)
+          && text(request.resource.data, 'suspendReason', 300)
+          && userAfter(uid).get('suspended', false) == ('suspendReason' in request.resource.data));
+      allow delete: if signedIn() && me() == uid; // account deletion
+    }
+
+    // Staff look phone numbers up (users and subscribers pages): collectionGroup('private').orderBy('phone').
+    match /{path=**}/private/{docId} {
+      allow read: if isAdmin();
     }
 
     // Compressed product photos and profile photos (free-plan substitute for Storage).
     match /photos/{id} {
       allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.owner == me()
+      allow create: if active() && request.resource.data.owner == me()
         && request.resource.data.data is string && request.resource.data.data.size() < 700000;
       allow delete: if signedIn() && resource.data.owner == me();
     }
@@ -83,22 +177,24 @@ service cloud.firestore {
     }
     match /ads/{id} {
       allow read: if signedIn();
-      allow create: if signedIn() && adOk(request.resource.data);
-      allow update: if signedIn() && resource.data.sellerId == me() && adOk(request.resource.data);
+      allow create: if active() && adOk(request.resource.data);
+      allow update: if (active() && resource.data.sellerId == me() && adOk(request.resource.data))
+        // Suspending a business takes its live ads off the market at once.
+        || (isOwner() && changesOnly(['expiresAt']) && request.resource.data.expiresAt == request.time);
       allow delete: if signedIn() && resource.data.sellerId == me();
     }
 
     // A buyer asks the price of a hidden-price ad; the seller answers with a price only that buyer sees.
     match /priceRequests/{id} {
       allow read: if signedIn() && (resource == null || me() in resource.data.parties);
-      allow create: if signedIn()
+      allow create: if active()
         && id == request.resource.data.adId + '_' + me()
         && request.resource.data.buyerId == me()
         && request.resource.data.parties == [me(), request.resource.data.sellerId]
         && request.resource.data.status == 'asked'
         && !('price' in request.resource.data)
         && get(/databases/$(database)/documents/ads/$(request.resource.data.adId)).data.sellerId == request.resource.data.sellerId;
-      allow update: if signedIn() && resource.data.sellerId == me()
+      allow update: if active() && resource.data.sellerId == me()
         && changesOnly(['price', 'status', 'answeredAt'])
         && request.resource.data.status == 'answered' && request.resource.data.price is int;
       allow delete: if signedIn() && me() in resource.data.parties; // account deletion
@@ -107,7 +203,7 @@ service cloud.firestore {
     // Every price update of an ad, written with the update itself; never edited.
     match /priceHistory/{id} {
       allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.sellerId == me()
+      allow create: if active() && request.resource.data.sellerId == me()
         && adAfter(request.resource.data.adId).sellerId == me();
       allow delete: if signedIn() && resource.data.sellerId == me(); // account deletion
     }
@@ -115,24 +211,24 @@ service cloud.firestore {
     // Buyer requests are visible to every signed-in seller; only the buyer edits them.
     match /requests/{id} {
       allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.buyerId == me()
+      allow create: if active() && request.resource.data.buyerId == me()
         && text(request.resource.data, 'notes', 500) && text(request.resource.data, 'specs', 300);
-      allow update: if signedIn() && resource.data.buyerId == me() && request.resource.data.buyerId == me()
+      allow update: if active() && resource.data.buyerId == me() && request.resource.data.buyerId == me()
         && text(request.resource.data, 'notes', 500) && text(request.resource.data, 'specs', 300);
       allow delete: if signedIn() && resource.data.buyerId == me(); // account deletion
     }
 
-    // A negotiation is private to its buyer and seller. Mirrors lib/domain/deal_rules.dart:
-    // only the side that did NOT send the last price may accept or counter; a closed one stays closed.
+    // A negotiation is private to its buyer and seller (staff read it for the numbers). Mirrors
+    // lib/domain/deal_rules.dart: only the side that did NOT send the last price may accept or counter.
     match /negotiations/{id} {
-      allow read: if signedIn() && isParty(resource.data);
-      allow create: if signedIn()
+      allow read: if signedIn() && (isParty(resource.data) || isAdmin());
+      allow create: if active()
         && request.resource.data.parties == [request.resource.data.buyerId, request.resource.data.sellerId]
         && request.resource.data.buyerId != request.resource.data.sellerId
         && isParty(request.resource.data)
         && request.resource.data.status == 'negotiating'
         && request.resource.data.lastBy == me();
-      allow update: if signedIn() && isParty(resource.data) && (
+      allow update: if active() && isParty(resource.data) && (
         (resource.data.status == 'negotiating'
           && changesOnly(['status', 'lastBy', 'price', 'qty', 'updatedAt'])
           && request.resource.data.status in ['negotiating', 'agreed', 'declined', 'cancelled']
@@ -144,14 +240,14 @@ service cloud.firestore {
       // The negotiation history: steps are only ever added.
       match /steps/{step} {
         allow read: if signedIn() && isParty(nego(id));
-        allow create: if signedIn() && request.resource.data.by == me() && isParty(negoAfter(id));
+        allow create: if active() && request.resource.data.by == me() && isParty(negoAfter(id));
       }
     }
 
     // Orders: created by the buyer from an agreed negotiation, at the agreed price and quantity.
     match /orders/{id} {
-      allow read: if signedIn() && isParty(resource.data);
-      allow create: if signedIn()
+      allow read: if signedIn() && (isParty(resource.data) || isAdmin());
+      allow create: if active()
         && request.resource.data.buyerId == me()
         && request.resource.data.status == 'new'
         && request.resource.data.parties == [request.resource.data.buyerId, request.resource.data.sellerId]
@@ -161,7 +257,7 @@ service cloud.firestore {
         && nego(request.resource.data.negotiationId).price == request.resource.data.price
         && nego(request.resource.data.negotiationId).qty == request.resource.data.qty;
       // Mirrors orderMoves() in lib/domain/market_rules.dart.
-      allow update: if signedIn() && isParty(resource.data) && changesOnly(['status', 'updatedAt']) && (
+      allow update: if active() && isParty(resource.data) && changesOnly(['status', 'updatedAt']) && (
            (resource.data.status == 'new' && request.resource.data.status == 'confirmed' && resource.data.sellerId == me())
         || (resource.data.status == 'confirmed' && request.resource.data.status == 'delivered')
         || (resource.data.status in ['new', 'confirmed'] && request.resource.data.status == 'cancelled'));
@@ -175,10 +271,11 @@ service cloud.firestore {
       }
     }
 
+    // Staff send the verification result the same way (from = the staff member).
     match /notifications/{id} {
       allow read, delete: if signedIn() && resource.data.to == me();
       allow update: if signedIn() && resource.data.to == me() && changesOnly(['read']);
-      allow create: if signedIn() && request.resource.data.from == me() && request.resource.data.to is string
+      allow create: if active() && request.resource.data.from == me() && request.resource.data.to is string
         && request.resource.data.keys().hasOnly(['to', 'from', 'type', 'text', 'kind', 'target', 'read', 'at'])
         && request.resource.data.read == false && text(request.resource.data, 'text', 300);
     }
