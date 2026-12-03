@@ -4,22 +4,61 @@
     {
       "name": "feedtech-web",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8093", "--bind", "localhost", "--directory", "build/web"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8093",
+        "--bind",
+        "localhost",
+        "--directory",
+        "build/web"
+      ],
       "port": 8093,
       "autoPort": false
     },
     {
       "name": "feedtech-emulator",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8094", "--bind", "localhost", "--directory", "build/web_emu"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8094",
+        "--bind",
+        "localhost",
+        "--directory",
+        "build/web_emu"
+      ],
       "port": 8094,
       "autoPort": false
     },
     {
       "name": "feedtech-emulator-clean",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8097", "--bind", "localhost", "--directory", "build/web_emu"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8097",
+        "--bind",
+        "localhost",
+        "--directory",
+        "build/web_emu"
+      ],
       "port": 8097,
+      "autoPort": false
+    },
+    {
+      "name": "feedtech-admin-emulator",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8095",
+        "--bind",
+        "localhost",
+        "--directory",
+        "build/admin_emu"
+      ],
+      "port": 8095,
       "autoPort": false
     }
   ]

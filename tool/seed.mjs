@@ -1,6 +1,8 @@
 // Fills Firestore with realistic Egyptian demo data: the 20-product catalogue, sellers and factories,
 // ads published today with 30 days of price history, requests, negotiations, orders, price requests,
-// notifications and the home banners.
+// notifications and the home banners. For the admin dashboard: a year of sign-ups and market history,
+// subscriptions, businesses waiting for verification (with sample papers on the Storage emulator), past
+// decisions in the activity log, and the monthly fee (settings/app).
 //
 //   cd tool && npm install && node seed.mjs              (the live project)
 //   cd tool && node seed.mjs --emulator                 (local emulators: firebase emulators:start)
@@ -10,12 +12,14 @@
 // Live project: first create both test accounts in the app (phone 01000000001 = buyer, 01000000002 =
 // seller, PIN 123456) and finish sign-up. The emulator run creates them itself.
 //
-// Only demo data is replaced (the seller_/buyer_ companies and the two test accounts, and everything
-// between them). Real users' profiles, ads, requests and deals are kept and moved to the new product ids.
+// Emulator only: also creates two dashboard accounts (tool/admins.mjs), test passwords below (EMU_STAFF).
+//
+// Only demo data is replaced (the seller_/buyer_/member_ companies and the two test accounts, and everything
+// between them, plus subscriptions and log entries written by this script). Real users' profiles, ads, requests and deals are kept and moved to the new product ids.
 //
 // How it writes without an admin key: it signs in anonymously, opens a temporary rule that lets only that
 // sign-in read/write, writes the data, and ALWAYS restores firestore.rules.
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +39,13 @@ const BUYER_PHONE = '+201000000001';
 const SELLER_PHONE = '+201000000002';
 const TEST_PIN = '123456';
 const loginName = (e164) => `${e164.slice(1)}@phone.feedtech.app`;
+// Dashboard accounts on the local emulators only (never the live project). The owner skips the first-login
+// password change; the manager gets it, to test that screen.
+const EMU_STAFF = [
+  { role: 'owner', email: 'owner@feedtech.test', name: 'سامي فؤاد', password: 'Owner-Test-2026!', keep: true },
+  { role: 'manager', email: 'manager@feedtech.test', name: 'منى رشدي', password: 'Manager-Temp-2026!', keep: false },
+];
+const FEE = 1800; // the monthly subscription fee (EGP) until the owner changes it in the dashboard
 
 // ── Firebase (web config read from lib/firebase_options.dart, or firebase_options_prod.dart) ──
 if (PROD && EMU) throw new Error('Use --prod or --emulator, not both.');
@@ -45,6 +56,7 @@ if (!opts.includes('FirebaseOptions web')) {
 const web = opts.slice(opts.indexOf('FirebaseOptions web'));
 const val = (k) => web.match(new RegExp(`${k}: '([^']+)'`))[1];
 const PROJECT = val('projectId');
+const BUCKET = val('storageBucket');
 const app = initializeApp({ apiKey: val('apiKey'), appId: val('appId'), projectId: val('projectId'), authDomain: val('authDomain') });
 const db = getFirestore(app);
 const auth = getAuth(app);
@@ -90,6 +102,12 @@ const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,
 const r50 = (x) => Math.round(x / 50) * 50;
 const money = (x) => x.toLocaleString('en');
 const DAY = 24 * 3600e3;
+/** [d] plus [n] calendar months, keeping the day inside the month (as lib/admin/stats.dart). */
+const plusMonths = (d, n) => {
+  const f = new Date(d.getFullYear(), d.getMonth() + n, 1);
+  const last = new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate();
+  return new Date(f.getFullYear(), f.getMonth(), Math.min(d.getDate(), last), d.getHours(), d.getMinutes());
+};
 
 // ── Catalogue: the product is the grade; prices are mid-November 2026 references per origin/type ──
 // packaging: how it is usually sold (صب أرضه = bulk, معبأ أرضه = bagged, معبأ واصل = delivered).
@@ -166,8 +184,25 @@ const buyers = [
 ].map(([company, area], i) => ({ id: `buyer_${String(i + 1).padStart(2, '0')}`, company, area, gov: govOf(area), kind: 'factory', role: 'buy',
   verified: i % 3 === 0, phone: `+2010000002${String(i + 10)}` }));
 
+// Businesses that signed up without trading yet: they fill the sign-up and governorate numbers.
+const memberNames = ['الهدى', 'النصر', 'الأمانة', 'الربيع', 'الفتح', 'الشفاء', 'اليسر', 'الإخلاص', 'الصفا', 'المروة',
+  'التقوى', 'الرحمة', 'النجاح', 'الإيمان', 'السعادة', 'الوفاء', 'الكرامة', 'الأمل الجديد', 'الريان', 'المنار'];
+const members = Object.entries(places).filter(([, cities]) => cities.length).slice(0, memberNames.length).map(([gov, cities], i) => {
+  const kind = ['factory', 'factory', 'trader', 'supplier'][i % 4];
+  const company = kind === 'factory' ? `مصنع ${memberNames[i]} للأعلاف` : kind === 'trader' ? `${memberNames[i]} لتجارة الحبوب` : `${memberNames[i]} للتوريدات`;
+  return { id: `member_${String(i + 1).padStart(2, '0')}`, company, area: cities[0], gov, kind,
+    role: { factory: 'buy', trader: 'both', supplier: 'sell' }[kind], phone: `+2010000003${String(i + 10)}` };
+});
+
+// Papers: who is waiting in the dashboard queue, who was refused (and why); [days ago, file variant].
+const papersPlan = {
+  seller_02: ['sent', 0.1, 'sideways'], seller_06: ['sent', 1], buyer_02: ['sent', 3], buyer_05: ['sent', 5], member_03: ['sent', 9],
+  seller_04: ['rejected', 12, null, 'صورة المستند غير واضحة'], buyer_03: ['rejected', 20, null, 'المستند منتهي الصلاحية'],
+};
+
 // ── Writer ──────────────────────────────────────────────────────────────────
 const ops = [];
+const papersOnFile = []; // businesses whose papers get sample files
 const put = (path, data) => ops.push([path, data]);
 const newId = (col) => doc(collection(db, col)).id;
 
@@ -192,9 +227,13 @@ async function cleanUp(demo) {
     await each(col, async (d) => { for (const s of ['offers', 'quotes']) del.push(...await sub(d.ref, s)); del.push(d.ref.path); });
   }
   await each('users', async (d) => {
-    if (d.id.startsWith('seller_') || d.id.startsWith('buyer_')) { del.push(...await sub(d.ref, 'private'), d.ref.path); return; }
+    if (/^(seller|buyer|member)_/.test(d.id) || isDemo(d.id)) del.push(`moderation/${d.id}`); // rewritten below
+    if (/^(seller|buyer|member)_/.test(d.id)) { del.push(...await sub(d.ref, 'private'), d.ref.path); return; }
     if (isDemo(d.id)) return; // the test accounts are rewritten
-    const u = d.data();
+    // The papers status and staff reasons moved from the public profile to the private moderation/{uid}.
+    const { papers, papersAt, papersReason, suspendReason, ...u } = d.data();
+    const review = Object.fromEntries(Object.entries({ papers, papersAt, papersReason, suspendReason }).filter(([, v]) => v !== undefined));
+    if (Object.keys(review).length) fix.push([`moderation/${d.id}`, review]);
     fix.push([d.ref.path, { ...u, gov: u.gov ?? govOf(u.area ?? ''), materials: [...new Set((u.materials ?? []).map((m) => migrateId(m)))] }]);
   });
   await each('ads', async (d) => {
@@ -220,6 +259,9 @@ async function cleanUp(demo) {
     });
   }
   await each('notifications', async (d) => { if (isDemo(d.data().to)) del.push(d.ref.path); });
+  // Dashboard demo data written by this script (real staff actions in the log are kept).
+  await each('subscriptions', async (d) => { if (d.data().createdBy === 'seed') del.push(d.ref.path); });
+  await each('activity', async (d) => { if (d.data().by === 'seed') del.push(d.ref.path); });
   console.log(`  deleting ${del.length} demo documents, updating ${fix.length} real ones`);
   await commitAll([...del.map((p) => [p, null]), ...fix]);
 }
@@ -242,20 +284,38 @@ function build(buyerUid, sellerUid) {
   const testSeller = { id: sellerUid, company: 'الدلتا لكسب الصويا', area: 'العاشر من رمضان', gov: 'الشرقية', kind: 'supplier', role: 'sell', verified: true,
     phone: SELLER_PHONE, name: 'م. أحمد سالم', years: 12, sells: ['soybean_meal_46', 'soybean_meal_44', 'full_fat_soy', 'soybeans'],
     about: 'مصنع استخلاص زيت وكسب صويا. نورّد كسب صويا 44% و46% وصويا فول فات لمصانع الأعلاف في الدلتا والقاهرة.' };
-  const all = [...sellers, ...buyers, testBuyer, testSeller];
+  const all = [...sellers, ...buyers, ...members, testBuyer, testSeller];
   const company = Object.fromEntries(all.map((c) => [c.id, c]));
 
   catalogue();
 
+  const log = (entry, at) => put(`activity/${newId('activity')}`, { by: 'seed', ...entry, at: ts(at) });
   for (const c of all) {
+    c.name ??= pick(owners);
+    // Traders and factories in the market joined 7 to 12 months ago; the others over the whole year.
+    c.createdAt = c.id.startsWith('member_') ? dayStart(1 + Math.floor(Math.pow(rand(), 1.2) * 330)) : dayStart(200 + Math.floor(rand() * 160));
+    const plan = papersPlan[c.id];
+    const sentAt = plan ? new Date(now.getTime() - plan[1] * DAY) : new Date(c.createdAt.getTime() + (2 + rand() * 10) * DAY);
     put(`users/${c.id}`, {
-      name: c.name ?? pick(owners), company: c.company, area: c.area, gov: c.gov, kind: c.kind, role: c.role,
-      ...(c.verified ? { verified: true, papers: 'approved' } : {}), // the test buyer is left unverified to show the invitation
+      name: c.name, company: c.company, area: c.area, gov: c.gov, kind: c.kind, role: c.role,
+      ...(c.verified ? { verified: true } : {}),
       materials: c.sells ?? [], gallery: [], about: c.about ?? '', years: c.years ?? 3 + Math.floor(rand() * 25),
-      createdAt: ts(dayStart(40 + Math.floor(rand() * 60))),
+      createdAt: ts(c.createdAt),
     });
     put(`users/${c.id}/private/contact`, { phone: c.phone });
+    // The review record (private to the business and staff). The test buyer has none, to show the invitation.
+    if (plan) put(`moderation/${c.id}`, { papers: plan[0], papersAt: ts(sentAt), ...(plan[3] ? { papersReason: plan[3] } : {}) });
+    else if (c.verified) put(`moderation/${c.id}`, { papers: 'approved', papersAt: ts(sentAt) });
+    // Past decisions, as the dashboard writes them.
+    const decidedAt = new Date(sentAt.getTime() + (3 + rand() * 30) * 3600e3);
+    if (c.verified) {
+      log({ byName: 'منى رشدي', role: 'manager', kind: 'verification', action: 'verify', target: c.id, targetName: c.company }, decidedAt);
+    } else if (plan?.[0] === 'rejected') {
+      log({ byName: 'منى رشدي', role: 'manager', kind: 'verification', action: 'reject', target: c.id, targetName: c.company, reason: plan[3] },
+        new Date(Math.min(decidedAt.getTime(), now.getTime() - 3600e3)));
+    }
   }
+  papersOnFile.push(...all.filter((c) => c.verified || papersPlan[c.id]).map((c) => ({ uid: c.id, sideways: papersPlan[c.id]?.[2] === 'sideways' })));
 
   // Ads: published today (still live), with a price for most of the last 30 days behind them.
   const ads = [];
@@ -283,7 +343,8 @@ function build(buyerUid, sellerUid) {
       payments: o.payments ?? ['cash', ...(rand() < 0.7 ? ['transfer'] : []), ...(rand() < 0.3 ? ['deferred'] : [])],
       deliveryDays: packaging === 'delivered' ? (o.deliveryDays ?? pick([0, 1, 1, 2, 3])) : 0,
       photos: [], notes: o.notes ?? '', active: true,
-      priceAt: ts(published), publishedAt: ts(published), expiresAt: ts(new Date(published.getTime() + DAY)), createdAt: ts(dayStart(30)),
+      priceAt: ts(published), publishedAt: ts(published), expiresAt: ts(new Date(published.getTime() + DAY)),
+      createdAt: ts(new Date(Math.max(company[sellerId].createdAt.getTime(), dayStart(30 + Math.floor(rand() * 200)).getTime()))),
     };
     put(`ads/${id}`, ad);
     if (!hide) for (const h of history) put(`priceHistory/${newId('priceHistory')}`, { adId: id, sellerId, materialId, price: h.price, qty, at: ts(h.at) });
@@ -443,7 +504,75 @@ function build(buyerUid, sellerUid) {
     { orderId: o5 });
   order(n11, buyers[7].id, meal[2].id, 'soybean_meal_46', 30, priceOf(meal[2].id, 'soybean_meal_46'), 'cancelled', { id: o5, hoursAgo: 56 });
 
-  return { ads: ads.length, history: ads.reduce((n, a) => n + a.history.length, 0) };
+  // A year of closed requests, offers and orders between the demo companies (growing month by month),
+  // so the dashboard's monthly charts have a history. Not shown to the test accounts.
+  let pastOrders = 0;
+  for (let m = 11; m >= 1; m--) {
+    const n = 2 + Math.round((11 - m) * 0.7 + rand() * 3);
+    for (let k = 0; k < n; k++) {
+      const b = pick(buyers), mat = pick(products), s = pick(sellersOf(mat.id).length ? sellersOf(mat.id) : sellers);
+      const when = new Date(now.getFullYear(), now.getMonth() - m, 1 + Math.floor(rand() * 27), 9 + Math.floor(rand() * 8));
+      const h = (now - when) / 3600e3;
+      const qty = mat.icon === 'oil' ? 10 + 5 * Math.floor(rand() * 6) : 20 + 10 * Math.floor(rand() * 10);
+      const price = r50(mat.refs[mat.origins[0]] * (0.96 + rand() * 0.06));
+      const rid = request(b.id, mat.id, qty, r50(price * 0.99), 3, pick(['cash', 'transfer', 'deferred']), { open: false, hoursAgo: h });
+      const agreed = rand() < 0.65;
+      const oid = agreed ? newId('orders') : null;
+      const nid = negotiation(b.id, s.id, mat.id, [[s.id, 'offer', price, qty, h - 3], [b.id, agreed ? 'accept' : 'decline', price, qty, h - 8]],
+        { requestId: rid, ...(oid ? { orderId: oid } : {}) });
+      if (oid) { order(nid, b.id, s.id, mat.id, qty, price, rand() < 0.85 ? 'delivered' : 'cancelled', { id: oid, hoursAgo: h - 10 }); pastOrders++; }
+    }
+  }
+
+  // Subscriptions paid at the fee (renewals continue the running one; some businesses stop renewing).
+  let subs = 0;
+  const subscribe = (c, start, months, o = {}) => {
+    const end = plusMonths(start, months);
+    const paidAt = new Date(Math.min(start.getTime(), now.getTime()) - rand() * 6 * 3600e3);
+    const logId = newId('activity');
+    put(`subscriptions/${newId('subscriptions')}`, {
+      uid: c.id, company: c.company, name: c.name, phone: c.phone, gov: c.gov, months, start: ts(start), end: ts(end),
+      monthly: FEE, amount: FEE * months, cancelled: o.cancelled === true, createdBy: 'seed', createdAt: ts(paidAt), adminLog: logId,
+    });
+    put(`activity/${logId}`, { by: 'seed', byName: 'سامي فؤاد', role: 'owner', kind: 'subscription', action: 'add', target: c.id,
+      targetName: c.company, amount: FEE * months, months, at: ts(paidAt) });
+    if (o.cancelled) {
+      log({ byName: 'سامي فؤاد', role: 'owner', kind: 'subscription', action: 'cancel', target: c.id, targetName: c.company, reason: 'سُجّل بالخطأ' },
+        new Date(paidAt.getTime() + 2 * 3600e3));
+    }
+    subs++;
+    return end;
+  };
+  for (const c of [...sellers, ...buyers, ...members]) {
+    if (rand() < 0.3) continue; // never subscribed
+    let start = new Date(c.createdAt.getTime() + (1 + rand() * 25) * DAY + 10 * 3600e3);
+    while (start < now) {
+      const end = subscribe(c, start, pick([1, 1, 1, 1, 3, 3, 6, 12]));
+      if (end > now || rand() < 0.18) break; // running, or stopped renewing
+      start = rand() < 0.2 ? new Date(end.getTime() + (2 + rand() * 10) * DAY) : end;
+    }
+  }
+  subscribe(testSeller, new Date(now.getTime() - 40 * DAY), 3); // active
+  subscribe(testBuyer, new Date(now.getTime() - 75 * DAY), 1); // ended last month
+  subscribe(sellers[0], new Date(now.getTime() - 2 * DAY), 1, { cancelled: true }); // a mistake, cancelled
+
+  return { ads: ads.length, history: ads.reduce((n, a) => n + a.history.length, 0), pastOrders, subs };
+}
+
+/** Uploads the sample papers (tool/samples, watermarked "test data") to the Storage emulator. */
+async function uploadPapers() {
+  const put1 = async (uid, key, file, type) => {
+    const name = encodeURIComponent(`verification/${uid}/${key}`);
+    const res = await fetch(`http://127.0.0.1:9199/v0/b/${BUCKET}/o?uploadType=media&name=${name}`, {
+      method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': type }, body: readFileSync(join(here, 'samples', file)),
+    });
+    if (!res.ok) throw new Error(`storage emulator: ${res.status} ${await res.text()}`);
+  };
+  for (const [i, p] of papersOnFile.entries()) {
+    await put1(p.uid, 'register', p.sideways ? 'register-sideways.jpg' : 'register.jpg', 'image/jpeg');
+    await put1(p.uid, 'taxCard', i % 2 ? 'tax-card.jpg' : 'tax-card.pdf', i % 2 ? 'image/jpeg' : 'application/pdf');
+  }
+  return papersOnFile.length;
 }
 
 /** The two test accounts' uids: created on the emulator, or found by the phone saved at sign-up. */
@@ -513,11 +642,23 @@ try {
     await cleanUp(demo);
     console.log('3/4 Writing demo data…');
     const stats = build(found[BUYER_PHONE], found[SELLER_PHONE]);
+    // The fee the owner may already have changed in the dashboard is kept.
+    if (!(await getDoc(doc(db, 'settings/app'))).exists()) put('settings/app', { fee: FEE, updatedAt: ts(now) });
     await commitAll(ops);
-    console.log(`   ${products.length} products, ${stats.ads} ads, ${stats.history} price updates, ${sellers.length} sellers, ${buyers.length} factories + 2 test accounts`);
+    console.log(`   ${products.length} products, ${stats.ads} ads, ${stats.history} price updates, ${sellers.length} sellers, ${buyers.length} factories, `
+      + `${members.length} other businesses + 2 test accounts, ${stats.pastOrders} past orders, ${stats.subs} subscriptions`);
+    if (EMU) console.log(`   sample papers for ${await uploadPapers()} businesses on the Storage emulator`);
+    else console.log('   (papers: no files on the live project; Storage needs the Blaze plan, see docs/ADMIN.md)');
   }
 } finally {
   console.log('4/4 Restoring the real security rules…');
   await useRules(null);
+}
+if (EMU) {
+  console.log('Dashboard accounts (emulator):');
+  for (const s of EMU_STAFF) {
+    execFileSync('node', ['admins.mjs', 'create', '--emulator', '--role', s.role, '--email', s.email, '--name', s.name,
+      '--password', s.password, ...(s.keep ? ['--keep-password'] : [])], { cwd: here, stdio: 'inherit' });
+  }
 }
 process.exit(0);
