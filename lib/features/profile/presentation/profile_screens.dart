@@ -324,13 +324,13 @@ class SuspendedScreen extends StatelessWidget {
                 Text('للاستفسار أو لإعادة تفعيل الحساب راسلنا على support@feedtech.app',
                     textAlign: TextAlign.center, style: tt(context).bodyMedium),
                 const SizedBox(height: 24),
-                FilledButton.icon(
+                ActionButton(
                   onPressed: () async {
                     await deps.push.forget();
                     await deps.auth.signOut();
                   },
-                  icon: const Icon(Symbols.logout_rounded),
-                  label: const Text('تسجيل الخروج'),
+                  icon: Symbols.logout_rounded,
+                  label: 'تسجيل الخروج',
                 ),
                 const SizedBox(height: 8),
                 TextButton(

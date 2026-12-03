@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
-  Timestamp, collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, orderBy, query, serverTimestamp, setDoc,
+  Timestamp, arrayUnion, collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, orderBy, query, serverTimestamp, setDoc,
   updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { getBytes, ref, uploadString } from 'firebase/storage';
@@ -62,7 +62,7 @@ before(async () => {
     await put(`users/${U1}`, { company: 'one', name: 'اسم' });
     await put(`moderation/${U1}`, { papers: 'rejected', papersReason: 'old' });
     await put(`users/${U1}/private/contact`, { phone: '+201000000901' });
-    await put(`users/${U2}`, { company: 'two' });
+    await put(`users/${U2}`, { company: 'two', name: 'اسم' });
     await put(`moderation/${U2}`, { papers: 'sent', papersAt: Timestamp.now() });
     await put(`users/${U2}/private/contact`, { phone: '+201000000902' });
     await put(`users/${SUS}`, { company: 'three', suspended: true });
@@ -80,12 +80,12 @@ after(async () => {
   await env.withSecurityRulesDisabled(async (c) => {
     const db = c.firestore();
     const mine = (d) => d.id.includes(run) || JSON.stringify(d.data()).includes(run);
-    for (const col of ['users', 'moderation', 'admins', 'activity', 'subscriptions', 'ads', 'requests', 'notifications']) {
+    const subs = { users: ['private', 'searches'], negotiations: ['steps'], orders: ['contacts'] };
+    for (const col of ['users', 'moderation', 'admins', 'activity', 'subscriptions', 'ads', 'requests', 'notifications',
+      'priceHistory', 'priceRequests', 'negotiations', 'orders']) {
       for (const d of (await getDocs(collection(db, col))).docs.filter(mine)) {
-        if (col === 'users') {
-          for (const sub of ['private', 'searches']) {
-            for (const s of (await getDocs(collection(db, `users/${d.id}/${sub}`))).docs) await deleteDoc(s.ref);
-          }
+        for (const sub of subs[col] ?? []) {
+          for (const s of (await getDocs(collection(db, `${col}/${d.id}/${sub}`))).docs) await deleteDoc(s.ref);
         }
         await deleteDoc(d.ref);
       }
@@ -272,6 +272,84 @@ describe('the server checks every form like the app does', () => {
     await assertFails(updateDoc(doc(user, `users/${U1}`), { kind: 'bank' }));
     await assertSucceeds(updateDoc(doc(user, `users/${U1}`), { about: 'نبيع الذرة', years: 5 }));
   });
+});
+
+// The same writes as lib/features/*/data/firebase_*_repository.dart, so a rule change cannot break the app.
+describe("the app's own writes pass", () => {
+  const buyer = phoneUser, seller = as(U2, { email: '201000000902@phone.feedtech.app' }).firestore();
+  const soon = Timestamp.fromMillis(Date.now() + 48 * hour);
+  test('sign-up: the profile and the private phone together', async () => {
+    const U3 = id('new');
+    const c = as(U3, { email: '201000000903@phone.feedtech.app' }).firestore();
+    const b = writeBatch(c);
+    b.set(doc(c, `users/${U3}`), { company: 'مصنع جديد', name: 'محمد', area: 'السادات', gov: 'المنوفية', kind: 'factory',
+      role: 'buy', years: 0, about: '', materials: [], logo: null, gallery: [], createdAt: serverTimestamp() });
+    b.set(doc(c, `users/${U3}/private/contact`), { phone: '+201000000903' });
+    await assertSucceeds(b.commit());
+  });
+  test('publish an ad with its price history, renew it, answer a price question', async () => {
+    const a = doc(collection(seller, 'ads'));
+    const history = (b, price, qty) => b.set(doc(collection(seller, 'priceHistory')),
+      { adId: a.id, sellerId: U2, materialId: 'yellow_corn', price, qty, at: serverTimestamp() });
+    const b = writeBatch(seller);
+    b.set(a, ad(U2, { company: 'two' }));
+    history(b, 25000, 100);
+    b.update(doc(seller, `users/${U2}`), { materials: arrayUnion('yellow_corn') });
+    await assertSucceeds(b.commit());
+    const r = writeBatch(seller);
+    r.update(a, { price: 24000, hidePrice: false, qty: 90, sellerLogo: null, priceAt: serverTimestamp(),
+      publishedAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 24 * hour) });
+    history(r, 24000, 90);
+    await assertSucceeds(r.commit());
+    const pr = `priceRequests/${a.id}_${U1}`;
+    await assertSucceeds(setDoc(doc(buyer, pr), { adId: a.id, sellerId: U2, buyerId: U1, parties: [U1, U2], buyerCompany: 'one',
+      sellerCompany: 'two', materialId: 'yellow_corn', status: 'asked', askedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(seller, pr), { price: 10, status: 'answered', answeredAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(seller, pr), { price: 24500, status: 'answered', answeredAt: serverTimestamp() }));
+  });
+  test('offer, counter-offer, accept, order, confirm, deliver', async () => {
+    const d = doc(collection(seller, 'negotiations'));
+    const step = (db, by, kind, price, qty) => [doc(collection(db, `negotiations/${d.id}/steps`)),
+      { by, kind, price, qty, at: serverTimestamp() }];
+    const start = writeBatch(seller);
+    start.set(d, { buyerId: U1, sellerId: U2, parties: [U1, U2], buyerCompany: 'one', sellerCompany: 'two',
+      materialId: 'yellow_corn', specs: '', price: 25000, qty: 50, deliveryDate: soon, payment: 'cash', place: 'السادات',
+      note: '', requestId: 'r', status: 'negotiating', lastBy: U2, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    start.set(...step(seller, U2, 'offer', 25000, 50));
+    await assertSucceeds(start.commit());
+    const respond = (db, by, status, kind, extra = {}) => {
+      const b = writeBatch(db);
+      b.update(doc(db, d.path), { status, updatedAt: serverTimestamp(), ...extra });
+      b.set(...step(db, by, kind, extra.price ?? 24500, extra.qty ?? 50));
+      return b.commit();
+    };
+    await assertFails(respond(seller, U2, 'agreed', 'accept')); // nobody accepts their own offer
+    await assertSucceeds(respond(buyer, U1, 'negotiating', 'counter', { price: 24500, qty: 50, lastBy: U1 }));
+    await assertSucceeds(respond(seller, U2, 'agreed', 'accept'));
+    const o = doc(collection(buyer, 'orders'));
+    const place = writeBatch(buyer);
+    place.set(o, { negotiationId: d.id, buyerId: U1, sellerId: U2, parties: [U1, U2], buyerCompany: 'one', sellerCompany: 'two',
+      materialId: 'yellow_corn', specs: '', qty: 50, price: 24500, total: 1225000, payment: 'cash', deliveryDate: soon,
+      place: 'السادات', status: 'new', createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    place.update(doc(buyer, d.path), { orderId: o.id, updatedAt: serverTimestamp() });
+    place.set(doc(buyer, `orders/${o.id}/contacts/${U1}`), { phone: '+201000000901' });
+    await assertSucceeds(place.commit());
+    const move = (db, by, status, phone) => {
+      const b = writeBatch(db);
+      b.update(doc(db, o.path), { status, updatedBy: by, updatedAt: serverTimestamp() });
+      if (phone) b.set(doc(db, `orders/${o.id}/contacts/${by}`), { phone });
+      return b.commit();
+    };
+    await assertFails(move(buyer, U1, 'confirmed')); // only the seller confirms
+    await assertFails(updateDoc(doc(seller, o.path), { status: 'confirmed', updatedAt: serverTimestamp() })); // says who
+    await assertSucceeds(move(seller, U2, 'confirmed', '+201000000902'));
+    await assertSucceeds(move(buyer, U1, 'delivered'));
+  });
+});
+
+test('a deleted order or negotiation reads as missing, not as an error', async () => {
+  assert.equal((await assertSucceeds(getDoc(doc(user, `orders/${id('gone')}`)))).exists(), false);
+  assert.equal((await assertSucceeds(getDoc(doc(user, `negotiations/${id('gone')}`)))).exists(), false);
 });
 
 describe('notifications come only from the server', () => {

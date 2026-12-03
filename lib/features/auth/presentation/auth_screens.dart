@@ -46,8 +46,11 @@ String authMessage(Object e) {
   };
 }
 
-Widget _phoneField(BuildContext context, TextEditingController c, String? error) => TextField(
+/// [onChanged] clears the field's error as soon as the user corrects it.
+Widget _phoneField(BuildContext context, TextEditingController c, String? error, {ValueChanged<String>? onChanged}) =>
+    TextField(
       controller: c,
+      onChanged: onChanged,
       keyboardType: TextInputType.phone,
       textDirection: TextDirection.ltr,
       textAlign: TextAlign.center,
@@ -57,8 +60,11 @@ Widget _phoneField(BuildContext context, TextEditingController c, String? error)
       decoration: InputDecoration(hintText: 'مثال: 01012345678', error: error == null ? null : const SizedBox.shrink()),
     );
 
-Widget _pinField(BuildContext context, TextEditingController c, {String? error, VoidCallback? onDone}) => TextField(
+Widget _pinField(BuildContext context, TextEditingController c,
+        {String? error, VoidCallback? onDone, ValueChanged<String>? onChanged}) =>
+    TextField(
       controller: c,
+      onChanged: onChanged,
       keyboardType: TextInputType.number,
       obscureText: true,
       textDirection: TextDirection.ltr,
@@ -132,12 +138,13 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 28),
               Text('رقم هاتفك المحمول', style: tt(context).titleLarge),
               const SizedBox(height: 8),
-              _phoneField(context, _phone, _phoneError),
+              _phoneField(context, _phone, _phoneError, onChanged: (_) => setState(() => _phoneError = null)),
               FieldError(_phoneError, tick: _tick),
               const SizedBox(height: 16),
               Text('الرقم السري (6 أرقام)', style: tt(context).titleLarge),
               const SizedBox(height: 8),
-              _pinField(context, _pin, error: _pinError, onDone: _login),
+              _pinField(context, _pin,
+                  error: _pinError, onDone: _login, onChanged: (_) => setState(() => _pinError = null)),
               FieldError(_pinError, tick: _tick),
               const SizedBox(height: 20),
               ActionButton(onPressed: _login, icon: Symbols.login_rounded, label: 'دخول'),
@@ -176,7 +183,9 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
     setState(() {
       _phoneError = Validate.mobile(_phone.text);
       _pinError = Validate.pin(_pin.text) == null ? null : 'اختر 6 أرقام تتذكرها';
-      _pin2Error = _pinError == null && _digits(_pin2.text) != _digits(_pin.text) ? 'الرقمان غير متطابقين. اكتبه مرة أخرى.' : null;
+      _pin2Error = _pinError == null && _digits(_pin2.text) != _digits(_pin.text)
+          ? 'الرقمان غير متطابقين. اكتبه مرة أخرى.'
+          : null;
       _tick++;
     });
     if (_phoneError != null || _pinError != null || _pin2Error != null) return Haptic.warn();
@@ -199,19 +208,20 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text('رقم هاتفك المحمول *', style: tt(context).titleLarge),
               const SizedBox(height: 8),
-              _phoneField(context, _phone, _phoneError),
+              _phoneField(context, _phone, _phoneError, onChanged: (_) => setState(() => _phoneError = null)),
               FieldError(_phoneError, tick: _tick),
               const SizedBox(height: 20),
               Text('اختر رقماً سرياً من 6 أرقام', style: tt(context).titleLarge),
               Text('ستدخل به كل مرة. اختر رقماً سهلاً تتذكره ولا يعرفه غيرك.',
                   style: tt(context).bodyMedium?.copyWith(color: C.muted)),
               const SizedBox(height: 8),
-              _pinField(context, _pin, error: _pinError),
+              _pinField(context, _pin, error: _pinError, onChanged: (_) => setState(() => _pinError = null)),
               FieldError(_pinError, tick: _tick),
               const SizedBox(height: 20),
               Text('اكتب الرقم السري مرة أخرى', style: tt(context).titleLarge),
               const SizedBox(height: 8),
-              _pinField(context, _pin2, error: _pin2Error, onDone: _create),
+              _pinField(context, _pin2,
+                  error: _pin2Error, onDone: _create, onChanged: (_) => setState(() => _pin2Error = null)),
               FieldError(_pin2Error, tick: _tick),
               const SizedBox(height: 20),
               const _LegalLinks('بإنشاء الحساب فأنت توافق على'),
