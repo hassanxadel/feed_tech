@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:feedtech/shared/constants/app_theme.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
 
 /// App logo: a green tile with a white ear of grain, drawn in code (same design as
 /// tool/make_icons.py) so no image has to be downloaded or decoded.

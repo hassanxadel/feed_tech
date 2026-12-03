@@ -4,11 +4,11 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/presentation/widgets/feedback.dart';
-import 'package:feedtech/presentation/widgets/ios.dart';
-import 'package:feedtech/services/drafts_service.dart';
-import 'package:feedtech/services/firebase_service.dart';
-import 'package:feedtech/shared/constants/app_theme.dart';
+import 'package:feedtech/core/widgets/feedback.dart';
+import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/data/drafts.dart';
+import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
 
 /// Frame for one step of a form: iOS navigation bar, "خطوة 2 من 7" with a progress line,
 /// one question, and the main button pinned at the bottom.

@@ -7,15 +7,15 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/presentation/screens/home/home_screens.dart';
-import 'package:feedtech/presentation/widgets/feedback.dart';
-import 'package:feedtech/presentation/widgets/info_widgets.dart';
-import 'package:feedtech/presentation/widgets/ios.dart';
-import 'package:feedtech/presentation/widgets/photos.dart';
-import 'package:feedtech/services/app_services.dart';
-import 'package:feedtech/services/firebase_service.dart';
-import 'package:feedtech/services/verification_service.dart';
-import 'package:feedtech/shared/constants/app_theme.dart';
+import 'package:feedtech/features/home/presentation/home_screens.dart';
+import 'package:feedtech/core/widgets/feedback.dart';
+import 'package:feedtech/core/widgets/info_widgets.dart';
+import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/widgets/photos.dart';
+import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/features/profile/data/verification_service.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
 
 /// A paper from the camera, the photos, or a PDF file.
 Future<PaperFile?> pickPaper(BuildContext context, String label) async {

@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/domain/market_rules.dart';
-import 'package:feedtech/presentation/screens/deals/deals_screens.dart';
-import 'package:feedtech/presentation/screens/home/home_screens.dart';
-import 'package:feedtech/presentation/screens/market/market_screens.dart';
-import 'package:feedtech/presentation/screens/my_orders/my_orders_screen.dart';
-import 'package:feedtech/presentation/screens/profile/profile_screens.dart';
-import 'package:feedtech/presentation/screens/requests/requests_screens.dart';
-import 'package:feedtech/presentation/widgets/feedback.dart';
-import 'package:feedtech/presentation/widgets/info_widgets.dart';
-import 'package:feedtech/presentation/widgets/ios.dart';
-import 'package:feedtech/services/firebase_service.dart';
-import 'package:feedtech/services/push_service.dart';
-import 'package:feedtech/services/queries.dart';
-import 'package:feedtech/shared/constants/app_theme.dart';
-import 'package:feedtech/shared/utils/formatters.dart';
+import 'package:feedtech/features/market/domain/market_rules.dart';
+import 'package:feedtech/features/deals/presentation/deals_screens.dart';
+import 'package:feedtech/features/home/presentation/home_screens.dart';
+import 'package:feedtech/features/market/presentation/market_screens.dart';
+import 'package:feedtech/features/deals/presentation/my_orders_screen.dart';
+import 'package:feedtech/features/profile/presentation/profile_screens.dart';
+import 'package:feedtech/features/requests/presentation/requests_screens.dart';
+import 'package:feedtech/core/widgets/feedback.dart';
+import 'package:feedtech/core/widgets/info_widgets.dart';
+import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/features/notifications/data/push_service.dart';
+import 'package:feedtech/core/data/queries.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/core/utils/formatters.dart';
 
 const _icons = {
   'request': Symbols.campaign_rounded,

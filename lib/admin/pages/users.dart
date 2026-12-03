@@ -12,9 +12,9 @@ import 'package:feedtech/admin/pages/subscribers.dart';
 import 'package:feedtech/admin/pages/verification.dart';
 import 'package:feedtech/admin/stats.dart';
 import 'package:feedtech/admin/ui.dart';
-import 'package:feedtech/services/verification_service.dart' show PapersStatus, papersStatus;
-import 'package:feedtech/shared/constants/egypt_places.dart';
-import 'package:feedtech/shared/utils/formatters.dart' show perTon, tons;
+import 'package:feedtech/features/profile/data/verification_service.dart' show PapersStatus, papersStatus;
+import 'package:feedtech/core/constants/egypt_places.dart';
+import 'package:feedtech/core/utils/formatters.dart' show perTon, tons;
 
 class UsersPage extends StatefulWidget {
   const UsersPage({super.key});

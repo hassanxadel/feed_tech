@@ -5,9 +5,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/presentation/widgets/feedback.dart';
-import 'package:feedtech/shared/constants/app_theme.dart';
-import 'package:feedtech/shared/utils/formatters.dart';
+import 'package:feedtech/core/widgets/feedback.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/core/utils/formatters.dart';
 
 typedef Series = List<(DateTime, int)>;
 

@@ -4,8 +4,8 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:feedtech/services/app_services.dart';
-import 'package:feedtech/services/firebase_service.dart';
+import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/core/data/firebase.dart';
 
 /// Best effort: a storage problem must never break a form, so failures are only reported.
 class Drafts {

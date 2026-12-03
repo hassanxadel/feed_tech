@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/models/me.dart';
-import 'package:feedtech/presentation/screens/ads/ads_screens.dart';
-import 'package:feedtech/presentation/screens/deals/deals_screens.dart';
-import 'package:feedtech/presentation/screens/home/home_screens.dart';
-import 'package:feedtech/presentation/screens/requests/requests_screens.dart';
-import 'package:feedtech/presentation/widgets/feedback.dart';
-import 'package:feedtech/presentation/widgets/ios.dart';
-import 'package:feedtech/services/firebase_service.dart';
-import 'package:feedtech/services/queries.dart';
-import 'package:feedtech/shared/utils/formatters.dart';
+import 'package:feedtech/features/profile/domain/me.dart';
+import 'package:feedtech/features/market/presentation/my_ads_screens.dart';
+import 'package:feedtech/features/deals/presentation/deals_screens.dart';
+import 'package:feedtech/features/home/presentation/home_screens.dart';
+import 'package:feedtech/features/requests/presentation/requests_screens.dart';
+import 'package:feedtech/core/widgets/feedback.dart';
+import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/core/data/queries.dart';
+import 'package:feedtech/core/utils/formatters.dart';
 
 /// "طلباتي": requests, offers, negotiations and orders in one place; the seller's own ads in "إعلاناتي".
 class MyOrdersScreen extends StatefulWidget {

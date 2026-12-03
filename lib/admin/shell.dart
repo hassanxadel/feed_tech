@@ -20,8 +20,8 @@ import 'package:feedtech/admin/pages/users.dart';
 import 'package:feedtech/admin/pages/verification.dart';
 import 'package:feedtech/admin/stats.dart';
 import 'package:feedtech/admin/ui.dart';
-import 'package:feedtech/presentation/widgets/app_logo.dart';
-import 'package:feedtech/services/app_services.dart' show AppEnv;
+import 'package:feedtech/core/widgets/app_logo.dart';
+import 'package:feedtech/core/env/app_env.dart' show AppEnv;
 
 class AdminApp extends StatelessWidget {
   const AdminApp({super.key});

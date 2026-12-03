@@ -7,9 +7,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 
-import 'package:feedtech/models/me.dart';
-import 'package:feedtech/services/app_services.dart';
-import 'package:feedtech/services/firebase_service.dart';
+import 'package:feedtech/features/profile/domain/me.dart';
+import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/core/data/firebase.dart';
 
 class Push {
   static final _m = FirebaseMessaging.instance;

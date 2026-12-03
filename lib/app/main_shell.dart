@@ -3,15 +3,15 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/presentation/screens/home/home_screens.dart';
-import 'package:feedtech/presentation/screens/market/market_screens.dart';
-import 'package:feedtech/presentation/screens/my_orders/my_orders_screen.dart';
-import 'package:feedtech/presentation/screens/profile/profile_screens.dart';
-import 'package:feedtech/presentation/widgets/feedback.dart';
-import 'package:feedtech/presentation/widgets/ios.dart';
-import 'package:feedtech/services/firebase_service.dart';
-import 'package:feedtech/services/queries.dart';
-import 'package:feedtech/shared/constants/app_theme.dart';
+import 'package:feedtech/features/home/presentation/home_screens.dart';
+import 'package:feedtech/features/market/presentation/market_screens.dart';
+import 'package:feedtech/features/deals/presentation/my_orders_screen.dart';
+import 'package:feedtech/features/profile/presentation/profile_screens.dart';
+import 'package:feedtech/core/widgets/feedback.dart';
+import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/core/data/queries.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
 
 /// The open tab (0 home, 1 market, 2 طلباتي, 3 حسابي). Home links ("عرض الكل") switch tabs through it.
 final shellTab = ValueNotifier<int>(0);

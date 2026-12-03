@@ -1,18 +1,18 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-import 'package:feedtech/models/commodity.dart';
-import 'package:feedtech/models/me.dart';
-import 'package:feedtech/presentation/screens/auth/auth_screens.dart';
-import 'package:feedtech/presentation/screens/home/home_screens.dart';
-import 'package:feedtech/presentation/screens/main_shell.dart';
-import 'package:feedtech/presentation/screens/notifications/notifications_screen.dart';
-import 'package:feedtech/presentation/screens/profile/profile_screens.dart';
-import 'package:feedtech/presentation/widgets/feedback.dart';
-import 'package:feedtech/services/account_service.dart';
-import 'package:feedtech/services/firebase_service.dart';
-import 'package:feedtech/services/push_service.dart';
-import 'package:feedtech/services/verification_service.dart';
+import 'package:feedtech/features/catalog/domain/product.dart';
+import 'package:feedtech/features/profile/domain/me.dart';
+import 'package:feedtech/features/auth/presentation/auth_screens.dart';
+import 'package:feedtech/features/home/presentation/home_screens.dart';
+import 'package:feedtech/app/main_shell.dart';
+import 'package:feedtech/features/notifications/presentation/notifications_screen.dart';
+import 'package:feedtech/features/profile/presentation/profile_screens.dart';
+import 'package:feedtech/core/widgets/feedback.dart';
+import 'package:feedtech/features/profile/data/account_service.dart';
+import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/features/notifications/data/push_service.dart';
+import 'package:feedtech/features/profile/data/verification_service.dart';
 
 /// Signed out → phone sign-in. Signed in → profile (sign-up if new) → home. Users stay signed in.
 class AuthGate extends StatelessWidget {
