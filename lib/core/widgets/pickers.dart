@@ -4,7 +4,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/features/market/domain/market_rules.dart';
+import 'package:feedtech/core/utils/arabic.dart';
+import 'package:feedtech/features/catalog/presentation/product_style.dart';
 import 'package:feedtech/features/catalog/domain/product.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/ios.dart';
@@ -239,9 +240,8 @@ class _PlacePickerState extends State<_PlacePicker> {
     _search.clear();
   }
 
-  // Search ignores the forms of alef, taa marbuta and alef maqsura, which people type differently.
-  static String _norm(String s) =>
-      s.replaceAll(RegExp('[أإآ]'), 'ا').replaceAll('ة', 'ه').replaceAll('ى', 'ي').trim();
+  // Search ignores the forms of alef, taa marbuta and alef maqsura, diacritics and digits (core/utils/arabic.dart).
+  static String _norm(String s) => normalizeArabic(s);
 
   Widget _row(String title, {String? sub, bool industrial = false, required VoidCallback onTap}) => IosTile(
         title: title,

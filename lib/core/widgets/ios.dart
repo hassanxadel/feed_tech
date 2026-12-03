@@ -495,3 +495,8 @@ class Segments<T extends Object> extends StatelessWidget {
         ),
       );
 }
+
+/// Opens a screen with the iOS slide and swipe-back.
+Future<T?> open<T>(BuildContext context, Widget screen) => Navigator.of(context).push<T>(iosRoute<T>(screen));
+
+Route<T> iosRoute<T>(Widget screen) => CupertinoPageRoute<T>(builder: (_) => screen);

@@ -1,0 +1,62 @@
+// The main forms show a short Arabic error under the field and save nothing until the input is right.
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:feedtech/features/auth/presentation/auth_screens.dart';
+import 'package:feedtech/features/market/presentation/my_ads_screens.dart';
+import 'package:feedtech/features/profile/domain/business.dart';
+import 'package:feedtech/features/requests/presentation/requests_screens.dart';
+
+import 'support/fakes.dart';
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  group('login', () {
+    testWidgets('empty fields: errors under each field, no sign-in', (tester) async {
+      final f = useFakes();
+      await tester.pumpWidget(inApp(const LoginScreen()));
+      await tester.tap(find.text('دخول'));
+      await settle(tester);
+      expect(find.text('من فضلك اكتب رقم الموبايل'), findsOneWidget);
+      expect(find.text('اكتب الرقم السري'), findsOneWidget);
+      expect(f.auth.signIns, isEmpty);
+    });
+
+    testWidgets('Arabic digits and spaces are accepted', (tester) async {
+      final f = useFakes();
+      await tester.pumpWidget(inApp(const LoginScreen()));
+      await tester.enterText(find.byType(TextField).at(0), '٠١٠ ١٢٣٤ ٥٦٧٨');
+      await tester.enterText(find.byType(TextField).at(1), '١٢٣٤٥٦');
+      await tester.tap(find.text('دخول'));
+      await settle(tester);
+      expect(f.auth.signIns, [('+201012345678', '123456')]);
+    });
+
+    testWidgets('a wrong PIN says so in plain words', (tester) async {
+      final f = useFakes()..auth.failWith = const AuthFailure('invalid-credential');
+      await tester.pumpWidget(inApp(const LoginScreen()));
+      await tester.enterText(find.byType(TextField).at(0), '01012345678');
+      await tester.enterText(find.byType(TextField).at(1), '654321');
+      await tester.tap(find.text('دخول'));
+      await settle(tester);
+      expect(find.textContaining('رقم الهاتف أو الرقم السري غير صحيح'), findsOneWidget);
+      expect(f.auth.signIns, isEmpty);
+    });
+  });
+
+  for (final (name, form) in [('buy request', const RequestFlow()), ('product ad', const AdFlow())]) {
+    testWidgets('$name: the first step asks for a product before moving on', (tester) async {
+      final f = useFakes();
+      await tester.pumpWidget(inApp(form));
+      await settle(tester);
+      await tester.tap(find.text('التالي'));
+      await settle(tester);
+      expect(find.text('اختر المنتج أولاً'), findsOneWidget);
+      expect(f.requests.published, isEmpty);
+      expect(f.ads.published, isEmpty);
+    });
+  }
+}

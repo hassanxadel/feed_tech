@@ -3,15 +3,17 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/features/home/presentation/home_screens.dart';
-import 'package:feedtech/features/market/presentation/market_screens.dart';
-import 'package:feedtech/features/deals/presentation/my_orders_screen.dart';
-import 'package:feedtech/features/profile/presentation/profile_screens.dart';
+import 'package:feedtech/app/activity.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/ios.dart';
-import 'package:feedtech/core/data/firebase.dart';
-import 'package:feedtech/core/data/queries.dart';
-import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/core/widgets/motion.dart';
+import 'package:feedtech/features/deals/presentation/my_orders_screen.dart';
+import 'package:feedtech/features/home/presentation/home_screens.dart';
+import 'package:feedtech/features/market/presentation/market_screens.dart';
+import 'package:feedtech/features/profile/domain/business.dart';
+import 'package:feedtech/features/profile/domain/me.dart';
+import 'package:feedtech/features/profile/presentation/profile_screens.dart';
 
 /// The open tab (0 home, 1 market, 2 طلباتي, 3 حسابي). Home links ("عرض الكل") switch tabs through it.
 final shellTab = ValueNotifier<int>(0);
@@ -19,7 +21,7 @@ final shellTab = ValueNotifier<int>(0);
 /// The signed-in app: four tabs in an iOS tab bar. Detail screens slide over it, with swipe-back.
 class MainShell extends StatelessWidget {
   const MainShell({super.key, required this.profile});
-  final Json profile; // passed so the tabs rebuild when the profile changes
+  final Business profile; // passed so the tabs rebuild when the profile changes
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<int>(
@@ -36,7 +38,7 @@ class MainShell extends StatelessWidget {
               HomeScreen(profile: profile),
               const MarketScreen(),
               const MyOrdersScreen(),
-              ProfileScreen(uid: myUid),
+              ProfileScreen(uid: Me.uid),
             ]),
             bottomNavigationBar: _TabBar(tab: tab, onTap: (i) {
               Haptic.select();
@@ -66,14 +68,19 @@ class _TabBar extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Row(children: [
-                  _Item(icon: Symbols.home_rounded, label: 'الرئيسية', selected: tab == 0, onTap: () => onTap(0)),
+                  _Item(
+                      icon: Symbols.home_rounded,
+                      label: 'الرئيسية',
+                      selected: tab == 0,
+                      onTap: () => onTap(0),
+                      badge: const _Count(unread: true)),
                   _Item(icon: Symbols.storefront_rounded, label: 'السوق', selected: tab == 1, onTap: () => onTap(1)),
                   _Item(
                       icon: Symbols.receipt_long_rounded,
                       label: 'طلباتي',
                       selected: tab == 2,
                       onTap: () => onTap(2),
-                      badge: const _WaitingCount()),
+                      badge: const _Count(unread: false)),
                   _Item(icon: Symbols.person_rounded, label: 'حسابي', selected: tab == 3, onTap: () => onTap(3)),
                 ]),
               ),
@@ -107,7 +114,12 @@ class _Item extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: 58),
               child: Column(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
                 Stack(clipBehavior: Clip.none, children: [
-                  Icon(icon, size: 30, color: color, fill: selected ? 1 : 0, weight: selected ? 600 : 400),
+                  AnimatedScale(
+                    scale: selected ? 1.08 : 1,
+                    duration: Motion.of(context, Motion.fast),
+                    curve: Motion.curve,
+                    child: Icon(icon, size: 30, color: color, fill: selected ? 1 : 0, weight: selected ? 600 : 400),
+                  ),
                   if (badge != null) PositionedDirectional(top: -4, start: 18, child: badge!),
                 ]),
                 const SizedBox(height: 2),
@@ -126,26 +138,18 @@ class _Item extends StatelessWidget {
   }
 }
 
-/// What waits for this user: offers to answer, orders to confirm, prices to send.
-class _WaitingCount extends StatelessWidget {
-  const _WaitingCount();
+/// Unread notifications (home tab) or what waits for this user's decision (طلباتي), kept live.
+class _Count extends StatelessWidget {
+  const _Count({required this.unread});
+  final bool unread;
   @override
-  Widget build(BuildContext context) => StreamBuilder(
-        stream: myNegotiations.snapshots(),
-        builder: (context, negos) => StreamBuilder(
-          stream: myOrders.snapshots(),
-          builder: (context, orders) => StreamBuilder(
-            stream: myPriceRequests.snapshots(),
-            builder: (context, quotes) {
-              final n = (negos.data?.docs ?? const []).where((d) => myTurn(d.data())).length +
-                  (orders.data?.docs ?? const [])
-                      .where((o) => o.data()['status'] == 'new' && o.data()['sellerId'] == myUid)
-                      .length +
-                  (quotes.data?.docs ?? const []).where((q) => waitingForMyPrice(q.data())).length;
-              if (n == 0) return const SizedBox();
-              return CountBadge(n);
-            },
-          ),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final a = ActivityScope.of(context);
+    final n = unread ? a.unread : a.waiting;
+    return AnimatedSwitcher(
+      duration: Motion.of(context, Motion.fast),
+      transitionBuilder: (c, anim) => ScaleTransition(scale: anim, child: c),
+      child: n == 0 ? const SizedBox(key: ValueKey(0)) : CountBadge(n, key: ValueKey(n)),
+    );
+  }
 }

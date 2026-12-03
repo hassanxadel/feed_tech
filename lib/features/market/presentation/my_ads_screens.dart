@@ -1,31 +1,33 @@
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/features/market/domain/market_rules.dart';
-import 'package:feedtech/features/catalog/domain/product.dart';
-import 'package:feedtech/features/profile/domain/me.dart';
-import 'package:feedtech/features/home/presentation/home_screens.dart';
-import 'package:feedtech/features/market/presentation/market_screens.dart';
+import 'package:feedtech/app/di.dart';
+import 'package:feedtech/core/constants/app_constants.dart';
+import 'package:feedtech/core/constants/egypt_places.dart';
+import 'package:feedtech/core/data/drafts.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/core/utils/formatters.dart';
+import 'package:feedtech/core/utils/validators.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/info_widgets.dart';
 import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/widgets/motion.dart';
 import 'package:feedtech/core/widgets/photos.dart';
 import 'package:feedtech/core/widgets/pickers.dart';
+import 'package:feedtech/core/widgets/skeleton.dart';
 import 'package:feedtech/core/widgets/step_flow.dart';
-import 'package:feedtech/core/data/drafts.dart';
-import 'package:feedtech/core/data/firebase.dart';
-import 'package:feedtech/features/market/data/market_service.dart';
-import 'package:feedtech/core/data/queries.dart';
-import 'package:feedtech/core/constants/app_constants.dart';
-import 'package:feedtech/core/theme/app_theme.dart';
-import 'package:feedtech/core/constants/egypt_places.dart';
-import 'package:feedtech/core/utils/formatters.dart';
+import 'package:feedtech/features/catalog/domain/product.dart';
+import 'package:feedtech/features/catalog/presentation/product_style.dart';
+import 'package:feedtech/features/market/domain/ad.dart';
+import 'package:feedtech/features/market/domain/market_rules.dart';
+import 'package:feedtech/features/market/domain/use_cases.dart';
+import 'package:feedtech/features/market/presentation/market_screens.dart';
+import 'package:feedtech/features/notifications/presentation/notifications_screen.dart';
+import 'package:feedtech/features/profile/domain/me.dart';
 
 /// Today's average price of a product from live ads (used to pre-fill price steppers).
-Future<int?> marketAverage(String materialId) async {
-  final q = await liveAdsQuery.get();
-  return statsByProduct([for (final a in q.docs) a.data()], DateTime.now())[materialId]?.avg;
-}
+Future<int?> marketAverage(String materialId) async =>
+    statsByProduct(await deps.ads.liveNow(materialId: materialId), DateTime.now())[materialId]?.avg;
 
 /// An example for the free-text specifications, by product family.
 String specsExample(Commodity? c) => switch (c?.icon) {
@@ -40,7 +42,7 @@ String specsExample(Commodity? c) => switch (c?.icon) {
 /// packaging and payment → place → review with photos. Publishing starts the ad's 24 hours.
 class AdFlow extends StatefulWidget {
   const AdFlow({super.key, this.edit});
-  final Doc? edit;
+  final Ad? edit;
   @override
   State<AdFlow> createState() => _AdFlowState();
 }
@@ -48,25 +50,25 @@ class AdFlow extends StatefulWidget {
 class _AdFlowState extends State<AdFlow> with DraftForm {
   bool _busy = false;
   int? _avg;
-  Json? get _e => widget.edit?.data();
+  Ad? get _e => widget.edit;
   @override
-  String get draftKey => widget.edit == null ? 'ad' : 'ad:${widget.edit!.id}';
+  String get draftKey => _e == null ? 'ad' : 'ad:${_e!.id}';
   @override
-  Json defaults() => {
-        'materialId': _e?['materialId'],
-        'origin': _e?['origin'],
-        'specs': specsText(_e?['specs']),
-        'qty': ((_e?['qty'] ?? 100) as num).toInt(),
-        'minOrder': ((_e?['minOrder'] ?? 10) as num).toInt(),
-        'price': (_e?['price'] as num?)?.toInt(),
-        'hidePrice': _e?['hidePrice'] == true,
-        'packaging': _e?['packaging'] ?? 'bulk',
-        'deliveryDays': ((_e?['deliveryDays'] ?? 1) as num).toInt(),
-        'area': _e?['area'] ?? Me.area,
-        'gov': _e?['gov'] ?? Me.gov,
-        'payments': List<String>.from((_e?['payments'] ?? const ['cash']) as List),
-        'photos': List<String>.from((_e?['photos'] ?? const []) as List),
-        'notes': _e?['notes'] ?? '',
+  Map<String, dynamic> defaults() => {
+        'materialId': _e?.materialId,
+        'origin': _e?.origin,
+        'specs': _e?.specs ?? '',
+        'qty': _e?.qty ?? 100,
+        'minOrder': _e?.minOrder ?? 10,
+        'price': _e?.price,
+        'hidePrice': _e != null && _e!.price == null,
+        'packaging': _e?.packaging ?? 'bulk',
+        'deliveryDays': _e?.deliveryDays ?? 1,
+        'area': _e?.area ?? Me.area,
+        'gov': _e?.gov ?? Me.gov,
+        'payments': _e?.payments ?? const ['cash'],
+        'photos': _e?.photos ?? const <String>[],
+        'notes': _e?.notes ?? '',
       };
 
   Commodity? get _c => v['materialId'] == null ? null : Catalog.byId(v['materialId'] as String);
@@ -83,16 +85,36 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
       ];
   String get _now => _steps[(step - 1).clamp(0, _steps.length - 1)];
 
+  AdInput get _input => AdInput(
+        materialId: v['materialId'] as String? ?? '',
+        origin: v['origin'] as String?,
+        specs: (v['specs'] as String).trim(),
+        packaging: v['packaging'] as String? ?? '',
+        qty: v['qty'] as int,
+        minOrder: v['minOrder'] as int,
+        price: v['hidePrice'] == true ? null : v['price'] as int?,
+        payments: List<String>.from(v['payments'] as List),
+        deliveryDays: v['packaging'] == 'delivered' ? v['deliveryDays'] as int : 0,
+        photos: List<String>.from(v['photos'] as List),
+        notes: (v['notes'] as String).trim(),
+        area: v['area'] as String? ?? '',
+        gov: v['gov'] as String? ?? '',
+      );
+
   Future<void> _next() async {
     final problem = switch (_now) {
       'product' => _c == null ? 'اختر المنتج أولاً' : null,
       'origin' => v['origin'] == null ? 'اختر المنشأ أو النوع' : null,
-      'minOrder' => (v['minOrder'] as int) > (v['qty'] as int) ? 'أقل كمية للطلب يجب ألا تزيد عن الكمية المتاحة' : null,
+      'specs' => Validate.text(v['specs'] as String, max: Limits.specs),
+      'qty' => Validate.tons(v['qty'] as int),
+      'minOrder' => Validate.number(v['minOrder'] as int,
+          empty: 'من فضلك أدخل أقل كمية للطلب', max: v['qty'] as int, unit: 'طن'),
+      'price' => v['hidePrice'] == true ? null : Validate.price(v['price'] as int?),
       'terms' => (v['payments'] as List).isEmpty ? 'اختر طريقة دفع واحدة على الأقل' : null,
       'place' => (v['area'] as String? ?? '').isEmpty ? 'اختر مكان البضاعة' : null,
-      _ => null,
+      _ => _input.problem(),
     };
-    if (problem != null) return showProblem(context, problem);
+    if (fail(problem)) return;
     if (_now == 'product') {
       _avg = await marketAverage(_c!.id);
       if (!mounted) return;
@@ -101,23 +123,25 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
     if (step < _steps.length) return go(step + 1);
     setState(() => _busy = true);
     String? id;
-    final ok = await attempt(context, () async => id = await publishAd(v, editId: widget.edit?.id));
+    final ok = await attempt(context, () async => id = await PublishAd(deps.ads)(_input, editId: _e?.id));
     if (!mounted) return;
     setState(() => _busy = false);
     if (!ok) return;
     Drafts.clear(draftKey);
-    if (widget.edit != null) {
+    if (_e != null) {
       showDone(context, 'تم حفظ التعديلات، والإعلان ظاهر 24 ساعة');
       return Navigator.pop(context);
     }
-    Navigator.of(context).pushReplacement(MaterialPageRoute(
-      builder: (_) => DoneScreen(
+    replaceWith(
+      context,
+      DoneScreen(
         title: 'تم نشر إعلانك',
         text: 'يظهر إعلانك في السوق 24 ساعة. جدّده أو حدّث سعره من "إعلاناتي" ليبقى ظاهراً.',
         primary: 'عرض إعلانك',
-        onPrimary: (c) => Navigator.of(c).pushReplacement(MaterialPageRoute(builder: (_) => AdScreen(id: id!))),
+        onPrimary: (c) => replaceWith(c, AdScreen(id: id!)),
       ),
-    ));
+    );
+    askForNotifications(context);
   }
 
   /// Hiding the price is allowed, after a friendly word on why showing it works better.
@@ -143,18 +167,21 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
   Widget build(BuildContext context) {
     final c = _c;
     final last = step == _steps.length;
+    final photos = v['photos'] as List;
     return StepFlow(
-      title: widget.edit == null ? 'اعرض بضاعتك' : 'تعديل الإعلان',
+      title: _e == null ? 'اعرض بضاعتك' : 'تعديل الإعلان',
       step: step,
       total: _steps.length,
       busy: _busy,
       banner: restoredBanner,
-      nextLabel: last ? (widget.edit == null ? 'انشر الإعلان' : 'احفظ التعديلات') : 'التالي',
+      error: error,
+      errorTick: errorTick,
+      nextLabel: last ? (_e == null ? 'انشر الإعلان' : 'احفظ التعديلات') : 'التالي',
       onNext: _next,
       onBack: back,
       child: switch (_now) {
         'product' => Column(children: [
-            const Ask('ماذا تبيع؟', hint: 'اختر المنتج'),
+            const Ask('ماذا تبيع؟ *', hint: 'اختر المنتج'),
             ProductGrid(
               selected: v['materialId'] as String?,
               onSelect: (id) {
@@ -166,7 +193,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
             ),
           ]),
         'origin' => Column(children: [
-            Ask('ما منشأ ${c!.name}؟', hint: 'اختر المنشأ أو النوع الفعلي لبضاعتك'),
+            Ask('ما منشأ ${c!.name}؟ *', hint: 'اختر المنشأ أو النوع الفعلي لبضاعتك'),
             Options<String>(
               items: [for (final o in c.origins) Opt(o, o)],
               selected: v['origin'] as String?,
@@ -179,42 +206,45 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
               key: ValueKey('specs$restored'),
               initialValue: v['specs'] as String,
               maxLines: 4,
-              maxLength: 300,
+              maxLength: Limits.specs,
               style: tt(context).titleSmall,
               decoration: InputDecoration(hintText: specsExample(c)),
               onChanged: (t) => set('specs', t),
             ),
           ]),
         'qty' => Column(children: [
-            const Ask('كم طناً متاحاً للبيع؟'),
+            const Ask('كم طناً متاحاً للبيع؟ *'),
             NumberStepper(
               value: v['qty'] as int,
               step: 25,
               min: 1,
+              max: Limits.maxTons,
               unit: 'طن',
               quick: const [50, 100, 200, 500],
               onChanged: (x) => set('qty', x),
             ),
           ]),
         'minOrder' => Column(children: [
-            const Ask('ما أقل كمية تبيعها في الطلب الواحد؟'),
+            const Ask('ما أقل كمية تبيعها في الطلب الواحد؟ *'),
             NumberStepper(
               value: v['minOrder'] as int,
               step: 5,
               min: 1,
+              max: v['qty'] as int,
               unit: 'طن',
               quick: const [5, 10, 25, 50],
               onChanged: (x) => set('minOrder', x),
             ),
           ]),
         'price' => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Ask('كم سعر الطن؟',
+            Ask('كم سعر الطن؟ *',
                 hint: _avg == null ? 'السعر بالجنيه للطن' : 'متوسط سعر ${c!.name} في السوق اليوم ${perTon(_avg!)}'),
             if (v['hidePrice'] != true)
               NumberStepper(
                 value: (v['price'] ?? 20000) as int,
                 step: 50,
-                min: 100,
+                min: Limits.minPrice,
+                max: Limits.maxPrice,
                 unit: 'جنيه للطن',
                 quick: const [-500, -100, 100, 500],
                 quickRelative: true,
@@ -224,8 +254,10 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(color: C.goldBg, borderRadius: BorderRadius.circular(16)),
-                child: Text('سيظهر إعلانك بعبارة "السعر عند الطلب". عندما يطلب مشترٍ السعر يصلك تنبيه، '
-                    'وترسل له سعره فلا يراه غيره.', style: tt(context).bodyMedium?.copyWith(color: C.goldInk)),
+                child: Text(
+                    'سيظهر إعلانك بعبارة "السعر عند الطلب". عندما يطلب مشترٍ السعر يصلك تنبيه، '
+                    'وترسل له سعره فلا يراه غيره.',
+                    style: tt(context).bodyMedium?.copyWith(color: C.goldInk)),
               ),
             const SizedBox(height: 16),
             Section(inset: 66, children: [
@@ -239,7 +271,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
             ]),
           ]),
         'terms' => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Ask('التعبئة والتسليم والدفع'),
+            const Ask('التعبئة والتسليم والدفع *'),
             Options<String>(
               items: [for (final p in packagings.entries) Opt(p.key, p.value.label, sub: p.value.sub, icon: p.value.icon)],
               selected: v['packaging'] as String?,
@@ -273,7 +305,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
             ]),
           ]),
         'place' => Column(children: [
-            const Ask('أين البضاعة؟', hint: 'المكان الذي تخرج منه البضاعة أو يستلم منه المشتري'),
+            const Ask('أين البضاعة؟ *', hint: 'المكان الذي تخرج منه البضاعة أو يستلم منه المشتري'),
             PlaceTile(
               city: v['area'] as String?,
               gov: v['gov'] as String?,
@@ -287,23 +319,21 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
         _ => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Ask('راجع إعلانك', hint: 'يمكنك إضافة صور للبضاعة (اختياري)'),
             Panel(
-                child: Column(children: [
-                  InfoRow(commodityIcon(c!.icon), 'المنتج', '${c.name}${v['origin'] == null ? '' : ' · ${v['origin']}'}'),
-                  if ((v['specs'] as String).trim().isNotEmpty)
-                    InfoRow(Symbols.science_rounded, 'المواصفات', (v['specs'] as String).trim()),
-                  InfoRow(Symbols.sell_rounded, 'السعر',
-                      v['hidePrice'] == true ? 'السعر عند الطلب' : perTon(v['price'] as int)),
-                  InfoRow(Symbols.inventory_2_rounded, 'الكمية',
-                      '${tons(v['qty'] as int)} · أقل طلب ${tons(v['minOrder'] as int)}'),
-                  InfoRow(Symbols.local_shipping_rounded, 'التعبئة والتسليم', packagingLabel(v['packaging'])),
-                  InfoRow(Symbols.location_on_rounded, 'المكان', placeLabel(v['area'] as String?, v['gov'] as String?)),
-                ]),
+              child: Column(children: [
+                InfoRow(commodityIcon(c!.icon), 'المنتج', '${c.name}${v['origin'] == null ? '' : ' · ${v['origin']}'}'),
+                if ((v['specs'] as String).trim().isNotEmpty)
+                  InfoRow(Symbols.science_rounded, 'المواصفات', (v['specs'] as String).trim()),
+                InfoRow(Symbols.sell_rounded, 'السعر', v['hidePrice'] == true ? 'السعر عند الطلب' : perTon(v['price'] as int)),
+                InfoRow(Symbols.inventory_2_rounded, 'الكمية', '${tons(v['qty'] as int)} · أقل طلب ${tons(v['minOrder'] as int)}'),
+                InfoRow(Symbols.local_shipping_rounded, 'التعبئة والتسليم', packagingLabel(v['packaging'])),
+                InfoRow(Symbols.location_on_rounded, 'المكان', placeLabel(v['area'] as String?, v['gov'] as String?)),
+              ]),
             ),
             const SizedBox(height: 16),
-            Text('صور البضاعة', style: tt(context).titleMedium),
+            Text('صور البضاعة (حتى ${Limits.maxPhotos})', style: tt(context).titleMedium),
             const SizedBox(height: 8),
             Wrap(spacing: 10, runSpacing: 10, children: [
-              for (final p in v['photos'] as List)
+              for (final p in photos)
                 Stack(children: [
                   PhotoBox(p as String, size: 100),
                   PositionedDirectional(
@@ -313,15 +343,15 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
                       tooltip: 'احذف الصورة',
                       style: IconButton.styleFrom(backgroundColor: C.red),
                       icon: const Icon(Symbols.close_rounded),
-                      onPressed: () => set('photos', List<String>.from(v['photos'] as List)..remove(p)),
+                      onPressed: () => set('photos', List<String>.from(photos)..remove(p)),
                     ),
                   ),
                 ]),
-              if ((v['photos'] as List).length < 4)
+              if (photos.length < Limits.maxPhotos)
                 InkWell(
                   onTap: () async {
                     final id = await addPhoto(context);
-                    if (id != null) set('photos', [...v['photos'] as List, id]);
+                    if (id != null) set('photos', [...photos, id]);
                   },
                   child: const PhotoBox(null, size: 100, icon: Symbols.add_a_photo_rounded, label: 'أضف صورة'),
                 ),
@@ -331,7 +361,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
               key: ValueKey('notes$restored'),
               initialValue: v['notes'] as String,
               maxLines: 3,
-              maxLength: 500,
+              maxLength: Limits.notes,
               decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)'),
               onChanged: (t) => set('notes', t),
             ),
@@ -342,41 +372,41 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
 }
 
 /// Change (or confirm) an ad's price and quantity; this also renews the ad for 24 hours.
-Future<void> updatePriceSheet(BuildContext context, Doc ad) async {
-  final a = ad.data()!;
-  var price = priceOf(a) ?? 20000, qty = (a['qty'] as num).toInt();
+Future<void> updatePriceSheet(BuildContext context, Ad ad) async {
+  var price = ad.price ?? 20000, qty = ad.qty;
   final saved = await showSheet<bool>(
     context,
-    title: 'سعر ${Catalog.byId(a['materialId'] as String).name} اليوم',
+    title: 'سعر ${Catalog.nameOf(ad.materialId)} اليوم',
     builder: (c) => StatefulBuilder(
       builder: (c, setSheet) => ListView(padding: const EdgeInsets.symmetric(horizontal: 16), shrinkWrap: true, children: [
-            Text('الحفظ يجدد الإعلان 24 ساعة، حتى لو لم يتغير السعر.', style: tt(c).bodySmall),
-            const SizedBox(height: 12),
-            NumberStepper(
-              value: price,
-              step: 50,
-              min: 100,
-              unit: 'جنيه للطن',
-              quick: const [-500, -100, 100, 500],
-              quickRelative: true,
-              onChanged: (x) => setSheet(() => price = x),
-            ),
-            const SizedBox(height: 16),
-            Text('الكمية المتاحة', style: tt(c).titleMedium),
-            NumberStepper(value: qty, step: 25, min: 1, unit: 'طن', onChanged: (x) => setSheet(() => qty = x)),
-          ]),
+        Text('الحفظ يجدد الإعلان 24 ساعة، حتى لو لم يتغير السعر.', style: tt(c).bodySmall),
+        const SizedBox(height: 12),
+        NumberStepper(
+          value: price,
+          step: 50,
+          min: Limits.minPrice,
+          max: Limits.maxPrice,
+          unit: 'جنيه للطن',
+          quick: const [-500, -100, 100, 500],
+          quickRelative: true,
+          onChanged: (x) => setSheet(() => price = x),
+        ),
+        const SizedBox(height: 16),
+        Text('الكمية المتاحة', style: tt(c).titleMedium),
+        NumberStepper(value: qty, step: 25, min: 1, max: Limits.maxTons, unit: 'طن', onChanged: (x) => setSheet(() => qty = x)),
+      ]),
     ),
     action: (c) => FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('احفظ وجدد الإعلان')),
   );
   if (saved != true || !context.mounted) return;
-  if (await attempt(context, () => refreshAd(ad, price: price, qty: qty)) && context.mounted) {
+  if (await attempt(context, () => RenewAd(deps.ads)(ad, price: price, qty: qty)) && context.mounted) {
     showDone(context, 'تم تحديث السعر، والإعلان ظاهر 24 ساعة');
   }
 }
 
 /// One tap: the ad shows again for 24 hours at the same price.
-Future<void> renewAd(BuildContext context, Doc ad) async {
-  if (await attempt(context, () => refreshAd(ad)) && context.mounted) {
+Future<void> renewAd(BuildContext context, Ad ad) async {
+  if (await attempt(context, () => RenewAd(deps.ads)(ad)) && context.mounted) {
     showDone(context, 'تم تجديد الإعلان. يظهر في السوق 24 ساعة');
   }
 }
@@ -386,16 +416,16 @@ Future<void> renewAd(BuildContext context, Doc ad) async {
 class MyAdsTab extends StatelessWidget {
   const MyAdsTab({super.key});
   @override
-  Widget build(BuildContext context) => Live(myAdsQuery, builder: (context, ads) {
-        return Live(myPriceRequests, loading: const SizedBox(), builder: (context, reqs) {
-          final waiting = newest(reqs.where((r) => waitingForMyPrice(r.data())), 'askedAt');
+  Widget build(BuildContext context) => Live<List<Ad>>(deps.ads.watchBySeller(Me.uid), builder: (context, ads) {
+        return Live<List<PriceRequest>>(deps.ads.watchMyPriceRequests(), loading: const SizedBox(), builder: (context, reqs) {
+          final waiting = reqs.where((r) => r.waitingFor(Me.uid)).toList()..sort((a, b) => b.askedAt.compareTo(a.askedAt));
           final now = DateTime.now();
-          // Active ads first (soonest to expire on top), then expired ones.
+          // Active ads first (soonest to expire on top), then expired ones (latest first).
           final list = ads.toList()
             ..sort((a, b) {
-              final la = isLive(a.data(), now), lb = isLive(b.data(), now);
+              final la = a.isLiveAt(now), lb = b.isLiveAt(now);
               if (la != lb) return la ? -1 : 1;
-              return expiryOf(a.data()).compareTo(expiryOf(b.data())) * (la ? 1 : -1);
+              return a.expiresAt.compareTo(b.expiresAt) * (la ? 1 : -1);
             });
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (list.isNotEmpty) ...[
@@ -413,8 +443,8 @@ class MyAdsTab extends StatelessWidget {
                   IosTile(
                     icon: Symbols.request_quote_rounded,
                     iconColor: C.goldInk,
-                    title: r.data()['buyerCompany'] as String,
-                    subtitle: 'يطلب سعر ${Catalog.byId(r.data()['materialId'] as String).name} · ${ago(timeOf(r.data()['askedAt']))}',
+                    title: r.buyerCompany,
+                    subtitle: 'يطلب سعر ${Catalog.nameOf(r.materialId)} · ${ago(r.askedAt)}',
                     badge: 1,
                     onTap: () => open(context, PriceRequestScreen(id: r.id)),
                   ),
@@ -430,44 +460,40 @@ class MyAdsTab extends StatelessWidget {
             else ...[
               Text('يظهر الإعلان في السوق 24 ساعة. جدّده أو حدّث سعره ليبقى ظاهراً.', style: tt(context).bodySmall),
               const SizedBox(height: 10),
-              for (final d in list) AdCard(id: d.id, ad: d.data(), extra: _MyAdActions(d)),
+              for (final (i, a) in list.indexed)
+                EnterAnimation(key: ValueKey(a.id), index: i, child: AdCard(ad: a, extra: _MyAdActions(a))),
             ],
           ]);
         });
-      });
+      }, loading: const SkeletonList());
 }
 
 class _MyAdActions extends StatelessWidget {
-  const _MyAdActions(this.d);
-  final QDoc d;
+  const _MyAdActions(this.ad);
+  final Ad ad;
   @override
   Widget build(BuildContext context) {
-    final a = d.data();
-    final live = isLive(a, DateTime.now());
-    final hidden = priceOf(a) == null;
+    final live = ad.isLiveAt(DateTime.now());
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (live && !hidden)
-        FilledButton.icon(
-            onPressed: () => updatePriceSheet(context, d), icon: const Icon(Symbols.edit_rounded), label: const Text('تحديث السعر'))
+      if (live && !ad.hidePrice)
+        ActionButton(onPressed: () => updatePriceSheet(context, ad), icon: Symbols.edit_rounded, label: 'تحديث السعر')
       else
-        FilledButton.icon(
-            onPressed: () => renewAd(context, d), icon: const Icon(Symbols.refresh_rounded), label: const Text('تجديد الإعلان 24 ساعة')),
+        ActionButton(onPressed: () => renewAd(context, ad), icon: Symbols.refresh_rounded, label: 'تجديد الإعلان 24 ساعة'),
       const SizedBox(height: 8),
       Row(children: [
         Expanded(
           child: OutlinedButton.icon(
-              onPressed: () => open(context, AdFlow(edit: d)), icon: const Icon(Symbols.tune_rounded), label: const Text('تعديل')),
+              onPressed: () => open(context, AdFlow(edit: ad)), icon: const Icon(Symbols.tune_rounded), label: const Text('تعديل')),
         ),
         const SizedBox(width: 8),
         Expanded(
           child: OutlinedButton.icon(
             style: OutlinedButton.styleFrom(foregroundColor: C.red, backgroundColor: C.redBg),
             onPressed: () async {
-              final yes = await confirm(context, 'هل تريد حذف هذا الإعلان نهائياً؟ لا يمكن التراجع عن الحذف.',
-                  yes: 'نعم، احذفه');
-              if (!yes) return;
-              if (!context.mounted) return;
-              if (await attempt(context, () => deleteAd(d)) && context.mounted) showDone(context, 'تم حذف الإعلان');
+              final yes =
+                  await confirm(context, 'هل تريد حذف هذا الإعلان نهائياً؟ لا يمكن التراجع عن الحذف.', yes: 'نعم، احذفه');
+              if (!yes || !context.mounted) return;
+              if (await attempt(context, () => deps.ads.delete(ad)) && context.mounted) showDone(context, 'تم حذف الإعلان');
             },
             icon: const Icon(Symbols.delete_rounded),
             label: const Text('حذف'),
@@ -478,7 +504,11 @@ class _MyAdActions extends StatelessWidget {
   }
 }
 
-/// Shown after publishing something: a clear confirmation and what happens next.
+/// Replaces the current screen (the finished form) with [screen], sliding in the iOS way.
+Future<T?> replaceWith<T>(BuildContext context, Widget screen) =>
+    Navigator.of(context).pushReplacement<T, void>(iosRoute<T>(screen));
+
+/// Shown after publishing something: a check mark that draws itself, and what happens next.
 class DoneScreen extends StatelessWidget {
   const DoneScreen(
       {super.key, required this.title, required this.text, required this.primary, required this.onPrimary, this.child});
@@ -492,9 +522,9 @@ class DoneScreen extends StatelessWidget {
         leading: const SizedBox(), // finished: no way back into the form
         padding: const EdgeInsets.fromLTRB(20, 28, 20, 32),
         children: [
-          const Icon(Symbols.check_circle_rounded, color: C.green, size: 96, fill: 1),
-          const SizedBox(height: 8),
-          Text(title, style: tt(context).headlineMedium, textAlign: TextAlign.center),
+          const Center(child: SuccessCheck(size: 104)),
+          const SizedBox(height: 16),
+          Semantics(liveRegion: true, child: Text(title, style: tt(context).headlineMedium, textAlign: TextAlign.center)),
           const SizedBox(height: 8),
           Text(text, style: tt(context).bodyLarge, textAlign: TextAlign.center),
           const SizedBox(height: 20),

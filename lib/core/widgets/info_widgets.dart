@@ -6,7 +6,8 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:feedtech/features/market/domain/market_rules.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/ios.dart';
-import 'package:feedtech/features/profile/data/verification_service.dart';
+import 'package:feedtech/features/market/domain/ad.dart';
+import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
 import 'package:feedtech/core/utils/formatters.dart';
 
@@ -96,15 +97,15 @@ class Pill extends StatelessWidget {
 /// When an ad was posted, and (for its owner) how long it stays in the market.
 class AdTime extends StatelessWidget {
   const AdTime(this.ad, {super.key, this.owner = false});
-  final Map ad;
+  final Ad ad;
   final bool owner;
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    if (!isLive(ad, now)) {
+    if (!ad.isLiveAt(now)) {
       return const Pill('منتهي · لا يظهر في السوق', icon: Symbols.timer_off_rounded, color: C.red, bg: C.redBg);
     }
-    final end = expiryOf(ad);
+    final end = ad.expiresAt;
     if (owner) {
       final soon = end.difference(now) <= expiryWarning;
       return Pill('نشط · ${timeLeft(end)}',
@@ -112,7 +113,7 @@ class AdTime extends StatelessWidget {
           color: soon ? C.goldInk : C.green,
           bg: soon ? C.goldBg : C.greenBg);
     }
-    return Text('نُشر ${ago(publishedOf(ad))}', style: tt(context).bodySmall);
+    return Text('نُشر ${ago(ad.publishedAt)}', style: tt(context).bodySmall);
   }
 }
 

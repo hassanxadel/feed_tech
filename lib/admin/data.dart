@@ -10,12 +10,18 @@ import 'package:flutter/foundation.dart';
 import 'package:feedtech/admin/stats.dart';
 import 'package:feedtech/features/catalog/domain/product.dart';
 import 'package:feedtech/core/data/firebase.dart';
-import 'package:feedtech/features/profile/data/verification_service.dart' show papers;
+import 'package:feedtech/features/catalog/data/firebase_catalog_repository.dart';
+import 'package:feedtech/features/profile/domain/business.dart' show papers, PapersStatus;
 import 'package:feedtech/core/constants/app_constants.dart';
 import 'package:feedtech/core/constants/egypt_places.dart';
 
 export 'package:feedtech/core/data/firebase.dart' show db, Json, Doc, QDoc;
-export 'package:feedtech/features/profile/data/verification_service.dart' show papers;
+export 'package:feedtech/features/profile/domain/business.dart' show papers, PapersStatus;
+
+/// A business's papers status from the raw profile and its private review record.
+PapersStatus papersStatus(Json user, Json? review) => user['verified'] == true
+    ? PapersStatus.verified
+    : switch (review?['papers']) { 'sent' => PapersStatus.review, 'rejected' => PapersStatus.rejected, _ => PapersStatus.none };
 
 /// Used only until the owner saves the fee once (tool/admins.mjs also creates settings/app with it).
 const defaultFee = 1800;
@@ -299,7 +305,7 @@ class Snapshot {
   static void forget() => _cache = null;
 
   static Future<Snapshot> _load() async {
-    if (Catalog.all.isEmpty) await Catalog.load();
+    if (Catalog.all.isEmpty) await FirebaseCatalogRepository().load();
     final r = await Future.wait([
       for (final c in ['users', 'subscriptions', 'ads', 'requests', 'negotiations', 'orders', 'moderation'])
         db.collection(c).get(),

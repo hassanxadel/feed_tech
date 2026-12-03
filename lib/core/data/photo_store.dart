@@ -13,7 +13,7 @@ import 'package:feedtech/core/data/firebase.dart';
 final _photoCache = <String, Uint8List>{};
 
 Future<String> savePhoto(Uint8List bytes) async {
-  final ref = await db.collection('photos').add({'owner': myUid, 'data': base64Encode(bytes), 'at': FieldValue.serverTimestamp()});
+  final ref = await db.collection('photos').add({'owner': authUid, 'data': base64Encode(bytes), 'at': FieldValue.serverTimestamp()});
   _photoCache[ref.id] = bytes;
   return ref.id;
 }
