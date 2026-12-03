@@ -55,7 +55,8 @@ class ProfileScreen extends StatelessWidget {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text((u['company'] ?? '') as String, style: tt(context).titleLarge),
                       if (u['verified'] == true) const VerifiedBadge(),
-                      if ((u['name'] ?? '').toString().isNotEmpty) Text(u['name'] as String, style: tt(context).bodyMedium),
+                      if ((u['name'] ?? '').toString().isNotEmpty)
+                        Text(u['name'] as String, style: tt(context).bodyMedium),
                       Text(placeLabel(u['area'] as String?, u['gov'] as String?),
                           style: tt(context).bodyMedium?.copyWith(color: C.muted)),
                     ]),
@@ -64,7 +65,8 @@ class ProfileScreen extends StatelessWidget {
                 const SizedBox(height: 12),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   Pill(kinds[kindOf(u)]!.label, icon: kinds[kindOf(u)]!.icon),
-                  if (((u['years'] ?? 0) as num) > 0) Pill('في السوق منذ ${u['years']} سنة', icon: Symbols.history_edu_rounded),
+                  if (((u['years'] ?? 0) as num) > 0)
+                    Pill('في السوق منذ ${u['years']} سنة', icon: Symbols.history_edu_rounded),
                   for (final m in mats) Pill(Catalog.byId(m).name, icon: commodityIcon(Catalog.byId(m).icon)),
                 ]),
                 if ((u['about'] ?? '').toString().isNotEmpty) ...[
@@ -105,7 +107,11 @@ class ProfileScreen extends StatelessWidget {
                   onTap: () async {
                     final id = await addPhoto(context);
                     if (id == null || !context.mounted) return;
-                    if (await attempt(context, () => doc.reference.update({'gallery': FieldValue.arrayUnion([id])})) &&
+                    if (await attempt(
+                            context,
+                            () => doc.reference.update({
+                                  'gallery': FieldValue.arrayUnion([id])
+                                })) &&
                         context.mounted) {
                       showDone(context, 'تمت إضافة الصورة');
                     }
@@ -145,14 +151,6 @@ class ProfileScreen extends StatelessWidget {
                   onTap: () => open(context, const OrdersScreen()),
                 ),
               ]),
-              if (Verified.isAdmin)
-                Section(header: 'للمسؤولين', inset: 66, children: [
-                  IosTile(
-                    icon: Symbols.fact_check_rounded,
-                    title: 'مراجعة أوراق التوثيق',
-                    onTap: () => open(context, const ReviewPapersScreen()),
-                  ),
-                ]),
               Section(header: 'المساعدة والخصوصية', inset: 66, children: [
                 IosTile(
                   icon: Symbols.privacy_tip_rounded,
@@ -193,7 +191,7 @@ class ProfileScreen extends StatelessWidget {
                     title: 'حذف الحساب',
                     destructive: true,
                     chevron: false,
-                    onTap: () => _deleteAccount(context),
+                    onTap: () => deleteAccountFlow(context),
                   ),
                 ],
               ),
@@ -222,8 +220,13 @@ class ProfileScreen extends StatelessWidget {
                 style: TextButton.styleFrom(foregroundColor: C.red),
                 onPressed: () async {
                   Navigator.pop(c);
-                  if (await confirm(context, 'هل تحذف هذه الصورة؟', destructive: true, yes: 'نعم، احذفها') && context.mounted) {
-                    await attempt(context, () => ownProfile.reference.update({'gallery': FieldValue.arrayRemove([id])}));
+                  if (await confirm(context, 'هل تحذف هذه الصورة؟', destructive: true, yes: 'نعم، احذفها') &&
+                      context.mounted) {
+                    await attempt(
+                        context,
+                        () => ownProfile.reference.update({
+                              'gallery': FieldValue.arrayRemove([id])
+                            }));
                   }
                 },
                 icon: const Icon(Symbols.delete_rounded),
@@ -236,7 +239,8 @@ class ProfileScreen extends StatelessWidget {
 }
 
 /// Asks twice (a warning, then the PIN), then deletes the account and its data.
-Future<void> _deleteAccount(BuildContext context) async {
+/// Asks twice (a confirmation, then the PIN) and deletes the account. Also offered to suspended accounts.
+Future<void> deleteAccountFlow(BuildContext context) async {
   if (!await confirm(
     context,
     'هل تريد حذف حسابك نهائياً؟\nستُحذف بيانات شركتك وإعلاناتك وطلبات الشراء والصور، ولا يمكن استرجاعها.',
@@ -270,7 +274,8 @@ Future<void> _deleteAccount(BuildContext context) async {
         const SizedBox(height: 12),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: C.red),
-          onPressed: () => pin.length == 6 ? Navigator.pop(c, true) : showProblem(c, 'اكتب الرقم السري المكون من 6 أرقام'),
+          onPressed: () =>
+              pin.length == 6 ? Navigator.pop(c, true) : showProblem(c, 'اكتب الرقم السري المكون من 6 أرقام'),
           child: const Text('احذف حسابي نهائياً'),
         ),
       ]),
@@ -292,6 +297,52 @@ Future<void> _deleteAccount(BuildContext context) async {
     showDone(context, 'تم حذف حسابك وبياناتك');
     nav.popUntil((r) => r.isFirst);
   }
+}
+
+/// Shown instead of the app while FeedTech has suspended this business (users/{uid}.suspended, set by the
+/// owner in the admin dashboard). The rules already stop it from posting; this says why and what to do.
+class SuspendedScreen extends StatelessWidget {
+  const SuspendedScreen({super.key});
+  @override
+  Widget build(BuildContext context) => StreamBuilder(
+        // The reason is private to the business and staff (moderation/{uid}).
+        stream: moderationOf(myUid).snapshots(),
+        builder: (context, s) => _page(context, (s.data?.data()?['suspendReason'] ?? '') as String),
+      );
+
+  Widget _page(BuildContext context, String reason) => Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                MessageView(
+                  icon: Symbols.block_rounded,
+                  title: 'تم إيقاف حسابك مؤقتاً',
+                  text: reason.isEmpty ? 'لا يمكنك نشر إعلانات أو طلبات أو عروض الآن.' : 'السبب: $reason',
+                ),
+                Text('للاستفسار أو لإعادة تفعيل الحساب راسلنا على support@feedtech.app',
+                    textAlign: TextAlign.center, style: tt(context).bodyMedium),
+                const SizedBox(height: 24),
+                FilledButton.icon(
+                  onPressed: () async {
+                    await Drafts.clearAll();
+                    await FirebaseAuth.instance.signOut();
+                  },
+                  icon: const Icon(Symbols.logout_rounded),
+                  label: const Text('تسجيل الخروج'),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: C.red),
+                  onPressed: () => deleteAccountFlow(context),
+                  child: const Text('حذف الحساب'),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
 }
 
 /// Edit company info. Saved as a draft while typing, so nothing is lost.
@@ -335,18 +386,20 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
     if ((v['company'] as String).trim().length < 2) return showProblem(context, 'اكتب اسم الشركة');
     if ((v['area'] as String? ?? '').isEmpty) return showProblem(context, 'اختر المحافظة والمدينة');
     setState(() => _busy = true);
-    final ok = await attempt(context, () => db.doc('users/$myUid').update({
-          'company': (v['company'] as String).trim(),
-          'name': (v['name'] as String).trim(),
-          'area': v['area'],
-          'gov': v['gov'],
-          'kind': v['kind'],
-          'role': kinds[v['kind']]!.role,
-          'years': v['years'],
-          'about': (v['about'] as String).trim(),
-          'materials': v['materials'],
-          'logo': v['logo'],
-        }));
+    final ok = await attempt(
+        context,
+        () => db.doc('users/$myUid').update({
+              'company': (v['company'] as String).trim(),
+              'name': (v['name'] as String).trim(),
+              'area': v['area'],
+              'gov': v['gov'],
+              'kind': v['kind'],
+              'role': kinds[v['kind']]!.role,
+              'years': v['years'],
+              'about': (v['about'] as String).trim(),
+              'materials': v['materials'],
+              'logo': v['logo'],
+            }));
     if (!mounted) return;
     setState(() => _busy = false);
     if (!ok) return;
