@@ -174,7 +174,8 @@ class FirebaseDealRepository implements DealRepository {
   @override
   Future<void> moveOrder(Order o, String to) async {
     final ref = _orders.doc(o.id);
-    final b = db.batch()..update(ref, {'status': to, 'updatedAt': FieldValue.serverTimestamp()});
+    // updatedBy tells the other side's notification who moved the order (functions/notify.js).
+    final b = db.batch()..update(ref, {'status': to, 'updatedBy': authUid, 'updatedAt': FieldValue.serverTimestamp()});
     if (to == 'confirmed') b.set(ref.collection('contacts').doc(authUid), {'phone': Me.phone});
     await b.commit();
   }

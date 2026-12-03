@@ -117,7 +117,7 @@ Future<Map<String, String>> loadPhones() async {
 /// "+201000000002" as Egyptians write it: 01000000002.
 String localPhone(String? p) => p == null || p.isEmpty ? '' : (p.startsWith('+20') ? '0${p.substring(3)}' : p);
 
-/// Verify, reject, or remove the badge. The business gets an in-app notification (and a push on Blaze).
+/// Verify, reject, or remove the badge. The business is notified by the server (functions/notify.js).
 /// The badge goes on the public profile; the decision and its reason stay in the private moderation/{uid}.
 Future<void> decidePapers(String uid, String name, {required String action, String reason = ''}) {
   final approve = action == 'verify';
@@ -132,20 +132,6 @@ Future<void> decidePapers(String uid, String name, {required String action, Stri
         'adminLog': log,
       },
       SetOptions(merge: true));
-  b.set(db.collection('notifications').doc(), {
-    'to': uid,
-    'from': Staff.me.uid,
-    'type': approve ? 'verified' : 'papers',
-    'text': switch (action) {
-      'verify' => 'مبروك! تم توثيق حسابك، وأصبحت علامة "موثّق" تظهر بجانب اسمك وعلى إعلاناتك وعروضك',
-      'revoke' => 'أُزيلت علامة "موثّق" من حسابك. السبب: ${reason.trim()}. يمكنك رفع المستندات مرة أخرى من حسابك',
-      _ => 'لم نتمكن من توثيق حسابك. السبب: ${reason.trim()}. أعد رفع المستندات من حسابك',
-    },
-    'kind': 'profile',
-    'target': uid,
-    'read': false,
-    'at': FieldValue.serverTimestamp(),
-  });
   return b.commit();
 }
 

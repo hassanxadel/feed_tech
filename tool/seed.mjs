@@ -84,7 +84,7 @@ async function useRules(content) {
 }
 
 // ── Places: read from the app's own list so there is one source ─────────────
-const placesSrc = readFileSync(join(root, 'lib/shared/constants/egypt_places.dart'), 'utf8');
+const placesSrc = readFileSync(join(root, 'lib/core/constants/egypt_places.dart'), 'utf8');
 const places = {};
 for (const m of placesSrc.matchAll(/'([^']+)':\s*\[([^\]]*)\]/g)) places[m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map((x) => x[1]);
 const govOf = (city) => places[city] ? city : (Object.entries(places).find(([, c]) => c.includes(city))?.[0] ?? '');
