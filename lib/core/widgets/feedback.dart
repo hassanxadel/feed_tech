@@ -7,10 +7,10 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/presentation/widgets/ios.dart';
-import 'package:feedtech/services/app_services.dart';
-import 'package:feedtech/services/firebase_service.dart';
-import 'package:feedtech/shared/constants/app_theme.dart';
+import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
 
 TextTheme tt(BuildContext c) => Theme.of(c).textTheme;
 

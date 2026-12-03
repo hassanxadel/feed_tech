@@ -5,7 +5,7 @@ import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-import 'package:feedtech/services/firebase_service.dart';
+import 'package:feedtech/core/data/firebase.dart';
 
 // shortcut: photos are stored compressed (≤ ~500 KB) in Firestore because the project is on the
 // free Spark plan, where Firebase Storage needs Blaze. Move them to Storage after upgrading.

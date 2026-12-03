@@ -2,13 +2,13 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-import 'package:feedtech/domain/deal_rules.dart';
-import 'package:feedtech/models/commodity.dart';
-import 'package:feedtech/models/me.dart';
-import 'package:feedtech/services/firebase_service.dart';
-import 'package:feedtech/services/notification_service.dart';
-import 'package:feedtech/services/queries.dart';
-import 'package:feedtech/shared/utils/formatters.dart';
+import 'package:feedtech/features/deals/domain/deal_rules.dart';
+import 'package:feedtech/features/catalog/domain/product.dart';
+import 'package:feedtech/features/profile/domain/me.dart';
+import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/features/notifications/data/notification_service.dart';
+import 'package:feedtech/core/data/queries.dart';
+import 'package:feedtech/core/utils/formatters.dart';
 
 /// Opens a negotiation with its first offer (a seller quoting a request, or a buyer offering on an ad).
 Future<String> startNegotiation({

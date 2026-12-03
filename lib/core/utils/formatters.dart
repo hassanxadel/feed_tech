@@ -2,7 +2,7 @@
 
 import 'package:intl/intl.dart';
 
-import 'package:feedtech/domain/market_rules.dart';
+import 'package:feedtech/features/market/domain/market_rules.dart';
 
 final _n = NumberFormat.decimalPattern('en');
 String fmt(num v) => _n.format(v);

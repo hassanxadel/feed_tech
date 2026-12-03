@@ -6,11 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/shared/constants/app_theme.dart';
-import 'package:feedtech/shared/utils/formatters.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/core/utils/formatters.dart';
 
-export 'package:feedtech/shared/constants/app_theme.dart' show C;
-export 'package:feedtech/shared/utils/formatters.dart' show fmt, pct;
+export 'package:feedtech/core/theme/app_theme.dart' show C;
+export 'package:feedtech/core/utils/formatters.dart' show fmt, pct;
 
 TextTheme tt(BuildContext c) => Theme.of(c).textTheme;
 

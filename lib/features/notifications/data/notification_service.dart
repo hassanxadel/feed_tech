@@ -2,7 +2,7 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-import 'package:feedtech/services/firebase_service.dart';
+import 'package:feedtech/core/data/firebase.dart';
 
 void addNotification(WriteBatch b,
     {required String to, required String type, required String text, required String kind, required String target}) {

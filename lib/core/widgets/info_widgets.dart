@@ -3,12 +3,12 @@
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/domain/market_rules.dart';
-import 'package:feedtech/presentation/widgets/feedback.dart';
-import 'package:feedtech/presentation/widgets/ios.dart';
-import 'package:feedtech/services/verification_service.dart';
-import 'package:feedtech/shared/constants/app_theme.dart';
-import 'package:feedtech/shared/utils/formatters.dart';
+import 'package:feedtech/features/market/domain/market_rules.dart';
+import 'package:feedtech/core/widgets/feedback.dart';
+import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/features/profile/data/verification_service.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/core/utils/formatters.dart';
 
 /// A section heading with an optional "عرض الكل" link on the other side.
 class SectionTitle extends StatelessWidget {

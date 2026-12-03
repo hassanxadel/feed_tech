@@ -9,17 +9,17 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:feedtech/domain/market_rules.dart';
-import 'package:feedtech/presentation/screens/ads/ads_screens.dart';
-import 'package:feedtech/presentation/screens/home/home_screens.dart';
-import 'package:feedtech/presentation/screens/main_shell.dart';
-import 'package:feedtech/presentation/screens/prices/prices_screens.dart';
-import 'package:feedtech/presentation/screens/requests/requests_screens.dart';
-import 'package:feedtech/presentation/widgets/feedback.dart';
-import 'package:feedtech/presentation/widgets/ios.dart';
-import 'package:feedtech/services/app_services.dart';
-import 'package:feedtech/services/firebase_service.dart';
-import 'package:feedtech/shared/constants/app_theme.dart';
+import 'package:feedtech/features/market/domain/market_rules.dart';
+import 'package:feedtech/features/market/presentation/my_ads_screens.dart';
+import 'package:feedtech/features/home/presentation/home_screens.dart';
+import 'package:feedtech/app/main_shell.dart';
+import 'package:feedtech/features/prices/presentation/prices_screens.dart';
+import 'package:feedtech/features/requests/presentation/requests_screens.dart';
+import 'package:feedtech/core/widgets/feedback.dart';
+import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
 
 const _panel = Color(0xFF145C33); // deep green: white text on it is 8:1
 

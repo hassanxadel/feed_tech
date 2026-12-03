@@ -13,7 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:feedtech/admin/shell.dart';
 import 'package:feedtech/firebase_options.dart' as test;
 import 'package:feedtech/firebase_options_prod.dart' as prod;
-import 'package:feedtech/services/app_services.dart' show AppEnv;
+import 'package:feedtech/core/env/app_env.dart' show AppEnv;
 
 const _emulator = bool.fromEnvironment('EMULATOR');
 const _recaptchaKey = String.fromEnvironment('RECAPTCHA_KEY');

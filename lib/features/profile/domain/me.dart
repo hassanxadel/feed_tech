@@ -2,9 +2,9 @@
 
 import 'package:firebase_auth/firebase_auth.dart';
 
-import 'package:feedtech/services/firebase_service.dart';
-import 'package:feedtech/shared/constants/app_constants.dart';
-import 'package:feedtech/shared/constants/egypt_places.dart';
+import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/core/constants/app_constants.dart';
+import 'package:feedtech/core/constants/egypt_places.dart';
 
 /// The signed-in business's profile, kept current by the app shell.
 class Me {

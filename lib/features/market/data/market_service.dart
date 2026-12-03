@@ -3,13 +3,13 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-import 'package:feedtech/domain/market_rules.dart';
-import 'package:feedtech/models/commodity.dart';
-import 'package:feedtech/models/me.dart';
-import 'package:feedtech/services/firebase_service.dart';
-import 'package:feedtech/services/notification_service.dart';
-import 'package:feedtech/services/queries.dart';
-import 'package:feedtech/shared/utils/formatters.dart';
+import 'package:feedtech/features/market/domain/market_rules.dart';
+import 'package:feedtech/features/catalog/domain/product.dart';
+import 'package:feedtech/features/profile/domain/me.dart';
+import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/features/notifications/data/notification_service.dart';
+import 'package:feedtech/core/data/queries.dart';
+import 'package:feedtech/core/utils/formatters.dart';
 
 /// Publishes a buyer request and notifies every seller of that product. Returns (id, sellers notified).
 Future<(String, int)> publishRequest(Json v) async {

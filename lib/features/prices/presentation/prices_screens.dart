@@ -4,20 +4,20 @@
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/domain/market_rules.dart';
-import 'package:feedtech/models/commodity.dart';
-import 'package:feedtech/presentation/screens/home/home_screens.dart';
-import 'package:feedtech/presentation/screens/market/market_screens.dart';
-import 'package:feedtech/presentation/widgets/charts.dart';
-import 'package:feedtech/presentation/widgets/feedback.dart';
-import 'package:feedtech/presentation/widgets/info_widgets.dart';
-import 'package:feedtech/presentation/widgets/ios.dart';
-import 'package:feedtech/presentation/widgets/pickers.dart';
-import 'package:feedtech/services/firebase_service.dart';
-import 'package:feedtech/services/price_service.dart';
-import 'package:feedtech/services/queries.dart';
-import 'package:feedtech/shared/constants/app_theme.dart';
-import 'package:feedtech/shared/utils/formatters.dart';
+import 'package:feedtech/features/market/domain/market_rules.dart';
+import 'package:feedtech/features/catalog/domain/product.dart';
+import 'package:feedtech/features/home/presentation/home_screens.dart';
+import 'package:feedtech/features/market/presentation/market_screens.dart';
+import 'package:feedtech/core/widgets/charts.dart';
+import 'package:feedtech/core/widgets/feedback.dart';
+import 'package:feedtech/core/widgets/info_widgets.dart';
+import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/widgets/pickers.dart';
+import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/features/prices/data/price_service.dart';
+import 'package:feedtech/core/data/queries.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/core/utils/formatters.dart';
 
 /// Everything the price views need, built from the live ads and the saved daily averages.
 class _Market {

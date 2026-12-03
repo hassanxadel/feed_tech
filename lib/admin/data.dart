@@ -8,14 +8,14 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:feedtech/admin/stats.dart';
-import 'package:feedtech/models/commodity.dart';
-import 'package:feedtech/services/firebase_service.dart';
-import 'package:feedtech/services/verification_service.dart' show papers;
-import 'package:feedtech/shared/constants/app_constants.dart';
-import 'package:feedtech/shared/constants/egypt_places.dart';
+import 'package:feedtech/features/catalog/domain/product.dart';
+import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/features/profile/data/verification_service.dart' show papers;
+import 'package:feedtech/core/constants/app_constants.dart';
+import 'package:feedtech/core/constants/egypt_places.dart';
 
-export 'package:feedtech/services/firebase_service.dart' show db, Json, Doc, QDoc;
-export 'package:feedtech/services/verification_service.dart' show papers;
+export 'package:feedtech/core/data/firebase.dart' show db, Json, Doc, QDoc;
+export 'package:feedtech/features/profile/data/verification_service.dart' show papers;
 
 /// Used only until the owner saves the fee once (tool/admins.mjs also creates settings/app with it).
 const defaultFee = 1800;

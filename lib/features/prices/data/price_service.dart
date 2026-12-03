@@ -3,8 +3,8 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-import 'package:feedtech/domain/market_rules.dart';
-import 'package:feedtech/services/firebase_service.dart';
+import 'package:feedtech/features/market/domain/market_rules.dart';
+import 'package:feedtech/core/data/firebase.dart';
 
 Query<Json> get pricesQuery => db.collection('prices');
 

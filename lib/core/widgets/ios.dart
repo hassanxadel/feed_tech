@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/shared/constants/app_theme.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
 
 TextTheme _tt(BuildContext c) => Theme.of(c).textTheme;
 

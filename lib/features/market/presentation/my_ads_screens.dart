@@ -1,25 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/domain/market_rules.dart';
-import 'package:feedtech/models/commodity.dart';
-import 'package:feedtech/models/me.dart';
-import 'package:feedtech/presentation/screens/home/home_screens.dart';
-import 'package:feedtech/presentation/screens/market/market_screens.dart';
-import 'package:feedtech/presentation/widgets/feedback.dart';
-import 'package:feedtech/presentation/widgets/info_widgets.dart';
-import 'package:feedtech/presentation/widgets/ios.dart';
-import 'package:feedtech/presentation/widgets/photos.dart';
-import 'package:feedtech/presentation/widgets/pickers.dart';
-import 'package:feedtech/presentation/widgets/step_flow.dart';
-import 'package:feedtech/services/drafts_service.dart';
-import 'package:feedtech/services/firebase_service.dart';
-import 'package:feedtech/services/market_service.dart';
-import 'package:feedtech/services/queries.dart';
-import 'package:feedtech/shared/constants/app_constants.dart';
-import 'package:feedtech/shared/constants/app_theme.dart';
-import 'package:feedtech/shared/constants/egypt_places.dart';
-import 'package:feedtech/shared/utils/formatters.dart';
+import 'package:feedtech/features/market/domain/market_rules.dart';
+import 'package:feedtech/features/catalog/domain/product.dart';
+import 'package:feedtech/features/profile/domain/me.dart';
+import 'package:feedtech/features/home/presentation/home_screens.dart';
+import 'package:feedtech/features/market/presentation/market_screens.dart';
+import 'package:feedtech/core/widgets/feedback.dart';
+import 'package:feedtech/core/widgets/info_widgets.dart';
+import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/widgets/photos.dart';
+import 'package:feedtech/core/widgets/pickers.dart';
+import 'package:feedtech/core/widgets/step_flow.dart';
+import 'package:feedtech/core/data/drafts.dart';
+import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/features/market/data/market_service.dart';
+import 'package:feedtech/core/data/queries.dart';
+import 'package:feedtech/core/constants/app_constants.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/core/constants/egypt_places.dart';
+import 'package:feedtech/core/utils/formatters.dart';
 
 /// Today's average price of a product from live ads (used to pre-fill price steppers).
 Future<int?> marketAverage(String materialId) async {

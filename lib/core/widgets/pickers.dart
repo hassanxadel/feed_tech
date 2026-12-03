@@ -4,14 +4,14 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/domain/market_rules.dart';
-import 'package:feedtech/models/commodity.dart';
-import 'package:feedtech/presentation/widgets/feedback.dart';
-import 'package:feedtech/presentation/widgets/ios.dart';
-import 'package:feedtech/shared/constants/app_constants.dart';
-import 'package:feedtech/shared/constants/app_theme.dart';
-import 'package:feedtech/shared/constants/egypt_places.dart';
-import 'package:feedtech/shared/utils/formatters.dart';
+import 'package:feedtech/features/market/domain/market_rules.dart';
+import 'package:feedtech/features/catalog/domain/product.dart';
+import 'package:feedtech/core/widgets/feedback.dart';
+import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/constants/app_constants.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/core/constants/egypt_places.dart';
+import 'package:feedtech/core/utils/formatters.dart';
 
 class Opt<T> {
   const Opt(this.value, this.label, {this.sub, this.icon});

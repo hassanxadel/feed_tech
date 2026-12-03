@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:feedtech/shared/constants/app_constants.dart';
+import 'package:feedtech/core/constants/app_constants.dart';
 
 void main() {
   test('business types set buy / sell / both, and older profiles map back to a type', () {

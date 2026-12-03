@@ -15,10 +15,10 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/firebase_options.dart' as test;
 import 'package:feedtech/firebase_options_prod.dart' as prod;
-import 'package:feedtech/presentation/widgets/auth_gate.dart';
-import 'package:feedtech/presentation/widgets/feedback.dart';
-import 'package:feedtech/services/app_services.dart';
-import 'package:feedtech/shared/constants/app_theme.dart';
+import 'package:feedtech/app/auth_gate.dart';
+import 'package:feedtech/core/widgets/feedback.dart';
+import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
 
 /// Local testing only: `flutter build web --dart-define=EMULATOR=true -o build/web_emu` talks to the
 /// Firebase emulators (`firebase emulators:start`), never to the live project.

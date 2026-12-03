@@ -8,11 +8,11 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/presentation/widgets/feedback.dart';
-import 'package:feedtech/presentation/widgets/ios.dart';
-import 'package:feedtech/services/photo_service.dart';
-import 'package:feedtech/shared/constants/app_constants.dart';
-import 'package:feedtech/shared/constants/app_theme.dart';
+import 'package:feedtech/core/widgets/feedback.dart';
+import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/data/photo_store.dart';
+import 'package:feedtech/core/constants/app_constants.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
 
 /// Lets the user take or choose a photo, resized and compressed (≤ 500 KB). Returns its bytes.
 Future<Uint8List?> pickPhoto(BuildContext context, {double maxSide = 1000}) async {

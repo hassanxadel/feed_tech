@@ -3,9 +3,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
-import 'package:feedtech/services/drafts_service.dart';
-import 'package:feedtech/services/firebase_service.dart';
-import 'package:feedtech/services/verification_service.dart';
+import 'package:feedtech/core/data/drafts.dart';
+import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/features/profile/data/verification_service.dart';
 
 /// Thrown when the PIN typed to confirm the deletion is wrong.
 class WrongPin implements Exception {}

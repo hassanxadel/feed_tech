@@ -2,23 +2,23 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/domain/market_rules.dart';
-import 'package:feedtech/models/me.dart';
-import 'package:feedtech/presentation/screens/ads/ads_screens.dart';
-import 'package:feedtech/presentation/screens/home/banners.dart';
-import 'package:feedtech/presentation/screens/main_shell.dart';
-import 'package:feedtech/presentation/screens/market/market_screens.dart';
-import 'package:feedtech/presentation/screens/notifications/notifications_screen.dart';
-import 'package:feedtech/presentation/screens/prices/prices_screens.dart';
-import 'package:feedtech/presentation/screens/requests/requests_screens.dart';
-import 'package:feedtech/presentation/widgets/app_logo.dart';
-import 'package:feedtech/presentation/widgets/feedback.dart';
-import 'package:feedtech/presentation/widgets/info_widgets.dart';
-import 'package:feedtech/presentation/widgets/ios.dart';
-import 'package:feedtech/services/firebase_service.dart';
-import 'package:feedtech/services/market_service.dart';
-import 'package:feedtech/services/queries.dart';
-import 'package:feedtech/shared/constants/app_theme.dart';
+import 'package:feedtech/features/market/domain/market_rules.dart';
+import 'package:feedtech/features/profile/domain/me.dart';
+import 'package:feedtech/features/market/presentation/my_ads_screens.dart';
+import 'package:feedtech/features/home/presentation/banners.dart';
+import 'package:feedtech/app/main_shell.dart';
+import 'package:feedtech/features/market/presentation/market_screens.dart';
+import 'package:feedtech/features/notifications/presentation/notifications_screen.dart';
+import 'package:feedtech/features/prices/presentation/prices_screens.dart';
+import 'package:feedtech/features/requests/presentation/requests_screens.dart';
+import 'package:feedtech/core/widgets/app_logo.dart';
+import 'package:feedtech/core/widgets/feedback.dart';
+import 'package:feedtech/core/widgets/info_widgets.dart';
+import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/features/market/data/market_service.dart';
+import 'package:feedtech/core/data/queries.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
 
 /// Opens a screen with the iOS slide and swipe-back.
 void open(BuildContext context, Widget screen) =>

@@ -2,8 +2,8 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-import 'package:feedtech/domain/market_rules.dart';
-import 'package:feedtech/services/firebase_service.dart';
+import 'package:feedtech/features/market/domain/market_rules.dart';
+import 'package:feedtech/core/data/firebase.dart';
 
 /// Ads that have not expired. The cut-off is the start of the current hour, so the query stays the same
 /// (and shares one listener) for an hour; screens drop the last few expired ones with [isLive].

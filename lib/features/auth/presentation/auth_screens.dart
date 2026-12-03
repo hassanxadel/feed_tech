@@ -7,22 +7,22 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:feedtech/domain/market_rules.dart';
-import 'package:feedtech/models/me.dart';
-import 'package:feedtech/presentation/screens/verification/verification_screens.dart';
-import 'package:feedtech/presentation/widgets/app_logo.dart';
-import 'package:feedtech/presentation/widgets/feedback.dart';
-import 'package:feedtech/presentation/widgets/ios.dart';
-import 'package:feedtech/presentation/widgets/photos.dart';
-import 'package:feedtech/presentation/widgets/pickers.dart';
-import 'package:feedtech/presentation/widgets/step_flow.dart';
-import 'package:feedtech/services/app_services.dart';
-import 'package:feedtech/services/drafts_service.dart';
-import 'package:feedtech/services/firebase_service.dart';
-import 'package:feedtech/services/photo_service.dart';
-import 'package:feedtech/services/verification_service.dart';
-import 'package:feedtech/shared/constants/app_constants.dart';
-import 'package:feedtech/shared/constants/app_theme.dart';
+import 'package:feedtech/features/market/domain/market_rules.dart';
+import 'package:feedtech/features/profile/domain/me.dart';
+import 'package:feedtech/features/profile/presentation/verification_screens.dart';
+import 'package:feedtech/core/widgets/app_logo.dart';
+import 'package:feedtech/core/widgets/feedback.dart';
+import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/widgets/photos.dart';
+import 'package:feedtech/core/widgets/pickers.dart';
+import 'package:feedtech/core/widgets/step_flow.dart';
+import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/core/data/drafts.dart';
+import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/core/data/photo_store.dart';
+import 'package:feedtech/features/profile/data/verification_service.dart';
+import 'package:feedtech/core/constants/app_constants.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
 
 // Sign-in is phone number + a 6-digit PIN the user chooses (no SMS: SMS sign-in needs the Blaze plan).
 // Firebase email/password sign-in is used underneath; the phone becomes a hidden login name.

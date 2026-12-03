@@ -11,7 +11,7 @@ import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
-import 'package:feedtech/services/firebase_service.dart';
+import 'package:feedtech/core/data/firebase.dart';
 
 /// The papers, in the order they are asked for.
 const papers = {'register': 'السجل التجاري', 'taxCard': 'البطاقة الضريبية'};

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:feedtech/shared/constants/egypt_places.dart';
-import 'package:feedtech/shared/utils/formatters.dart';
+import 'package:feedtech/core/constants/egypt_places.dart';
+import 'package:feedtech/core/utils/formatters.dart';
 
 void main() {
   test('Arabic counting agrees with the number', () {
