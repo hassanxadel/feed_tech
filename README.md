@@ -61,7 +61,7 @@ arrives) and an expired ad to renew. The seller is verified ("موثّق"); the 
 - **Account**: privacy policy and terms (`web/privacy.html`, `web/terms.html`) open from sign-up and حسابي;
   حسابي → حذف الحساب deletes the account and its data after the PIN is typed again.
 
-### Smart matching (`lib/domain/market_rules.dart`, tested in `test/market_rules_test.dart`)
+### Smart matching (`lib/features/market/domain/market_rules.dart`, tested in `test/market_rules_test.dart`)
 A live ad fully matches when: same product; the wanted origin (any, with "إظهار الكل"); the wanted
 packaging/delivery; enough quantity; the buyer reaches the minimum order; delivery by the requested day;
 price at most 10% above the budget. Ranking: 100 points, −4 per % above budget, +1 per % below it (up
@@ -71,19 +71,17 @@ same governorate. With no full match, the 5 closest ads are shown with what diff
 ## Code layout (`lib/`)
 ```
 main.dart, firebase_options.dart (test project), firebase_options_prod.dart (production, see docs/PRODUCTION.md)
-domain/        pure business rules: market_rules.dart (expiry, matching, stats), deal_rules.dart (unit-tested)
-models/        commodity.dart (product catalogue), me.dart (signed-in business)
-services/      Firestore reads and writes: queries, market (requests, ads, renewals, price requests,
-               expiry reminders), price (daily averages), deals, notifications, drafts, photos, verification;
-               app_services (test/production switch, connectivity, crash reports), push, account deletion
-shared/        constants/ (app_theme, app_constants: payments, packaging, business types; egypt_places),
-               utils/formatters.dart (numbers, dates, Arabic counting)
-presentation/  widgets/ (ios.dart iOS components, pickers incl. place picker and product cards, charts,
-               info widgets, photos, auth_gate),
-               screens/main_shell.dart (bottom bar) and screens/<feature>/ (auth, home + banners, prices,
-               market, ads, requests, my_orders, deals, profile, notifications, verification)
+app/           di.dart (the one place that wires repositories: `deps`), auth_gate, main_shell (bottom bar)
+core/          constants/ (payments, packaging, business types, egypt_places), env/ (test/production switch,
+               connectivity, crash reports), theme/, utils/ (numbers, Arabic digits and search, dates,
+               validators), data/ (drafts), widgets/ (iOS components, motion, skeletons, pickers, feedback)
+features/<f>/  auth, catalog, deals, home, market, notifications, prices, profile, requests — each with
+               domain/ (entities, rules, repository interfaces, use cases: pure Dart, unit-tested),
+               data/ (Firebase implementations) and presentation/ (screens)
+admin/         the staff dashboard (its own web build)
 ```
-`domain/`, `models/`, `services/` and `shared/` never import from `presentation/`.
+Screens never import Firebase: they call use cases or repositories through `deps`. `domain/` never imports
+from `data/` or `presentation/`.
 
 ## Data model (Firestore)
 `materials` (name, icon, order, origins) · `prices/{materialId}` ({days: {"2026-11-30": 24200}}) ·

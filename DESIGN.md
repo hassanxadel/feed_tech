@@ -2,7 +2,7 @@
 
 Most users are factory owners and purchasing managers, many of them older and new to smartphones.
 Every rule below serves one goal: a screen they can read at arm's length and use without help.
-The tokens live in `lib/shared/constants/app_theme.dart`; the shared components in `lib/presentation/widgets/`.
+The tokens live in `lib/core/theme/app_theme.dart`; the shared components in `lib/core/widgets/`.
 
 ## Colours (`class C`)
 | Name | Hex | Used for | On white |

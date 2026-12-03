@@ -9,7 +9,7 @@
 
 ## 1. Create the production project (once)
 1. console.firebase.google.com → Add project → ID e.g. `feedtech-prod`. Google Analytics: off (not used).
-   If the ID is different, change `https://feedtech-prod.web.app` in `lib/services/app_services.dart`
+   If the ID is different, change `https://feedtech-prod.web.app` in `lib/core/env/app_env.dart`
    (privacy/terms links and banner photos come from that site).
 2. Authentication → Sign-in method → **Email/Password** on (phone + PIN becomes an email-style login; no emails are sent).
 3. Firestore → Create database → production mode → same location as the test project (cannot be changed later).
