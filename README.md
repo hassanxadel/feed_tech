@@ -88,13 +88,15 @@ presentation/  widgets/ (ios.dart iOS components, pickers incl. place picker and
 ## Data model (Firestore)
 `materials` (name, icon, order, origins) · `prices/{materialId}` ({days: {"2026-11-30": 24200}}) ·
 `banners` (image, title?, sub?, button?, link, order, active, start?, end?) · `users/{uid}` (`kind`, `role`,
-`area` (city) + `gov`, `logo`, `papers`, `verified` set by admins only; `private/contact` phone,
-`private/taxCard`, `private/register`) · `admins/{uid}` · `photos` · `ads` (origin, free-text specs,
+`area` (city) + `gov`, `logo`; `verified` and `suspended` set by staff only; `private/contact` phone) ·
+`moderation/{uid}` (verification status, reasons; only that business and staff read it) · `admins/{uid}`,
+`activity`, `subscriptions`, `settings/app` (the admin dashboard, staff only) · `photos` · `ads` (origin, free-text specs,
 packaging, hidePrice, price, publishedAt, expiresAt, sellerLogo, area + gov) · `priceHistory` ·
 `priceRequests/{adId}_{buyerId}` · `requests` (origin or null = any, packaging) · `negotiations` (+ `steps`) ·
 `orders` (+ `contacts`) · `notifications`.
 Security: `firestore.rules`. Notably: an ad cannot be set to last more than ~24 hours; a hidden price is
-never stored in the ad; only the two sides read a price request; only admins edit banners.
+never stored in the ad; only the two sides read a price request; only staff edit banners. Rules tests:
+`cd tool && npm run test:rules` (on the emulators).
 
 ## Commands
 ```
@@ -109,12 +111,13 @@ Store builds use the production project: `flutter build appbundle --flavor prod 
 
 **Test locally without touching live data** (needs JDK 21 for the Firestore emulator):
 ```
-firebase emulators:start --only auth,firestore --project feedtech-fabe2
+firebase emulators:start --only auth,firestore,storage,functions --project feedtech-fabe2
 cd tool && node seed.mjs --emulator
 flutter build web --release --pwa-strategy=none --dart-define=EMULATOR=true -o <absolute path>/build/web_emu
 ```
 Then serve `build/web_emu` (e.g. `python -m http.server 8094 --directory build/web_emu`) and sign in with
-the test accounts. The emulator build never talks to the live database. Never deploy `build/web_emu`.
+the test accounts. The emulator build never talks to the live database and keeps no saved sign-in (a reload
+signs you out). Never deploy `build/web_emu`. The admin dashboard's emulator build: docs/ADMIN.md.
 
 **Seed / refresh the demo data** (both test accounts must exist on the live project):
 ```
@@ -129,18 +132,21 @@ It opens a temporary rule for its own anonymous sign-in and always restores `fir
 Home banners are documents in `banners`. Ours are a photo with a headline and a button; a paid banner can
 be a single finished image (leave `title` empty). `link` is `app:prices`, `app:request`, `app:sell`,
 `app:market` or an `https://` page; `start`/`end` (timestamps) limit the dates; `order` sets the order.
-Admins (see below) can add them from the Firebase console. Our photos are in `web/banners/` (Unsplash
+Staff can add them from the Firebase console. Our photos are in `web/banners/` (Unsplash
 License, sources in `web/banners/CREDITS.txt`).
 
-## Verifying businesses (admins)
-1. Make yourself an admin once: Firebase console → Firestore → collection `admins` → document ID = your
-   user's UID (Authentication tab) → any field, e.g. `name: "..."`.
-2. Sign in with that account → حسابي → **مراجعة أوراق التوثيق**: approve, or send back for clearer photos.
+## Admin dashboard (verification, subscribers, numbers)
+A separate web app for the owner and the head manager: https://feedtech-admin-test.web.app (code in
+`lib/admin/`). Accounts, roles, setup and deploy: **docs/ADMIN.md**. App users cannot open it or read its data.
 
 ## Free-plan limits and how to lift them (Blaze plan)
 - **Sign-in**: phone + PIN without SMS (Firebase SMS needs Blaze).
-- **Photos** (products, profile photos, papers): stored compressed in Firestore because Firebase Storage
-  needs Blaze for new projects. Move them to Storage after upgrading.
+- **Photos** (products, profile photos): stored compressed in Firestore because Firebase Storage needs Blaze
+  for new projects. Move them to Storage after upgrading.
+- **Verification papers** go to Cloud Storage (private), so uploading them needs Blaze; on Spark the app says
+  so and sign-up still works. Steps in docs/ADMIN.md.
+- **Staff accounts from the dashboard** (add, disable, temporary password) are Cloud Functions; until Blaze,
+  `tool/admins.mjs` does the same (docs/ADMIN.md).
 - **Expiry reminders** are created when the seller opens the app; a scheduled Cloud Function would also
   reach sellers who do not open it.
 - **Daily averages** are saved by the app when it computes them; a scheduled Cloud Function would be stricter.

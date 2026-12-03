@@ -36,7 +36,8 @@ cd tool && npm install && node seed.mjs --prod
 ```
 then turn Anonymous off again. It writes only the products and the 3 home banners, never demo data.
 
-Admin: sign up in the production app, then Firestore → `admins` → document ID = your UID.
+Admin dashboard and staff accounts: docs/ADMIN.md, step 7 (the `feedtech-admin` site, accounts created with
+`tool/admins.mjs --prod`).
 
 ## 4. Push notifications
 - Functions: `cd functions && npm install && cd .. && firebase deploy --only functions --project <prod-id>`.
