@@ -1,14 +1,15 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'package:feedtech/app/di.dart';
 import 'package:feedtech/core/constants/app_constants.dart';
 import 'package:feedtech/core/constants/egypt_places.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
 import 'package:feedtech/core/utils/formatters.dart';
+import 'package:feedtech/core/utils/phone.dart';
 import 'package:feedtech/core/utils/validators.dart';
+import 'package:feedtech/core/widgets/contact_card.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/info_widgets.dart';
 import 'package:feedtech/core/widgets/ios.dart';
@@ -422,6 +423,7 @@ class OrderScreen extends StatelessWidget {
                 InfoRow(paymentIcons[o.payment] ?? Symbols.payments_rounded, 'الدفع', payments[o.payment] ?? ''),
                 InfoRow(Symbols.event_rounded, 'يوم التسليم', dayLabel(o.deliveryDate)),
                 InfoRow(Symbols.location_on_rounded, 'مكان التسليم', placeLabel(o.place)),
+                InfoRow(Symbols.tag_rounded, 'رقم الطلبية', o.ref),
               ]),
             ),
             const SizedBox(height: 16),
@@ -464,7 +466,7 @@ class _Tracker extends StatelessWidget {
   }
 }
 
-/// The other side's phone and a big call button (only readable after confirmation, by the rules).
+/// The other side's phone with call and WhatsApp (only readable after confirmation, by the rules).
 class _Contact extends StatefulWidget {
   const _Contact({super.key, required this.order});
   final Order order;
@@ -473,31 +475,24 @@ class _Contact extends StatefulWidget {
 }
 
 class _ContactState extends State<_Contact> {
-  late final Future<String?> _phone = deps.deals.contactOf(widget.order, Me.uid).catchError((Object _) => null);
+  late final Future<String?> _phone = deps.deals.contactOf(widget.order, Me.uid);
 
   @override
   Widget build(BuildContext context) => FutureBuilder<String?>(
         future: _phone,
         builder: (context, s) {
-          final phone = s.data;
-          if (phone == null) return const SizedBox();
-          final other = widget.order.otherCompany(Me.uid);
+          if (s.connectionState != ConnectionState.done) return const SizedBox();
+          final o = widget.order;
+          final product = [Catalog.nameOf(o.materialId), specsText(o.specs)].where((t) => t.isNotEmpty).join(' ');
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Panel(
-              color: C.greenBg,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text('رقم $other', style: tt(context).bodyMedium),
-                // Shown the way Egyptians write it (010…); the call still uses the full +20 number.
-                Text(phone.startsWith('+20') ? '0${phone.substring(3)}' : phone,
-                    style: tt(context).headlineSmall, textDirection: TextDirection.ltr, textAlign: TextAlign.end),
-                const SizedBox(height: 10),
-                FilledButton.icon(
-                  onPressed: () => launchUrl(Uri(scheme: 'tel', path: phone)),
-                  icon: const Icon(Symbols.call_rounded, fill: 1),
-                  label: Text('اتصل بـ $other'),
-                ),
-              ]),
+            child: ContactCard(
+              name: o.otherCompany(Me.uid),
+              phone: s.data,
+              message: contactMessage('طلبية $product - ${tons(o.qty)} (طلبية رقم ${o.ref})'),
+              unavailable: s.hasError
+                  ? 'تعذّر تحميل رقم الهاتف. تأكد من الإنترنت ثم افتح الطلبية مرة أخرى.'
+                  : 'لم يعد رقم الهاتف متاحاً لهذه الطلبية.',
             ),
           );
         },

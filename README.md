@@ -55,7 +55,10 @@ arrives) and an expired ad to renew. The seller is verified ("موثّق"); the 
   optional profile photo or logo (camera or gallery, cropped to a circle, compressed) → optional tax card
   and commercial register for the "موثّق" badge. The photo shows on the profile and on the user's ads.
 - **Negotiation and orders**: every offer/counter/accept/decline is a new step; after agreement the buyer
-  completes the order; each side's phone appears only after the seller confirms.
+  completes the order; each side's phone appears only after the seller confirms, with two equal buttons,
+  اتصال and واتساب (`lib/core/widgets/contact_card.dart`, the only place a phone is shown). WhatsApp opens the
+  chat with a ready message naming the product, quantity and order number; without the WhatsApp app it opens
+  wa.me in the browser. Numbers go through one formatter (`lib/core/utils/phone.dart`, unit-tested).
 - **Notifications**: stored in Firestore; phone push (needs the Blaze plan, see below). Push tokens are kept
   in `users/{uid}/private/push`, readable only by their owner.
 - **Account**: privacy policy and terms (`web/privacy.html`, `web/terms.html`) open from sign-up and حسابي;

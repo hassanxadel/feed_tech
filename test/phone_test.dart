@@ -1,0 +1,78 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:feedtech/core/utils/phone.dart';
+
+void main() {
+  group('intlDigits: one international form for call and WhatsApp', () {
+    test('Egyptian mobiles in every way people write them', () {
+      for (final raw in [
+        '01012345678',
+        '+201012345678',
+        '+20 101 234 5678',
+        '010-1234-5678',
+        '(010) 1234 5678',
+        '٠١٠١٢٣٤٥٦٧٨',
+        '+٢٠ ١٠١ ٢٣٤ ٥٦٧٨',
+        '00201012345678',
+        '201012345678',
+        '1012345678',
+        '  01012345678  ',
+      ]) {
+        expect(intlDigits(raw), '201012345678', reason: raw);
+      }
+    });
+
+    test('Egyptian landlines', () {
+      expect(intlDigits('02 2345 6789'), '20223456789');
+      expect(intlDigits('040 1234567'), '20401234567');
+    });
+
+    test('a number with another country code keeps it', () {
+      expect(intlDigits('+966 50 123 4567'), '966501234567');
+      expect(intlDigits('00971501234567'), '971501234567');
+    });
+
+    test('missing or impossible numbers give null', () {
+      for (final raw in [null, '', '   ', 'لا يوجد', '0123', '+20 10 123', '0101234567890', '+1234567890123456']) {
+        expect(intlDigits(raw), isNull, reason: '$raw');
+      }
+    });
+  });
+
+  test('localPhone: 010… in Egypt, +code elsewhere, stored text kept when unreadable', () {
+    expect(localPhone('+201012345678'), '01012345678');
+    expect(localPhone('201012345678'), '01012345678');
+    expect(localPhone('+966501234567'), '+966501234567');
+    expect(localPhone('غير معروف'), 'غير معروف');
+    expect(localPhone(null), '');
+  });
+
+  group('links', () {
+    const text = 'السلام عليكم، بخصوص طلبية كسب صويا 46% - 70 طن';
+
+    test('call dials the full international number', () {
+      expect(callUri('201012345678').toString(), 'tel:+201012345678');
+    });
+
+    test('wa.me has digits only and the message encoded (spaces as %20, % as %25)', () {
+      final u = whatsappWebUri('201012345678', text);
+      expect(u.toString(), startsWith('https://wa.me/201012345678?text='));
+      expect(u.toString(), isNot(contains(' ')));
+      expect(u.toString(), contains('%20'));
+      expect(u.toString(), contains('46%25'));
+      expect(u.queryParameters['text'], text);
+    });
+
+    test('the WhatsApp app link carries the same number and message', () {
+      final u = whatsappAppUri('201012345678', text);
+      expect(u.scheme, 'whatsapp');
+      expect(u.queryParameters['phone'], '201012345678');
+      expect(u.queryParameters['text'], text);
+    });
+  });
+
+  test('every message says where it comes from', () {
+    expect(contactMessage('طلبية ذرة صفراء - 70 طن'),
+        'السلام عليكم، أتواصل معك من تطبيق FeedTech بخصوص طلبية ذرة صفراء - 70 طن');
+  });
+}

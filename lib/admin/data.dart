@@ -14,8 +14,10 @@ import 'package:feedtech/features/catalog/data/firebase_catalog_repository.dart'
 import 'package:feedtech/features/profile/domain/business.dart' show papers, PapersStatus;
 import 'package:feedtech/core/constants/app_constants.dart';
 import 'package:feedtech/core/constants/egypt_places.dart';
+import 'package:feedtech/core/utils/phone.dart';
 
 export 'package:feedtech/core/data/firebase.dart' show db, Json, Doc, QDoc;
+export 'package:feedtech/core/utils/phone.dart' show localPhone;
 export 'package:feedtech/features/profile/domain/business.dart' show papers, PapersStatus;
 
 /// A business's papers status from the raw profile and its private review record.
@@ -113,9 +115,6 @@ Future<Map<String, String>> loadPhones() async {
   final s = await db.collectionGroup('private').orderBy('phone').get();
   return {for (final d in s.docs) d.reference.parent.parent!.id: (d.data()['phone'] ?? '') as String};
 }
-
-/// "+201000000002" as Egyptians write it: 01000000002.
-String localPhone(String? p) => p == null || p.isEmpty ? '' : (p.startsWith('+20') ? '0${p.substring(3)}' : p);
 
 /// Verify, reject, or remove the badge. The business is notified by the server (functions/notify.js).
 /// The badge goes on the public profile; the decision and its reason stay in the private moderation/{uid}.

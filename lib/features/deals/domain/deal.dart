@@ -109,6 +109,9 @@ class Order {
   String otherId(String uid) => uid == buyerId ? sellerId : buyerId;
   String otherCompany(String uid) => uid == buyerId ? sellerCompany : buyerCompany;
   bool get open => status == 'new' || status == 'confirmed';
+
+  /// A short number both sides see on the order and can quote on the phone or WhatsApp ("K7Q2ZD").
+  String get ref => (id.length > 6 ? id.substring(0, 6) : id).toUpperCase();
 }
 
 abstract class DealRepository {
