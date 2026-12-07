@@ -73,6 +73,7 @@ class ProfileScreen extends StatelessWidget {
                 if (mine) ...[
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
+                    key: const Key('profile-edit'),
                     onPressed: () => open(context, EditProfileScreen(profile: u)),
                     icon: const Icon(Symbols.edit_rounded),
                     label: const Text('تعديل بيانات الشركة'),
@@ -119,6 +120,7 @@ class ProfileScreen extends StatelessWidget {
                 if (Me.sells)
                   IosTile(
                     icon: Symbols.sell_rounded,
+                    key: const Key('account-my-ads'),
                     title: 'إعلاناتي',
                     subtitle: 'أسعارك والكميات وتجديد الإعلانات',
                     onTap: () => open(context, const MyOrdersScreen(initialTab: 1)),
@@ -167,6 +169,7 @@ class ProfileScreen extends StatelessWidget {
               ]),
               Section(children: [
                 IosTile(
+                  key: const Key('account-logout'),
                   icon: Symbols.logout_rounded,
                   title: 'تسجيل الخروج',
                   destructive: true,
@@ -399,6 +402,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
         padding: const EdgeInsets.only(bottom: 14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Focus(
+            key: ValueKey('profile-$key'),
             onFocusChange: (f) {
               if (!f) setState(() => _shown.add(key)); // checked when the user leaves the field
             },
@@ -422,7 +426,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
     if (!ok || !mounted) return;
     Drafts.clear(draftKey);
     showDone(context, 'تم حفظ بياناتك');
-    Navigator.pop(context);
+    closeScreen(context);
   }
 
   @override
@@ -430,7 +434,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
         title: 'بيانات الشركة',
         large: false,
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        bottomBar: BottomActions(children: [ActionButton(onPressed: _save, label: 'احفظ')]),
+        bottomBar: BottomActions(children: [ActionButton(key: const Key('profile-save'), onPressed: _save, label: 'احفظ')]),
         children: [
           if (restoredBanner != null) restoredBanner!,
           Center(

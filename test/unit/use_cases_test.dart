@@ -9,7 +9,7 @@ import 'package:feedtech/features/market/domain/use_cases.dart';
 import 'package:feedtech/features/requests/domain/buy_request.dart';
 import 'package:feedtech/features/requests/domain/use_cases.dart';
 
-import 'support/fakes.dart';
+import '../support/fakes.dart';
 
 Matcher rejects(String message) => throwsA(isA<ValidationError>().having((e) => e.message, 'message', message));
 

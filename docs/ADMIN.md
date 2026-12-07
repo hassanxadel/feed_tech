@@ -9,7 +9,7 @@ users never see it, and the database refuses its data to them.
 | Customer app | https://feedtech-fabe2.web.app | store apps + `feedtech-prod` site |
 
 Code: `lib/admin/` (entry `lib/admin/main.dart`, pages in `lib/admin/pages/`). Numbers: `lib/admin/stats.dart`,
-unit-tested in `test/admin_stats_test.dart`. Rules: `firestore.rules`, `storage.rules`, tested in `tool/rules.test.mjs`.
+unit-tested in `test/unit/admin_stats_test.dart`. Rules: `firestore.rules`, `storage.rules`, tested in `tool/rules.test.mjs`.
 
 ## Who can do what
 

@@ -110,6 +110,7 @@ class _NotificationTile extends StatelessWidget {
   final AppNotification n;
   @override
   Widget build(BuildContext context) => IosTile(
+        key: ValueKey('notification-${n.id}'),
         icon: notificationIcon(n.type),
         iconColor: n.read ? C.muted : C.green,
         title: n.title.isEmpty ? n.text : n.title,

@@ -5,7 +5,7 @@ import 'package:url_launcher_platform_interface/url_launcher_platform_interface.
 
 import 'package:feedtech/core/widgets/contact_card.dart';
 
-import 'support/fakes.dart';
+import '../support/fakes.dart';
 
 /// Stands in for the phone: records what the app tried to open and says which links something can open.
 class FakeLauncher extends UrlLauncherPlatform {

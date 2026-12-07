@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:feedtech/features/market/domain/ad_search.dart';
 
-import 'support/fakes.dart';
+import '../support/fakes.dart';
 
 void main() {
   final ads = [

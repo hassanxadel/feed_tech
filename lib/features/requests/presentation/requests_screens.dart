@@ -193,7 +193,7 @@ class _RequestFlowState extends State<RequestFlow> with DraftForm {
           ]),
         'specs' => Column(children: [
             const Ask('المواصفات المطلوبة (اختياري)', hint: 'اكتب ما تحتاجه بكلماتك، أو اتركها فارغة'),
-            TextFormField(
+            KeyedSubtree(key: const Key('request-specs'), child: TextFormField(
               key: ValueKey('specs$restored'),
               initialValue: v['specs'] as String,
               maxLines: 4,
@@ -201,7 +201,7 @@ class _RequestFlowState extends State<RequestFlow> with DraftForm {
               style: tt(context).titleSmall,
               decoration: InputDecoration(hintText: specsExample(c)),
               onChanged: (t) => set('specs', t),
-            ),
+            )),
           ]),
         'packaging' => Column(children: [
             const Ask('التعبئة والتسليم *'),
@@ -366,6 +366,7 @@ class RequestScreen extends StatelessWidget {
                   _OfferCard(deal: offers.first, budget: r.budget),
                 ] else if (r.open)
                   FilledButton.icon(
+                    key: const Key('request-send-offer'),
                     onPressed: () => open(context, OfferFlow.onRequest(request: r)),
                     icon: const Icon(Symbols.price_change_rounded),
                     label: const Text('أرسل عرضك'),
@@ -398,6 +399,7 @@ class _OfferCard extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: PressScale(
         child: Card(
+          key: ValueKey('offer-${d.id}'),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => open(context, NegotiationScreen(id: d.id)),
@@ -498,6 +500,7 @@ class MyRequestsScreen extends StatelessWidget {
                       key: ValueKey(r.id),
                       index: i,
                       child: IosTile(
+                        key: ValueKey('request-${r.id}'),
                         icon: commodityIcon(c.icon),
                         title: '${tons(r.qty)} ${c.name}',
                         subtitle: '${r.open ? 'مفتوح' : 'مغلق'} · ${count(offers.length, offersN)} · ${ago(r.createdAt)}',

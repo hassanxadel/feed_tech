@@ -34,11 +34,16 @@ class MainShell extends StatelessWidget {
           },
           child: Scaffold(
             extendBody: true,
+            // Every tab stays alive, but only the visible one may fly its navigation bar into the next screen:
+            // four bars with the same hero tag in one route break the push animation.
             body: IndexedStack(index: tab, children: [
-              HomeScreen(profile: profile),
-              const MarketScreen(),
-              const MyOrdersScreen(),
-              ProfileScreen(uid: Me.uid),
+              for (final (i, page) in [
+                HomeScreen(profile: profile),
+                const MarketScreen(),
+                const MyOrdersScreen(),
+                ProfileScreen(uid: Me.uid),
+              ].indexed)
+                HeroMode(enabled: i == tab, child: page),
             ]),
             bottomNavigationBar: _TabBar(tab: tab, onTap: (i) {
               Haptic.select();
@@ -69,19 +74,21 @@ class _TabBar extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 4),
                 child: Row(children: [
                   _Item(
+                      key: const Key('tab-0'),
                       icon: Symbols.home_rounded,
                       label: 'الرئيسية',
                       selected: tab == 0,
                       onTap: () => onTap(0),
                       badge: const _Count(unread: true)),
-                  _Item(icon: Symbols.storefront_rounded, label: 'السوق', selected: tab == 1, onTap: () => onTap(1)),
+                  _Item(key: const Key('tab-1'), icon: Symbols.storefront_rounded, label: 'السوق', selected: tab == 1, onTap: () => onTap(1)),
                   _Item(
+                      key: const Key('tab-2'),
                       icon: Symbols.receipt_long_rounded,
                       label: 'طلباتي',
                       selected: tab == 2,
                       onTap: () => onTap(2),
                       badge: const _Count(unread: false)),
-                  _Item(icon: Symbols.person_rounded, label: 'حسابي', selected: tab == 3, onTap: () => onTap(3)),
+                  _Item(key: const Key('tab-3'), icon: Symbols.person_rounded, label: 'حسابي', selected: tab == 3, onTap: () => onTap(3)),
                 ]),
               ),
             ),
@@ -91,7 +98,7 @@ class _TabBar extends StatelessWidget {
 }
 
 class _Item extends StatelessWidget {
-  const _Item({required this.icon, required this.label, required this.selected, required this.onTap, this.badge});
+  const _Item({super.key, required this.icon, required this.label, required this.selected, required this.onTap, this.badge});
   final IconData icon;
   final String label;
   final bool selected;

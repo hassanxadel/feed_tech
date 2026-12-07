@@ -9,7 +9,7 @@ import 'package:feedtech/features/market/presentation/my_ads_screens.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/features/requests/presentation/requests_screens.dart';
 
-import 'support/fakes.dart';
+import '../support/fakes.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));

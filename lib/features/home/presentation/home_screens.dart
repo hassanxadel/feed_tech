@@ -28,6 +28,7 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final buy = BigButton(
+      key: const Key('home-request'),
       icon: Symbols.shopping_cart_rounded,
       title: 'اطلب بضاعة',
       color: C.green,
@@ -35,6 +36,7 @@ class HomeScreen extends StatelessWidget {
       onTap: () => open(context, const RequestFlow()),
     );
     final sell = BigButton(
+      key: const Key('home-sell'),
       icon: Symbols.storefront_rounded,
       title: 'اعرض بضاعتك',
       color: C.gold,
@@ -51,6 +53,7 @@ class HomeScreen extends StatelessWidget {
         Text('FeedTech', textDirection: TextDirection.ltr, style: TextStyle(color: C.green)),
       ]),
       trailing: LabeledIcon(
+        key: const Key('home-notifications'),
         icon: Symbols.notifications_rounded,
         label: 'التنبيهات',
         badge: ActivityScope.of(context).unread,
@@ -85,9 +88,7 @@ class _NeedsReply extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final n = ActivityScope.of(context).waiting;
-    return AnimatedSize(
-      duration: Motion.of(context),
-      curve: Motion.curve,
+    return GrowSize(
       child: n == 0
           ? const SizedBox(width: double.infinity)
           : Padding(

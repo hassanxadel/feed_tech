@@ -130,7 +130,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
     Drafts.clear(draftKey);
     if (_e != null) {
       showDone(context, 'تم حفظ التعديلات، والإعلان ظاهر 24 ساعة');
-      return Navigator.pop(context);
+      return closeScreen(context);
     }
     replaceWith(
       context,
@@ -202,7 +202,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
           ]),
         'specs' => Column(children: [
             const Ask('المواصفات (اختياري)', hint: 'اكتب مواصفات بضاعتك بكلماتك'),
-            TextFormField(
+            KeyedSubtree(key: const Key('ad-specs'), child: TextFormField(
               key: ValueKey('specs$restored'),
               initialValue: v['specs'] as String,
               maxLines: 4,
@@ -210,7 +210,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
               style: tt(context).titleSmall,
               decoration: InputDecoration(hintText: specsExample(c)),
               onChanged: (t) => set('specs', t),
-            ),
+            )),
           ]),
         'qty' => Column(children: [
             const Ask('كم طناً متاحاً للبيع؟ *'),
@@ -262,6 +262,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
             const SizedBox(height: 16),
             Section(inset: 66, children: [
               SwitchTile(
+                key: const Key('ad-hide-price'),
                 icon: Symbols.visibility_off_rounded,
                 title: 'إخفاء السعر',
                 subtitle: 'يظهر "السعر عند الطلب" بدلاً من السعر',
@@ -334,7 +335,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
             const SizedBox(height: 8),
             Wrap(spacing: 10, runSpacing: 10, children: [
               for (final p in photos)
-                Stack(children: [
+                Stack(key: ValueKey('ad-photo-$p'), children: [
                   PhotoBox(p as String, size: 100),
                   PositionedDirectional(
                     top: 0,
@@ -349,6 +350,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
                 ]),
               if (photos.length < Limits.maxPhotos)
                 InkWell(
+                  key: const Key('ad-add-photo'),
                   onTap: () async {
                     final id = await addPhoto(context);
                     if (id != null) set('photos', [...photos, id]);
@@ -396,7 +398,8 @@ Future<void> updatePriceSheet(BuildContext context, Ad ad) async {
         NumberStepper(value: qty, step: 25, min: 1, max: Limits.maxTons, unit: 'طن', onChanged: (x) => setSheet(() => qty = x)),
       ]),
     ),
-    action: (c) => FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('احفظ وجدد الإعلان')),
+    action: (c) => FilledButton(
+        key: const Key('price-sheet-save'), onPressed: () => Navigator.pop(c, true), child: const Text('احفظ وجدد الإعلان')),
   );
   if (saved != true || !context.mounted) return;
   if (await attempt(context, () => RenewAd(deps.ads)(ad, price: price, qty: qty)) && context.mounted) {
@@ -441,6 +444,7 @@ class MyAdsTab extends StatelessWidget {
               Section(header: 'طلبات سعر بانتظار ردك (${waiting.length})', inset: 66, children: [
                 for (final r in waiting)
                   IosTile(
+                    key: ValueKey('price-request-${r.id}'),
                     icon: Symbols.request_quote_rounded,
                     iconColor: C.goldInk,
                     title: r.buyerCompany,
@@ -476,9 +480,17 @@ class _MyAdActions extends StatelessWidget {
     final live = ad.isLiveAt(DateTime.now());
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (live && !ad.hidePrice)
-        ActionButton(onPressed: () => updatePriceSheet(context, ad), icon: Symbols.edit_rounded, label: 'تحديث السعر')
+        ActionButton(
+            key: ValueKey('my-ad-update-${ad.id}'),
+            onPressed: () => updatePriceSheet(context, ad),
+            icon: Symbols.edit_rounded,
+            label: 'تحديث السعر')
       else
-        ActionButton(onPressed: () => renewAd(context, ad), icon: Symbols.refresh_rounded, label: 'تجديد الإعلان 24 ساعة'),
+        ActionButton(
+            key: ValueKey('my-ad-renew-${ad.id}'),
+            onPressed: () => renewAd(context, ad),
+            icon: Symbols.refresh_rounded,
+            label: 'تجديد الإعلان 24 ساعة'),
       const SizedBox(height: 8),
       Row(children: [
         Expanded(
@@ -505,10 +517,6 @@ class _MyAdActions extends StatelessWidget {
   }
 }
 
-/// Replaces the current screen (the finished form) with [screen], sliding in the iOS way.
-Future<T?> replaceWith<T>(BuildContext context, Widget screen) =>
-    Navigator.of(context).pushReplacement<T, void>(iosRoute<T>(screen));
-
 /// Shown after publishing something: a check mark that draws itself, and what happens next.
 class DoneScreen extends StatelessWidget {
   const DoneScreen(
@@ -529,9 +537,10 @@ class DoneScreen extends StatelessWidget {
           const SizedBox(height: 8),
           Text(text, style: tt(context).bodyLarge, textAlign: TextAlign.center),
           const SizedBox(height: 20),
-          FilledButton(onPressed: () => onPrimary(context), child: Text(primary)),
+          FilledButton(key: const Key('done-primary'), onPressed: () => onPrimary(context), child: Text(primary)),
           const SizedBox(height: 8),
           OutlinedButton.icon(
+            key: const Key('done-home'),
             onPressed: () => Navigator.of(context).popUntil((r) => r.isFirst),
             icon: const Icon(Symbols.home_rounded),
             label: const Text('العودة للرئيسية'),

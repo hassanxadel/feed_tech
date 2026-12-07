@@ -92,6 +92,7 @@ class _MarketScreenState extends State<MarketScreen> {
               ),
               children: [
                 CupertinoSearchTextField(
+                  key: const Key('market-search'),
                   controller: _search,
                   placeholder: 'ابحث: منتج، شركة، منشأ، مدينة',
                   style: tt(context).bodyLarge,
@@ -104,6 +105,7 @@ class _MarketScreenState extends State<MarketScreen> {
                 const SizedBox(height: 14),
                 Section(inset: 66, children: [
                   IosTile(
+                    key: const Key('market-product'),
                     icon: mat == null ? Symbols.apps_rounded : commodityIcon(mat.icon),
                     title: mat?.name ?? 'كل المنتجات',
                     subtitle: 'المنتج · اضغط للتغيير',
@@ -114,6 +116,7 @@ class _MarketScreenState extends State<MarketScreen> {
                     },
                   ),
                   IosTile(
+                    key: const Key('market-filter'),
                     icon: Symbols.tune_rounded,
                     title: 'فلترة النتائج',
                     subtitle: f.count == 0 ? 'السعر، الكمية، المكان، التسليم، الموثّقون' : 'مفعّلة: ${f.count}',
@@ -249,9 +252,11 @@ Future<AdFilters?> showFilterSheet(BuildContext context, AdFilters start) {
     title: 'فلترة العروض',
     builder: (c) => StatefulBuilder(builder: (c, set) => _FilterBody(f: f, onChange: (x) => set(() => f = x))),
     action: (c) => Row(children: [
-      Expanded(child: FilledButton(onPressed: () => Navigator.pop(c, f), child: const Text('تطبيق'))),
+      Expanded(child: FilledButton(key: const Key('filter-apply'), onPressed: () => Navigator.pop(c, f), child: const Text('تطبيق'))),
       const SizedBox(width: 10),
-      Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(c, f.cleared()), child: const Text('مسح الكل'))),
+      Expanded(
+          child: OutlinedButton(
+              key: const Key('filter-clear'), onPressed: () => Navigator.pop(c, f.cleared()), child: const Text('مسح الكل'))),
     ]),
   );
 }
@@ -269,6 +274,7 @@ class _FilterBody extends StatelessWidget {
     return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), shrinkWrap: true, children: [
       Section(inset: 66, children: [
         IosTile(
+          key: const Key('filter-gov'),
           icon: Symbols.location_on_rounded,
           title: 'المكان',
           value: f.gov == null && f.area == null ? 'كل الأماكن' : placeLabel(f.area, f.gov),
@@ -305,12 +311,14 @@ class _FilterBody extends StatelessWidget {
           },
         ),
         SwitchTile(
+          key: const Key('filter-verified'),
           icon: Symbols.verified_rounded,
           title: 'الشركات الموثّقة فقط',
           value: f.verifiedOnly,
           onChanged: (v) => onChange(f.copyWith(verifiedOnly: v)),
         ),
         SwitchTile(
+          key: const Key('filter-visible-price'),
           icon: Symbols.visibility_rounded,
           title: 'السعر ظاهر فقط',
           subtitle: 'إخفاء "السعر عند الطلب"',
@@ -454,6 +462,7 @@ class AdCard extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 12),
       child: PressScale(
         child: Card(
+          key: ValueKey('ad-${ad.id}'),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () {
@@ -520,12 +529,13 @@ class AdScreen extends StatelessWidget {
           bottomBar: BottomActions(children: [
             mine
                 ? ActionButton(
+                    key: const Key('ad-owner-action'),
                     onPressed: () async => a.price == null || !live ? renewAd(context, a) : updatePriceSheet(context, a),
                     icon: a.price == null || !live ? Symbols.refresh_rounded : Symbols.edit_rounded,
                     label: a.price == null || !live ? 'تجديد الإعلان 24 ساعة' : 'تحديث السعر',
                   )
                 : !live
-                    ? const FilledButton(onPressed: null, child: Text('انتهى هذا الإعلان'))
+                    ? const FilledButton(key: Key('ad-expired'), onPressed: null, child: Text('انتهى هذا الإعلان'))
                     : _BuyerAction(ad: a),
           ]),
           children: [
@@ -619,10 +629,14 @@ class _BuyerAction extends StatelessWidget {
       Live<List<Deal>>(deps.deals.watchMine(), loading: const SizedBox(height: 60), builder: (context, deals) {
         final talk = deals.where((n) => n.adId == ad.id && n.status == DealStatus.negotiating).firstOrNull;
         if (talk != null) {
-          return FilledButton(onPressed: () => open(context, NegotiationScreen(id: talk.id)), child: const Text('أكمل التفاوض'));
+          return FilledButton(
+              key: const Key('ad-continue-deal'),
+              onPressed: () => open(context, NegotiationScreen(id: talk.id)),
+              child: const Text('أكمل التفاوض'));
         }
         if (ad.price != null) {
           return FilledButton.icon(
+            key: const Key('ad-make-offer'),
             onPressed: () => open(context, OfferFlow.onAd(ad: ad)),
             icon: const Icon(Symbols.price_change_rounded),
             label: const Text('اعرض سعرك'),
@@ -635,6 +649,7 @@ class _BuyerAction extends StatelessWidget {
             final r = s.data;
             if (r == null) {
               return ActionButton(
+                key: const Key('ad-ask-price'),
                 onPressed: () async {
                   if (await attempt(context, () => deps.ads.askPrice(ad)) && context.mounted) {
                     showDone(context, 'أرسلنا طلبك للبائع. سيصلك السعر في التنبيهات');
@@ -645,8 +660,9 @@ class _BuyerAction extends StatelessWidget {
                 label: 'اطلب السعر',
               );
             }
-            if (!r.answered) return const FilledButton(onPressed: null, child: Text('بانتظار رد البائع'));
+            if (!r.answered) return const FilledButton(key: Key('ad-waiting-price'), onPressed: null, child: Text('بانتظار رد البائع'));
             return FilledButton.icon(
+              key: const Key('ad-offer-quote'),
               onPressed: () => open(context, OfferFlow.onAd(ad: ad, quote: r.price)),
               icon: const Icon(Symbols.price_change_rounded),
               label: const Text('اعرض سعرك أو اطلب'),
@@ -686,6 +702,7 @@ class _PriceRequestScreenState extends State<PriceRequestScreen> {
           bottomBar: BottomActions(children: [
             seller && !r.answered
                 ? ActionButton(
+                    key: const Key('price-answer-send'),
                     onPressed: _price == null
                         ? null
                         : () async {

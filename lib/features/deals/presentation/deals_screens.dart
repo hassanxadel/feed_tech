@@ -21,7 +21,6 @@ import 'package:feedtech/features/catalog/presentation/product_style.dart';
 import 'package:feedtech/features/deals/domain/deal.dart';
 import 'package:feedtech/features/deals/domain/deal_rules.dart';
 import 'package:feedtech/features/deals/domain/use_cases.dart';
-import 'package:feedtech/features/market/presentation/my_ads_screens.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/features/profile/presentation/profile_screens.dart';
 
@@ -81,7 +80,7 @@ Future<void> counterFlow(BuildContext context, Deal d) async {
         NumberStepper(value: qty, step: 5, min: 1, max: Limits.maxTons, unit: 'طن', onChanged: (x) => setSheet(() => qty = x)),
       ]),
     ),
-    action: (c) => FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('أرسل السعر')),
+    action: (c) => FilledButton(key: const Key('counter-send'), onPressed: () => Navigator.pop(c, true), child: const Text('أرسل السعر')),
   );
   if (send != true || !context.mounted) return;
   await _respond(context, d, DealAction.counter, 'أرسلنا سعرك. سيصلك تنبيه عندما يرد', price: price, qty: qty);
@@ -102,9 +101,17 @@ class NegotiationScreen extends StatelessWidget {
         bool can(DealAction a) => nextStatus(d.status, a, actorMadeLastOffer: d.lastBy == uid) != null;
         final actions = <Widget>[
           if (can(DealAction.accept))
-            ActionButton(onPressed: () => acceptFlow(context, d), icon: Symbols.check_rounded, label: 'اقبل السعر'),
+            ActionButton(
+                key: const Key('deal-accept'),
+                onPressed: () => acceptFlow(context, d),
+                icon: Symbols.check_rounded,
+                label: 'اقبل السعر'),
           if (can(DealAction.counter))
-            ActionButton(kind: ButtonKind.outlined, onPressed: () => counterFlow(context, d), label: 'اعرض سعراً آخر'),
+            ActionButton(
+                key: const Key('deal-counter'),
+                kind: ButtonKind.outlined,
+                onPressed: () => counterFlow(context, d),
+                label: 'اعرض سعراً آخر'),
           if (can(DealAction.decline))
             ActionButton(
               kind: ButtonKind.text,
@@ -130,9 +137,13 @@ class NegotiationScreen extends StatelessWidget {
             ),
           if (d.status == DealStatus.agreed)
             d.orderId != null
-                ? FilledButton(onPressed: () => open(context, OrderScreen(id: d.orderId!)), child: const Text('افتح الطلبية'))
+                ? FilledButton(
+                    key: const Key('deal-open-order'),
+                    onPressed: () => open(context, OrderScreen(id: d.orderId!)),
+                    child: const Text('افتح الطلبية'))
                 : iAmBuyer
                     ? FilledButton.icon(
+                        key: const Key('deal-complete-order'),
                         onPressed: () => open(context, OrderFormScreen(deal: d)),
                         icon: const Icon(Symbols.receipt_long_rounded),
                         label: const Text('أكمل الطلبية'),
@@ -230,6 +241,7 @@ class NegotiationsScreen extends StatelessWidget {
                 key: ValueKey(d.id),
                 index: i,
                 child: IosTile(
+                  key: ValueKey('deal-${d.id}'),
                   icon: commodityIcon(Catalog.byId(d.materialId).icon),
                   title: '${d.otherCompany(uid)} · ${Catalog.nameOf(d.materialId)}',
                   subtitle: '${perTon(d.price)} · ${tons(d.qty)} · ${switch (d.status) {
@@ -286,7 +298,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       title: 'أكمل الطلبية',
       large: false,
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-      bottomBar: BottomActions(children: [ActionButton(onPressed: _send, label: 'أرسل الطلبية')]),
+      bottomBar: BottomActions(children: [ActionButton(key: const Key('order-send'), onPressed: _send, label: 'أرسل الطلبية')]),
       children: [
         Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 4, 12),
@@ -396,6 +408,7 @@ class OrderScreen extends StatelessWidget {
                       )
                     else
                       ActionButton(
+                        key: ValueKey('order-move-$m'),
                         onPressed: () => _move(context, o, m,
                             m == 'confirmed' ? 'تم تأكيد الطلبية. رقم المصنع يظهر لك الآن' : 'سجلنا تسليم البضاعة'),
                         icon: m == 'confirmed' ? Symbols.check_rounded : Symbols.inventory_rounded,
@@ -518,6 +531,7 @@ class OrdersScreen extends StatelessWidget {
                 key: ValueKey(o.id),
                 index: i,
                 child: IosTile(
+                  key: ValueKey('order-${o.id}'),
                   icon: commodityIcon(Catalog.byId(o.materialId).icon),
                   title: '${o.otherCompany(uid)} · ${tons(o.qty)} ${Catalog.nameOf(o.materialId)}',
                   subtitle: 'الطلبية ${orderLabels[o.status] ?? o.status} · ${fmt(o.total)} جنيه',

@@ -69,6 +69,7 @@ class PapersPicker extends StatelessWidget {
         const SizedBox(height: 16),
         for (final e in papers.entries) ...[
           _PaperSlot(
+            key: ValueKey('paper-${e.key}'),
             label: e.value,
             file: files[e.key],
             onTap: () async {
@@ -89,7 +90,7 @@ class PapersPicker extends StatelessWidget {
 }
 
 class _PaperSlot extends StatelessWidget {
-  const _PaperSlot({required this.label, required this.file, required this.onTap});
+  const _PaperSlot({super.key, required this.label, required this.file, required this.onTap});
   final String label;
   final PaperFile? file;
   final VoidCallback onTap;
@@ -198,7 +199,7 @@ class _PapersScreenState extends State<PapersScreen> {
     }
     if (!mounted) return;
     showDone(context, 'وصلتنا المستندات. سنراجعها ونبلغك بالنتيجة');
-    Navigator.pop(context);
+    closeScreen(context);
   }
 
   @override
@@ -215,6 +216,7 @@ class _PapersScreenState extends State<PapersScreen> {
           const SizedBox(height: 8),
         ],
         FilledButton(
+          key: const Key('papers-send'),
           onPressed: p != null ? null : _send,
           child: Text(p != null ? 'جارٍ الرفع… ${(p * 100).round()}%' : 'أرسل للمراجعة'),
         ),
@@ -314,6 +316,7 @@ class _VerificationCardState extends State<VerificationCard> {
         if (action != null) ...[
           const SizedBox(height: 12),
           FilledButton.icon(
+            key: const Key('profile-verify'),
             onPressed: () => open(context, const PapersScreen()),
             icon: const Icon(Symbols.upload_file_rounded),
             label: Text(action),

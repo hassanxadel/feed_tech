@@ -64,7 +64,7 @@ arrives) and an expired ad to renew. The seller is verified ("موثّق"); the 
 - **Account**: privacy policy and terms (`web/privacy.html`, `web/terms.html`) open from sign-up and حسابي;
   حسابي → حذف الحساب deletes the account and its data after the PIN is typed again.
 
-### Smart matching (`lib/features/market/domain/market_rules.dart`, tested in `test/market_rules_test.dart`)
+### Smart matching (`lib/features/market/domain/market_rules.dart`, tested in `test/unit/market_rules_test.dart`)
 A live ad fully matches when: same product; the wanted origin (any, with "إظهار الكل"); the wanted
 packaging/delivery; enough quantity; the buyer reaches the minimum order; delivery by the requested day;
 price at most 10% above the budget. Ranking: 100 points, −4 per % above budget, +1 per % below it (up

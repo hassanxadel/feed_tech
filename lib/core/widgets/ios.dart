@@ -345,7 +345,7 @@ Future<T?> showSheet<T>(BuildContext context,
             padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 8, 4),
             child: Row(children: [
               Expanded(child: Text(title, style: _tt(c).titleLarge)),
-              TextButton(onPressed: () => Navigator.pop(c), child: const Text('إغلاق')),
+              TextButton(key: const Key('sheet-close'), onPressed: () => Navigator.pop(c), child: const Text('إغلاق')),
             ]),
           ),
           Flexible(child: builder(c)),
@@ -366,6 +366,7 @@ Future<T?> actionSheet<T>(BuildContext context,
         actions: [
           for (final (value, label, icon) in actions)
             CupertinoActionSheetAction(
+              key: ValueKey('action-$value'),
               isDestructiveAction: value == destructive,
               onPressed: () => Navigator.pop(c, value),
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -382,6 +383,7 @@ Future<T?> actionSheet<T>(BuildContext context,
             ),
         ],
         cancelButton: CupertinoActionSheetAction(
+          key: const Key('action-cancel'),
           isDefaultAction: true,
           onPressed: () => Navigator.pop(c),
           child: Text('إلغاء', style: _tt(c).titleMedium?.copyWith(color: C.green)),
@@ -402,10 +404,12 @@ Future<bool> iosConfirm(BuildContext context, String question,
         ),
         actions: [
           CupertinoDialogAction(
+            key: const Key('confirm-no'),
             onPressed: () => Navigator.pop(c, false),
             child: Text(no, style: _tt(c).titleSmall?.copyWith(color: C.green, fontWeight: FontWeight.w500)),
           ),
           CupertinoDialogAction(
+            key: const Key('confirm-yes'),
             isDefaultAction: true,
             isDestructiveAction: destructive,
             onPressed: () {
@@ -436,7 +440,7 @@ Future<DateTime?> pickDay(BuildContext context, {required DateTime initial, requ
             child: Row(children: [
               TextButton(onPressed: () => Navigator.pop(c), child: const Text('إلغاء')),
               Expanded(child: Text('اختر اليوم', textAlign: TextAlign.center, style: _tt(c).titleMedium)),
-              TextButton(onPressed: () => Navigator.pop(c, picked), child: const Text('تم')),
+              TextButton(key: const Key('day-done'), onPressed: () => Navigator.pop(c, picked), child: const Text('تم')),
             ]),
           ),
           Expanded(
@@ -477,6 +481,7 @@ class Segments<T extends Object> extends StatelessWidget {
           children: {
             for (final (value, label, icon) in items)
               value: ConstrainedBox(
+                key: ValueKey('seg-${value is Enum ? value.name : value}'),
                 constraints: const BoxConstraints(minHeight: 44),
                 child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
                   if (icon != null) ...[
@@ -500,3 +505,21 @@ class Segments<T extends Object> extends StatelessWidget {
 Future<T?> open<T>(BuildContext context, Widget screen) => Navigator.of(context).push<T>(iosRoute<T>(screen));
 
 Route<T> iosRoute<T>(Widget screen) => CupertinoPageRoute<T>(builder: (_) => screen);
+
+// After a save, the screen that started it is replaced or closed. The user may have opened another screen on
+// top meanwhile (a notification) or left it (back): only the screen of [context] changes, never the one on top.
+
+/// Replaces the screen of [context] (the finished form) with [screen], sliding in the iOS way.
+Future<T?> replaceWith<T>(BuildContext context, Widget screen) {
+  final route = ModalRoute.of(context);
+  if (route == null || route.isCurrent) return Navigator.of(context).pushReplacement<T, void>(iosRoute<T>(screen));
+  if (route.isActive) Navigator.of(context).replace<T>(oldRoute: route, newRoute: iosRoute<T>(screen));
+  return Future<T?>.value();
+}
+
+/// Closes the screen of [context].
+void closeScreen(BuildContext context) {
+  final route = ModalRoute.of(context);
+  if (route == null || route.isCurrent) return Navigator.pop(context);
+  if (route.isActive) Navigator.of(context).removeRoute(route);
+}

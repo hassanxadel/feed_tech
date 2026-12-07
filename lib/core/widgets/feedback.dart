@@ -186,27 +186,33 @@ class LiveOne<T> extends StatelessWidget {
 
 // ── In-app banner ──────────────────────────────────────────────────────────────
 
-OverlayEntry? _banner;
+VoidCallback? _closeBanner;
 
 /// A notification that slides down from the top while the app is open; tap it to open, swipe it away.
 void showTopBanner(String title, String text, {VoidCallback? onTap}) {
   final overlay = appNavigator.currentState?.overlay;
   if (overlay == null) return;
-  _banner?.remove();
+  _closeBanner?.call(); // a newer notification replaces the one on screen
   late final OverlayEntry entry;
+  var closed = false;
+  // Runs once: the banner closes itself after 6 seconds, but a newer one may have closed it first.
   void close() {
-    if (entry.mounted) entry.remove();
-    if (_banner == entry) _banner = null;
+    if (closed) return;
+    closed = true;
+    entry
+      ..remove()
+      ..dispose();
+    if (_closeBanner == close) _closeBanner = null;
   }
 
-  entry = OverlayEntry(builder: (c) => _TopBanner(title: title, text: text, onTap: onTap, onClose: close));
-  _banner = entry;
+  entry = OverlayEntry(builder: (c) => _TopBanner(key: const Key('top-banner'), title: title, text: text, onTap: onTap, onClose: close));
+  _closeBanner = close;
   overlay.insert(entry);
   Haptic.select();
 }
 
 class _TopBanner extends StatefulWidget {
-  const _TopBanner({required this.title, required this.text, required this.onClose, this.onTap});
+  const _TopBanner({super.key, required this.title, required this.text, required this.onClose, this.onTap});
   final String title, text;
   final VoidCallback? onTap;
   final VoidCallback onClose;

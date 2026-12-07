@@ -56,7 +56,8 @@ class OptionTile extends StatelessWidget {
       );
 
   /// The same choice as a bare row, for use inside a [Section].
-  Widget asRow() => IosTile(
+  Widget asRow({Key? key}) => IosTile(
+        key: key,
         title: label,
         subtitle: sub,
         icon: icon,
@@ -81,7 +82,7 @@ class Options<T> extends StatelessWidget {
         children: [
           for (final o in items)
             OptionTile(label: o.label, sub: o.sub, icon: o.icon, selected: o.value == selected, onTap: () => onSelect(o.value))
-                .asRow(),
+                .asRow(key: ValueKey('opt-${o.value}')),
         ],
       );
 }
@@ -96,6 +97,7 @@ class ChipPick<T> extends StatelessWidget {
   Widget build(BuildContext context) => Wrap(spacing: 10, runSpacing: 10, children: [
         for (final o in items)
           ChoiceChip(
+            key: ValueKey('chip-${o.value}'),
             label: ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 56, minHeight: 32),
               child: Text(o.label,
@@ -193,7 +195,7 @@ class ProductGrid extends StatelessWidget {
         return Wrap(spacing: 10, runSpacing: 10, children: [
           if (leading != null) SizedBox(width: box.maxWidth, child: leading),
           for (final c in Catalog.all)
-            SizedBox(width: w, child: ProductCard(c: c, selected: c.id == selected, onTap: () => onSelect(c.id))),
+            SizedBox(width: w, child: ProductCard(key: ValueKey('product-${c.id}'), c: c, selected: c.id == selected, onTap: () => onSelect(c.id))),
         ]);
       });
 }
@@ -208,6 +210,7 @@ Future<String?> pickProduct(BuildContext context, String? selected, {bool allowA
           onSelect: (id) => Navigator.pop(c, id),
           leading: allowAll
               ? OptionTile(
+                  key: const Key('product-all'),
                   label: 'كل المنتجات',
                   icon: Symbols.apps_rounded,
                   selected: selected == null,
@@ -243,7 +246,9 @@ class _PlacePickerState extends State<_PlacePicker> {
   // Search ignores the forms of alef, taa marbuta and alef maqsura, diacritics and digits (core/utils/arabic.dart).
   static String _norm(String s) => normalizeArabic(s);
 
-  Widget _row(String title, {String? sub, bool industrial = false, required VoidCallback onTap}) => IosTile(
+  Widget _row(String title, {required Key key, String? sub, bool industrial = false, required VoidCallback onTap}) =>
+      IosTile(
+        key: key,
         title: title,
         subtitle: sub,
         onTap: onTap,
@@ -258,7 +263,7 @@ class _PlacePickerState extends State<_PlacePicker> {
     final rows = <Widget>[];
     if (gov == null) {
       for (final g in egyptPlaces.keys.where((g) => _norm(g).contains(q))) {
-        rows.add(_row(g, sub: '${egyptPlaces[g]!.length} مدينة ومنطقة', onTap: () {
+        rows.add(_row(g, key: ValueKey('gov-$g'), sub: '${egyptPlaces[g]!.length} مدينة ومنطقة', onTap: () {
           _search.clear();
           setState(() => _gov = g);
         }));
@@ -268,6 +273,7 @@ class _PlacePickerState extends State<_PlacePicker> {
         for (final e in egyptPlaces.entries) {
           for (final city in e.value.where((c) => _norm(c).contains(q) && c != e.key)) {
             rows.add(_row(city,
+                key: ValueKey('city-${e.key}-$city'),
                 sub: 'محافظة ${e.key}',
                 industrial: industrialAreas.contains(city),
                 onTap: () => Navigator.pop(context, (e.key, city))));
@@ -276,7 +282,7 @@ class _PlacePickerState extends State<_PlacePicker> {
       }
     } else {
       for (final city in egyptPlaces[gov]!.where((c) => _norm(c).contains(q))) {
-        rows.add(_row(city, industrial: industrialAreas.contains(city), onTap: () => Navigator.pop(context, (gov, city))));
+        rows.add(_row(city, key: ValueKey('city-$city'), industrial: industrialAreas.contains(city), onTap: () => Navigator.pop(context, (gov, city))));
       }
     }
     return PopScope(
@@ -295,6 +301,7 @@ class _PlacePickerState extends State<_PlacePicker> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: CupertinoSearchTextField(
+              key: const Key('place-search'),
               controller: _search,
               onChanged: (_) => setState(() {}),
               placeholder: gov == null ? 'ابحث باسم المحافظة أو المدينة' : 'ابحث باسم المدينة',
@@ -347,6 +354,7 @@ class PlaceTile extends StatelessWidget {
     final has = (city ?? '').isNotEmpty;
     return Section(children: [
       IosTile(
+        key: const Key('place-tile'),
         icon: Symbols.location_on_rounded,
         title: has ? placeLabel(city, gov) : 'اختر المحافظة والمدينة',
         subtitle: has ? '$hint · اضغط للتغيير' : 'اضغط هنا',
@@ -378,7 +386,7 @@ class DatePick extends StatelessWidget {
           sub: dateText(DateTime.fromMillisecondsSinceEpoch(dayMillis(d))),
           selected: selected == dayMillis(d),
           onTap: () => onSelect(dayMillis(d)),
-        ).asRow(),
+        ).asRow(key: ValueKey('day-$d')),
       OptionTile(
         icon: Symbols.calendar_month_rounded,
         label: custom ? 'يوم ${dayLabel(DateTime.fromMillisecondsSinceEpoch(selected!))}' : 'اختر يوماً آخر',
@@ -393,7 +401,7 @@ class DatePick extends StatelessWidget {
               last: today.add(const Duration(days: 120)));
           if (d != null) onSelect(DateTime(d.year, d.month, d.day).millisecondsSinceEpoch);
         },
-      ).asRow(),
+      ).asRow(key: const Key('day-custom')),
     ]);
   }
 }
@@ -429,6 +437,7 @@ class NumberStepper extends StatelessWidget {
         content: Padding(
           padding: const EdgeInsets.only(top: 12),
           child: CupertinoTextField(
+            key: const Key('stepper-input'),
             controller: ctrl,
             autofocus: true,
             keyboardType: TextInputType.number,
@@ -442,6 +451,7 @@ class NumberStepper extends StatelessWidget {
         actions: [
           CupertinoDialogAction(onPressed: () => Navigator.pop(c), child: Text('إلغاء', style: tt(c).titleSmall?.copyWith(color: C.green))),
           CupertinoDialogAction(
+            key: const Key('stepper-done'),
             isDefaultAction: true,
             onPressed: () => Navigator.pop(c, parseAmount(ctrl.text)),
             child: Text('تم', style: tt(c).titleSmall?.copyWith(color: C.green)),
@@ -462,6 +472,7 @@ class NumberStepper extends StatelessWidget {
           color: enabled ? C.greenBg : C.group,
           shape: const CircleBorder(),
           child: InkWell(
+            key: Key(delta > 0 ? 'stepper-plus' : 'stepper-minus'),
             customBorder: const CircleBorder(),
             highlightColor: const Color(0x22000000),
             onTap: enabled
@@ -485,6 +496,7 @@ class NumberStepper extends StatelessWidget {
           _btn(context, Symbols.add_rounded, 'زيادة', step),
           Expanded(
             child: InkWell(
+              key: const Key('stepper-value'),
               onTap: () => _type(context),
               borderRadius: BorderRadius.circular(R.field),
               highlightColor: C.pressed,
@@ -505,6 +517,7 @@ class NumberStepper extends StatelessWidget {
           Wrap(spacing: 10, runSpacing: 10, alignment: WrapAlignment.center, children: [
             for (final q in quick)
               ActionChip(
+                key: ValueKey('stepper-quick-$q'),
                 label: Text(quickRelative ? (q > 0 ? '+${fmt(q)}' : '−${fmt(-q)}') : fmt(q),
                     textDirection: TextDirection.ltr, style: tt(context).labelMedium),
                 onPressed: () {

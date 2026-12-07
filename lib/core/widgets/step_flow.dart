@@ -48,9 +48,13 @@ class StepFlow extends StatelessWidget {
         child: Scaffold(
           appBar: CupertinoNavigationBar(
             leading: CupertinoNavigationBarBackButton(
+              key: const Key('step-back'),
               previousPageTitle: step > 1 ? 'السابق' : 'رجوع',
               color: C.green,
-              onPressed: busy ? null : onBack,
+              // Never null: a null onPressed means "pop this route", which the first sign-up screen cannot do.
+              onPressed: () {
+                if (!busy) onBack();
+              },
             ),
             middle: Text(title),
             backgroundColor: const Color(0xF2FFFFFF),
@@ -83,6 +87,7 @@ class StepFlow extends StatelessWidget {
           ]),
           bottomNavigationBar: BottomActions(children: [
             FilledButton(
+              key: const Key('step-next'),
               onPressed: busy
                   ? null
                   : () {

@@ -4,7 +4,7 @@ import 'package:feedtech/core/utils/dates.dart';
 import 'package:feedtech/features/deals/domain/deal_rules.dart';
 import 'package:feedtech/features/market/domain/market_rules.dart';
 
-import 'support/fakes.dart';
+import '../support/fakes.dart';
 
 void main() {
   Want want({String? origin, String? packaging = 'bulk'}) => Want(

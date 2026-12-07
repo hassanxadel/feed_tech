@@ -47,8 +47,10 @@ String authMessage(Object e) {
 }
 
 /// [onChanged] clears the field's error as soon as the user corrects it.
-Widget _phoneField(BuildContext context, TextEditingController c, String? error, {ValueChanged<String>? onChanged}) =>
+Widget _phoneField(BuildContext context, TextEditingController c, String? error,
+        {required Key key, ValueChanged<String>? onChanged}) =>
     TextField(
+      key: key,
       controller: c,
       onChanged: onChanged,
       keyboardType: TextInputType.phone,
@@ -61,8 +63,9 @@ Widget _phoneField(BuildContext context, TextEditingController c, String? error,
     );
 
 Widget _pinField(BuildContext context, TextEditingController c,
-        {String? error, VoidCallback? onDone, ValueChanged<String>? onChanged}) =>
+        {required Key key, String? error, VoidCallback? onDone, ValueChanged<String>? onChanged}) =>
     TextField(
+      key: key,
       controller: c,
       onChanged: onChanged,
       keyboardType: TextInputType.number,
@@ -138,20 +141,22 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 28),
               Text('رقم هاتفك المحمول', style: tt(context).titleLarge),
               const SizedBox(height: 8),
-              _phoneField(context, _phone, _phoneError, onChanged: (_) => setState(() => _phoneError = null)),
+              _phoneField(context, _phone, _phoneError,
+                  key: const Key('login-phone'), onChanged: (_) => setState(() => _phoneError = null)),
               FieldError(_phoneError, tick: _tick),
               const SizedBox(height: 16),
               Text('الرقم السري (6 أرقام)', style: tt(context).titleLarge),
               const SizedBox(height: 8),
               _pinField(context, _pin,
-                  error: _pinError, onDone: _login, onChanged: (_) => setState(() => _pinError = null)),
+                  key: const Key('login-pin'), error: _pinError, onDone: _login, onChanged: (_) => setState(() => _pinError = null)),
               FieldError(_pinError, tick: _tick),
               const SizedBox(height: 20),
-              ActionButton(onPressed: _login, icon: Symbols.login_rounded, label: 'دخول'),
+              ActionButton(key: const Key('login-submit'), onPressed: _login, icon: Symbols.login_rounded, label: 'دخول'),
               const SizedBox(height: 28),
               Text('هل هذه أول مرة تستخدم فيد تك؟', style: tt(context).titleMedium, textAlign: TextAlign.center),
               const SizedBox(height: 8),
               OutlinedButton.icon(
+                key: const Key('login-create'),
                 onPressed: () => open(context, const CreateAccountScreen()),
                 icon: const Icon(Symbols.person_add_rounded),
                 label: const Text('أنشئ حساباً جديداً'),
@@ -202,26 +207,27 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
         title: 'حساب جديد',
         large: false,
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
-        bottomBar: BottomActions(children: [ActionButton(onPressed: _create, label: 'التالي')]),
+        bottomBar: BottomActions(children: [ActionButton(key: const Key('create-submit'), onPressed: _create, label: 'التالي')]),
         children: [
           AutofillGroup(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text('رقم هاتفك المحمول *', style: tt(context).titleLarge),
               const SizedBox(height: 8),
-              _phoneField(context, _phone, _phoneError, onChanged: (_) => setState(() => _phoneError = null)),
+              _phoneField(context, _phone, _phoneError,
+                  key: const Key('create-phone'), onChanged: (_) => setState(() => _phoneError = null)),
               FieldError(_phoneError, tick: _tick),
               const SizedBox(height: 20),
               Text('اختر رقماً سرياً من 6 أرقام', style: tt(context).titleLarge),
               Text('ستدخل به كل مرة. اختر رقماً سهلاً تتذكره ولا يعرفه غيرك.',
                   style: tt(context).bodyMedium?.copyWith(color: C.muted)),
               const SizedBox(height: 8),
-              _pinField(context, _pin, error: _pinError, onChanged: (_) => setState(() => _pinError = null)),
+              _pinField(context, _pin, key: const Key('create-pin'), error: _pinError, onChanged: (_) => setState(() => _pinError = null)),
               FieldError(_pinError, tick: _tick),
               const SizedBox(height: 20),
               Text('اكتب الرقم السري مرة أخرى', style: tt(context).titleLarge),
               const SizedBox(height: 8),
               _pinField(context, _pin2,
-                  error: _pin2Error, onDone: _create, onChanged: (_) => setState(() => _pin2Error = null)),
+                  key: const Key('create-pin2'), error: _pin2Error, onDone: _create, onChanged: (_) => setState(() => _pin2Error = null)),
               FieldError(_pin2Error, tick: _tick),
               const SizedBox(height: 20),
               const _LegalLinks('بإنشاء الحساب فأنت توافق على'),
@@ -303,7 +309,9 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
     }
   }
 
-  Widget _text(String key, String hint) => TextFormField(
+  Widget _text(String key, String hint) => KeyedSubtree(
+      key: ValueKey('signup-$key'),
+      child: TextFormField(
         key: ValueKey('$key$restored'),
         initialValue: v[key] as String,
         autofocus: true,
@@ -312,7 +320,7 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
         decoration: InputDecoration(hintText: hint, counterText: ''),
         onChanged: (t) => set(key, t),
         onFieldSubmitted: (_) => _next(),
-      );
+      ));
 
   @override
   Widget build(BuildContext context) {
@@ -333,7 +341,10 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
       },
       onNext: () => _next(sendPapers: anyPaper),
       extra: last && anyPaper
-          ? TextButton(onPressed: _busy ? null : () => _next(sendPapers: false), child: const Text('ابدأ دون توثيق'))
+          ? TextButton(
+              key: const Key('signup-skip-papers'),
+              onPressed: _busy ? null : () => _next(sendPapers: false),
+              child: const Text('ابدأ دون توثيق'))
           : null,
       onBack: step == 1 ? () => deps.auth.signOut() : back,
       child: switch (step) {
@@ -400,6 +411,7 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
             ),
             const SizedBox(height: 16),
             OutlinedButton.icon(
+              key: const Key('signup-photo'),
               onPressed: () async {
                 final b = await pickAvatar(context);
                 if (b != null) setState(() => _photo = b);
@@ -408,7 +420,10 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
               label: Text(_photo == null ? 'التقط صورة أو اختر من الصور' : 'غيّر الصورة'),
             ),
             if (_photo != null)
-              TextButton(onPressed: () => setState(() => _photo = null), child: const Text('احذف الصورة')),
+              TextButton(
+                  key: const Key('signup-photo-remove'),
+                  onPressed: () => setState(() => _photo = null),
+                  child: const Text('احذف الصورة')),
           ]),
         _ => Column(children: [
             const Ask('وثّق حسابك (اختياري)',

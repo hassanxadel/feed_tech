@@ -19,6 +19,19 @@ abstract final class Motion {
   static Duration of(BuildContext c, [Duration d = normal]) => reduced(c) ? Duration.zero : d;
 }
 
+/// Grows or shrinks smoothly with its content. With "reduce motion" on, the size simply changes: AnimatedSize
+/// cannot take a zero duration (it would finish inside its own layout, which Flutter does not allow).
+class GrowSize extends StatelessWidget {
+  const GrowSize({super.key, required this.child, this.duration = Motion.normal, this.alignment = Alignment.center});
+  final Widget child;
+  final Duration duration;
+  final AlignmentGeometry alignment;
+  @override
+  Widget build(BuildContext context) => Motion.reduced(context)
+      ? child
+      : AnimatedSize(duration: duration, curve: Motion.curve, alignment: alignment, child: child);
+}
+
 /// Shrinks its child a little while a finger is on it, like an iOS button.
 class PressScale extends StatefulWidget {
   const PressScale({super.key, required this.child, this.enabled = true});
@@ -210,9 +223,8 @@ class FieldError extends StatelessWidget {
   final String? message;
   final Object? tick; // changes on every failed attempt, so the same message shakes again
   @override
-  Widget build(BuildContext context) => AnimatedSize(
-        duration: Motion.of(context, Motion.fast),
-        curve: Motion.curve,
+  Widget build(BuildContext context) => GrowSize(
+        duration: Motion.fast,
         alignment: AlignmentDirectional.topStart,
         child: message == null
             ? const SizedBox(width: double.infinity)

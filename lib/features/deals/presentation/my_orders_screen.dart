@@ -66,6 +66,7 @@ class _Deals extends StatelessWidget {
                     final openCount = reqs.where((r) => r.open).length;
                     final offers = deals.where((d) => d.requestId != null && d.isBuyer(uid) && d.turnOf(uid)).length;
                     return IosTile(
+                      key: const Key('orders-my-requests'),
                       icon: Symbols.assignment_rounded,
                       title: 'طلبات الشراء',
                       subtitle: openCount == 0 ? 'لا توجد لديك طلبات مفتوحة' : 'مفتوح: ${count(openCount, requestsN)}',
@@ -81,6 +82,7 @@ class _Deals extends StatelessWidget {
                         .where((r) => r.buyerId != uid && (mats.isEmpty || mats.contains(r.materialId)) && !quoted.contains(r.id))
                         .length;
                     return IosTile(
+                      key: const Key('orders-seller-requests'),
                       icon: Symbols.campaign_rounded,
                       title: 'طلبات المصانع',
                       subtitle: fresh == 0 ? 'لا توجد طلبات جديدة على منتجاتك' : 'جديد على منتجاتك: ${count(fresh, requestsN)}',
@@ -89,6 +91,7 @@ class _Deals extends StatelessWidget {
                     );
                   }),
                 IosTile(
+                  key: const Key('orders-negotiations'),
                   icon: Symbols.handshake_rounded,
                   title: 'المفاوضات',
                   subtitle: talks.isEmpty ? 'لا توجد مفاوضات جارية' : 'جارية: ${count(talks.length, talksN)}',
@@ -96,6 +99,7 @@ class _Deals extends StatelessWidget {
                   onTap: () => open(context, const NegotiationsScreen()),
                 ),
                 IosTile(
+                  key: const Key('orders-orders'),
                   icon: Symbols.local_shipping_rounded,
                   title: 'الطلبيات',
                   subtitle: active.isEmpty ? 'لا توجد طلبيات جارية' : 'جارية: ${count(active.length, ordersN)}',
