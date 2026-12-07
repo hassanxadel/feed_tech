@@ -142,10 +142,14 @@ reason, the suspension reason) is in `moderation/{uid}`, which only that busines
 decision writes both documents and the log entry in one batch, and the rules check that they agree.
 
 ## Testing locally (no live data)
-Needs JDK 21 (`$env:JAVA_HOME = "C:\Program Files\Java\jdk-21"`).
+Needs JDK 21 (`$env:JAVA_HOME = "C:\Program Files\Java\jdk-21"`). The first command keeps running, so use a second terminal for the rest.
 ```
 firebase emulators:start --only auth,firestore,storage,functions --project feedtech-fabe2
-cd tool && node seed.mjs --emulator && npm run test:rules
+cd tool
+npm install
+node seed.mjs --emulator
+npm run test:rules
+cd ..
 flutter build web --release --pwa-strategy=none --dart-define=EMULATOR=true -t lib/admin/main.dart -o build/admin_emu
 python -m http.server 8095 --directory build/admin_emu
 ```

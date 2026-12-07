@@ -52,7 +52,9 @@ The app's site hosts `privacy.html`, `terms.html` and the banner photos that the
 
 Catalogue (the app needs the 20 products): Authentication → Sign-in method → **Anonymous** on for a minute, then
 ```
-cd tool && npm install && node seed.mjs --prod
+cd tool
+npm install
+node seed.mjs --prod
 ```
 then turn Anonymous off again. It writes the products, the 3 home banners and `config/app` (who writes notifications),
 never demo data.
@@ -60,7 +62,7 @@ never demo data.
 Staff accounts for the dashboard: [ADMIN.md](ADMIN.md), step 3, with `--prod`.
 
 ## 4. Push notifications (Blaze)
-- Functions: `cd functions && npm install && cd .. && firebase deploy --only functions --project feedtech-prod`.
+- Functions: `npm install` in `functions/`, then `firebase deploy --only functions --project feedtech-prod`.
 - iPhone: developer.apple.com → Keys → + → Apple Push Notifications service → download the `.p8` (a secret: keep it
   out of the repository). Firebase → Project settings → Cloud Messaging → Apple app → upload it with Key ID and Team ID.
   Do the same in the test project to test push on an iPhone.

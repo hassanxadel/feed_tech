@@ -235,7 +235,9 @@ emulators always start with fresh ones.
 Nothing online is read or changed. Start the emulators (with JDK 21 in `JAVA_HOME`):
 
 ```
-npm install --prefix functions
+cd functions
+npm install
+cd ..
 firebase emulators:start --only auth,firestore,storage,functions --project feedtech-fabe2
 ```
 
@@ -245,6 +247,7 @@ In a second terminal, fill them with demo data:
 cd tool
 npm install
 node seed.mjs --emulator
+cd ..
 ```
 
 Then start the app in an Android emulator or in Chrome:
