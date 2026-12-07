@@ -1,0 +1,1327 @@
+# FeedTech test cases
+
+Every automatic test of the app. Each case has an ID that also starts the name of the test, so a failed test in a log
+leads straight to its description here. `test_automation/run_tests` compares this document with the tests and fails
+when they differ: **a new, renamed or removed test is changed here too.**
+
+## Summary
+
+| Feature | Unit | Widget | Integration | Total |
+|---|---:|---:|---:|---:|
+| Input checks | 7 |  |  | 7 |
+| Phone and WhatsApp links | 9 |  |  | 9 |
+| Arabic text | 4 |  |  | 4 |
+| Profile and papers | 2 | 4 | 1 | 7 |
+| Ad expiry and renewal | 2 |  | 1 | 3 |
+| Market prices | 6 |  |  | 6 |
+| Smart matching | 8 |  |  | 8 |
+| Search, filters and sorting | 8 |  | 1 | 9 |
+| Negotiation and orders | 9 |  | 1 | 10 |
+| Publishing ads and requests | 5 |  |  | 5 |
+| Hidden prices | 1 |  | 1 | 2 |
+| Notifications | 5 |  | 1 | 6 |
+| Photos | 3 |  |  | 3 |
+| Admin dashboard | 11 |  |  | 11 |
+| Accounts: sign up, sign in, sign out |  | 7 | 2 | 9 |
+| Request form |  | 7 | 1 | 8 |
+| Ad form |  | 6 | 1 | 7 |
+| Ad card |  | 3 |  | 3 |
+| Filters sheet |  | 5 |  | 5 |
+| Empty and error states |  | 4 |  | 4 |
+| Today's prices |  | 2 |  | 2 |
+| Contact buttons |  | 7 |  | 7 |
+| **All** | **80** | **45** | **10** | **135** |
+
+- **Unit** tests check one rule or calculation, without a screen.
+- **Widget** tests use one real screen with stand-ins for the server and the phone.
+- **Integration** tests use the whole app on an Android phone or emulator, as a user would, against the Firebase
+  emulators on the computer. They never touch live data.
+
+## How to run the tests
+
+Everything, with one command and no input (see [test_automation/README.md](../test_automation/README.md) for what is needed):
+
+```
+powershell -ExecutionPolicy Bypass -File test_automation\run_tests.ps1     # Windows
+bash test_automation/run_tests.sh                                          # Linux, macOS
+```
+
+One type only: add `-Tests unit` (Windows) or `--tests unit` (Linux, macOS); also `widget` and `integration`. The results
+are in `test_results/<date>_<time>/`: start with `summary.log`. The ready-made test package has the scripts in its own
+folder, and runs the unit and widget tests on the phone too.
+
+While writing code, the fast ones straight from Flutter:
+
+```
+flutter test                                       # all unit and widget tests
+flutter test --plain-name TC-WIDGET-016            # one case
+node --test test_automation/report.test.mjs        # the report of the test scripts themselves
+```
+
+## Shared test data
+
+- **Sample ad:** yellow corn (ذرة صفراء), Argentine, bulk (صب أرضه), 200 tons, smallest order 10 tons, 25,000 EGP per ton,
+  delivery in 1 day, cash or bank transfer, السادات (المنوفية), published 3 hours ago by "المتحدة للحبوب".
+- **Sample request** (smart matching): yellow corn, 70 tons, bulk, up to 25,000 EGP per ton, needed the next day, bank
+  transfer, السادات (المنوفية).
+- **"Now"** in unit tests is 27 November 2026, 10:00. Screens and integration tests use the real clock.
+- **Integration tests:** the 20 products in `test_automation/seed.json` are loaded into the emulators first. Every test
+  makes its own businesses (random phone numbers, PIN 135790) and deletes them and all their data at the end, so the
+  tests run in any order and as often as needed.
+
+## Unit tests
+
+No preparation is needed for the unit tests.
+
+### TC-UNIT-001: Egyptian mobile numbers in every common form
+
+- **Type / feature:** Unit / Input checks
+- **Preconditions:** None
+- **Steps:** Convert each number to the international form; check one empty and one valid number
+- **Test data:** 01012345678, +20 10 1234 5678, 201012345678, 00201012345678, ٠١٠١٢٣٤٥٦٧٨; wrong: 0101234567, 01312345678, 0221234567, "abc", empty
+- **Expected result:** Every valid form gives +201012345678; every wrong one gives nothing; an empty field gives an error text
+- **Test:** `test/unit/validators_test.dart`, "TC-UNIT-001 Egyptian mobile numbers in every common form"
+
+### TC-UNIT-002: PIN is six digits on any keyboard
+
+- **Type / feature:** Unit / Input checks
+- **Preconditions:** None
+- **Steps:** Check each PIN
+- **Test data:** 123456, ١٢٣٤٥٦, 12345, empty
+- **Expected result:** Six digits are accepted in Western and Arabic numerals; a short or empty PIN gives an error
+- **Test:** `test/unit/validators_test.dart`, "TC-UNIT-002 PIN is six digits on any keyboard"
+
+### TC-UNIT-003: amounts: positive, sensible, typed with separators
+
+- **Type / feature:** Unit / Input checks
+- **Preconditions:** None
+- **Steps:** Check each price and quantity
+- **Test data:** Prices 24,900, ٢٤٬٩٠٠, 25000, 50, 0, -5, "abc", the limit + 1; tons 1, 0, -1, none, the limit + 1
+- **Expected result:** Only sensible positive amounts pass, with any thousands separator; the rest give an error
+- **Test:** `test/unit/validators_test.dart`, "TC-UNIT-003 amounts: positive, sensible, typed with separators"
+
+### TC-UNIT-004: dates: not in the past, end not before start
+
+- **Type / feature:** Unit / Input checks
+- **Preconditions:** None
+- **Steps:** Check delivery days against a fixed "today"; check two date ranges
+- **Test data:** Today 27 Nov 2026; days 26 Nov 2026, 27 Nov 2026, 1 Jan 2028, none; ranges 2 → 1 Dec and 1 → 1 Dec
+- **Expected result:** Today passes; a past day, a day too far ahead and no day fail; a range may not end before it starts
+- **Test:** `test/unit/validators_test.dart`, "TC-UNIT-004 dates: not in the past, end not before start"
+
+### TC-UNIT-005: text is trimmed and limited
+
+- **Type / feature:** Unit / Input checks
+- **Preconditions:** None
+- **Steps:** Check texts as required, with a minimum length, and optional
+- **Test data:** Spaces only, "  مصنع  ", "أ", a note one letter over the limit, none
+- **Expected result:** Spaces do not count as an answer; too short and too long fail; an optional text may be missing
+- **Test:** `test/unit/validators_test.dart`, "TC-UNIT-005 text is trimmed and limited"
+
+### TC-UNIT-006: files: allowed types and size
+
+- **Type / feature:** Unit / Input checks
+- **Preconditions:** None
+- **Steps:** Check file sizes and types
+- **Test data:** PDF and JPEG of 1,000 bytes, a ZIP, a PDF one byte over the limit
+- **Expected result:** PDF and JPEG pass; another type or a bigger file gives an error
+- **Test:** `test/unit/validators_test.dart`, "TC-UNIT-006 files: allowed types and size"
+
+### TC-UNIT-007: check() turns a problem into a ValidationError
+
+- **Type / feature:** Unit / Input checks
+- **Preconditions:** None
+- **Steps:** Call `check` with no problem and with a problem
+- **Test data:** none, "خطأ"
+- **Expected result:** Nothing happens without a problem; with one, a ValidationError carries the same text
+- **Test:** `test/unit/validators_test.dart`, "TC-UNIT-007 check() turns a problem into a ValidationError"
+
+### TC-UNIT-008: Egyptian mobiles in every way people write them
+
+- **Type / feature:** Unit / Phone and WhatsApp links
+- **Preconditions:** None
+- **Steps:** Convert each way of writing the number
+- **Test data:** 11 forms: with +20, 0020, spaces, dashes, brackets, Arabic digits, without the 0
+- **Expected result:** All give 201012345678
+- **Test:** `test/unit/phone_test.dart`, "TC-UNIT-008 Egyptian mobiles in every way people write them"
+
+### TC-UNIT-009: Egyptian landlines
+
+- **Type / feature:** Unit / Phone and WhatsApp links
+- **Preconditions:** None
+- **Steps:** Convert two landlines
+- **Test data:** 02 2345 6789, 040 1234567
+- **Expected result:** 20223456789 and 20401234567
+- **Test:** `test/unit/phone_test.dart`, "TC-UNIT-009 Egyptian landlines"
+
+### TC-UNIT-010: a number with another country code keeps it
+
+- **Type / feature:** Unit / Phone and WhatsApp links
+- **Preconditions:** None
+- **Steps:** Convert two numbers of other countries
+- **Test data:** +966 50 123 4567, 00971501234567
+- **Expected result:** The country code is kept: 966501234567 and 971501234567
+- **Test:** `test/unit/phone_test.dart`, "TC-UNIT-010 a number with another country code keeps it"
+
+### TC-UNIT-011: missing or impossible numbers give null
+
+- **Type / feature:** Unit / Phone and WhatsApp links
+- **Preconditions:** None
+- **Steps:** Convert missing and impossible numbers
+- **Test data:** None, empty, spaces, "لا يوجد", 0123, +20 10 123, 13 digits, 16 digits
+- **Expected result:** All give nothing, so no link is made
+- **Test:** `test/unit/phone_test.dart`, "TC-UNIT-011 missing or impossible numbers give null"
+
+### TC-UNIT-012: localPhone: 010… in Egypt, +code elsewhere, stored text kept when unreadable
+
+- **Type / feature:** Unit / Phone and WhatsApp links
+- **Preconditions:** None
+- **Steps:** Show stored numbers the way people write them
+- **Test data:** +201012345678, 201012345678, +966501234567, "غير معروف", none
+- **Expected result:** 010… for Egypt, +966… for abroad, unreadable text unchanged, nothing for none
+- **Test:** `test/unit/phone_test.dart`, "TC-UNIT-012 localPhone: 010… in Egypt, +code elsewhere, stored text kept when unreadable"
+
+### TC-UNIT-013: call dials the full international number
+
+- **Type / feature:** Unit / Phone and WhatsApp links
+- **Preconditions:** None
+- **Steps:** Build the call link
+- **Test data:** 201012345678
+- **Expected result:** tel:+201012345678
+- **Test:** `test/unit/phone_test.dart`, "TC-UNIT-013 call dials the full international number"
+
+### TC-UNIT-014: wa.me has digits only and the message encoded (spaces as %20, % as %25)
+
+- **Type / feature:** Unit / Phone and WhatsApp links
+- **Preconditions:** None
+- **Steps:** Build the wa.me link with a message
+- **Test data:** 201012345678, a message with spaces and "46%"
+- **Expected result:** https://wa.me/201012345678?text=…, spaces as %20 and % as %25, and the message reads back unchanged
+- **Test:** `test/unit/phone_test.dart`, "TC-UNIT-014 wa.me has digits only and the message encoded (spaces as %20, % as %25)"
+
+### TC-UNIT-015: the WhatsApp app link carries the same number and message
+
+- **Type / feature:** Unit / Phone and WhatsApp links
+- **Preconditions:** None
+- **Steps:** Build the WhatsApp app link
+- **Test data:** The same number and message
+- **Expected result:** whatsapp://send with that number and message
+- **Test:** `test/unit/phone_test.dart`, "TC-UNIT-015 the WhatsApp app link carries the same number and message"
+
+### TC-UNIT-016: every message says where it comes from
+
+- **Type / feature:** Unit / Phone and WhatsApp links
+- **Preconditions:** None
+- **Steps:** Build the ready message
+- **Test data:** "طلبية ذرة صفراء - 70 طن"
+- **Expected result:** A greeting that names the FeedTech app and the order
+- **Test:** `test/unit/phone_test.dart`, "TC-UNIT-016 every message says where it comes from"
+
+### TC-UNIT-017: reads numbers from any keyboard, with thousands separators
+
+- **Type / feature:** Unit / Arabic text
+- **Preconditions:** None
+- **Steps:** Read amounts and digits
+- **Test data:** 24,900, ٢٤٬٩٠٠, ۲۴۹۰۰, " 24 900 ", 24.5, -5, "طن"
+- **Expected result:** The first four give 24900; fractions, negatives and words give nothing
+- **Test:** `test/unit/arabic_test.dart`, "TC-UNIT-017 reads numbers from any keyboard, with thousands separators"
+
+### TC-UNIT-018: folds the letters people mix up
+
+- **Type / feature:** Unit / Arabic text
+- **Preconditions:** None
+- **Steps:** Normalize words that people spell differently
+- **Test data:** الإسماعيلية / الاسماعيليه, أرجنتيني, آمنة, مصطفى, ذُرَةٌ, ذرـــة, "كسب صويا ٤٦٪", "  Soy   MEAL "
+- **Expected result:** Alef, ta marbuta, ya, diacritics, tatweel, digits, capitals and spaces are unified
+- **Test:** `test/unit/arabic_test.dart`, "TC-UNIT-018 folds the letters people mix up"
+
+### TC-UNIT-019: every word must appear, in any order and any spelling
+
+- **Type / feature:** Unit / Arabic text
+- **Preconditions:** None
+- **Steps:** Search an ad's words
+- **Test data:** "الذره", "ارجنتيني السادات", "منوفيه ذرة", "برازيلي", spaces
+- **Expected result:** Found in any order and spelling, also with "ال"; a missing word is not found; an empty search finds all
+- **Test:** `test/unit/arabic_test.dart`, "TC-UNIT-019 every word must appear, in any order and any spelling"
+
+### TC-UNIT-020: Arabic counting agrees with the number
+
+- **Type / feature:** Unit / Arabic text
+- **Preconditions:** None
+- **Steps:** Count ads in words
+- **Test data:** 1, 2, 7, 10, 11, 57, 100, 103, 111
+- **Expected result:** The Arabic noun agrees with each number (إعلان واحد, إعلانان, 7 إعلانات, 11 إعلاناً, …)
+- **Test:** `test/unit/formatters_test.dart`, "TC-UNIT-020 Arabic counting agrees with the number"
+
+### TC-UNIT-021: places: governorate of a city, and labels for old and new profiles
+
+- **Type / feature:** Unit / Profile and papers
+- **Preconditions:** None
+- **Steps:** Look up cities and make labels
+- **Test data:** العبور, الجيزة, an unknown place, العاشر من رمضان, بنها
+- **Expected result:** The right governorate or none; labels read "city، governorate"; there are 27 governorates
+- **Test:** `test/unit/formatters_test.dart`, "TC-UNIT-021 places: governorate of a city, and labels for old and new profiles"
+
+### TC-UNIT-022: business types set buy / sell / both, and older profiles map back to a type
+
+- **Type / feature:** Unit / Profile and papers
+- **Preconditions:** None
+- **Steps:** Read what each business type may do; read profiles saved before types existed
+- **Test data:** factory, trader, supplier; a profile with only a role
+- **Expected result:** factory buys, supplier sells, trader does both; old profiles map back; a saved type wins
+- **Test:** `test/unit/kinds_test.dart`, "TC-UNIT-022 business types set buy / sell / both, and older profiles map back to a type"
+
+### TC-UNIT-023: ads show for 24 hours after they are published or their price is updated
+
+- **Type / feature:** Unit / Ad expiry and renewal
+- **Preconditions:** None
+- **Steps:** Ask whether ads are live
+- **Test data:** Ads 23, 24 and 25 hours old, and one switched off
+- **Expected result:** Live until the 24th hour, then not; a switched-off ad is not live
+- **Test:** `test/unit/market_rules_test.dart`, "TC-UNIT-023 ads show for 24 hours after they are published or their price is updated"
+
+### TC-UNIT-024: hidden prices are left out of the daily averages
+
+- **Type / feature:** Unit / Market prices
+- **Preconditions:** None
+- **Steps:** Compute today's figures
+- **Test data:** 24,000, 25,000, one hidden price, one ad 2 days old
+- **Expected result:** Average 24,500 from 2 ads
+- **Test:** `test/unit/market_rules_test.dart`, "TC-UNIT-024 hidden prices are left out of the daily averages"
+
+### TC-UNIT-025: full matches rank cheaper first; "إظهار الكل" accepts every origin
+
+- **Type / feature:** Unit / Smart matching
+- **Preconditions:** None
+- **Steps:** Match nine ads to a request
+- **Test data:** The sample request; ads that fit and ads that are too dear, too late, too small, bagged or expired
+- **Expected result:** Only the ads that fit, cheapest first, a hidden price last, with the difference from the budget
+- **Test:** `test/unit/market_rules_test.dart`, "TC-UNIT-025 full matches rank cheaper first; "إظهار الكل" accepts every origin"
+
+### TC-UNIT-026: a wanted origin or packaging that differs is a gap, not a match
+
+- **Type / feature:** Unit / Smart matching
+- **Preconditions:** None
+- **Steps:** Match with a wanted origin and packaging
+- **Test data:** Wanted: Argentine, bulk; ads: Brazilian, bagged
+- **Expected result:** Both are shown with what differs, not as full matches
+- **Test:** `test/unit/market_rules_test.dart`, "TC-UNIT-026 a wanted origin or packaging that differs is a gap, not a match"
+
+### TC-UNIT-027: no full match → closest ads with what is missing
+
+- **Type / feature:** Unit / Smart matching
+- **Preconditions:** None
+- **Steps:** Match when nothing fits fully
+- **Test data:** 40 tons of the wanted 70; an ad of another product
+- **Expected result:** The closest ad with "المتاح 40 طن فقط"; the other product is left out
+- **Test:** `test/unit/market_rules_test.dart`, "TC-UNIT-027 no full match → closest ads with what is missing"
+
+### TC-UNIT-028: near the budget: up to 10% above it still matches, more is a gap
+
+- **Type / feature:** Unit / Smart matching
+- **Preconditions:** None
+- **Steps:** Match prices around the budget
+- **Test data:** Budget 25,000; ads at 25,000, 27,500 and 27,501
+- **Expected result:** Up to 10% above still matches; above that it says the price is too high
+- **Test:** `test/unit/market_rules_test.dart`, "TC-UNIT-028 near the budget: up to 10% above it still matches, more is a gap"
+
+### TC-UNIT-029: at the same price the nearer seller comes first: city, then governorate, then the rest
+
+- **Type / feature:** Unit / Smart matching
+- **Preconditions:** None
+- **Steps:** Match ads of the same price in different places
+- **Test data:** Same city, same governorate, another governorate
+- **Expected result:** Ordered by distance in that order
+- **Test:** `test/unit/market_rules_test.dart`, "TC-UNIT-029 at the same price the nearer seller comes first: city, then governorate, then the rest"
+
+### TC-UNIT-030: quantity, smallest order and delivery day each say what is missing
+
+- **Type / feature:** Unit / Smart matching
+- **Preconditions:** None
+- **Steps:** Match at the limits of each rule
+- **Test data:** 69 and 70 tons, smallest order 70 and 71, delivery in 2 days
+- **Expected result:** The exact limit passes; beyond it the ad says what is missing
+- **Test:** `test/unit/market_rules_test.dart`, "TC-UNIT-030 quantity, smallest order and delivery day each say what is missing"
+
+### TC-UNIT-031: a seller who does not take the payment method still matches, lower down
+
+- **Type / feature:** Unit / Smart matching
+- **Preconditions:** None
+- **Steps:** Match ads with different payment methods
+- **Test data:** Wanted: bank transfer; one seller takes cash only
+- **Expected result:** Both match; the seller who takes transfers comes first
+- **Test:** `test/unit/market_rules_test.dart`, "TC-UNIT-031 a seller who does not take the payment method still matches, lower down"
+
+### TC-UNIT-032: without a full match at most the 5 closest ads are suggested
+
+- **Type / feature:** Unit / Smart matching
+- **Preconditions:** None
+- **Steps:** Match when many ads nearly fit
+- **Test data:** 8 ads of 40 tons; no ads
+- **Expected result:** 5 suggestions; none without ads
+- **Test:** `test/unit/market_rules_test.dart`, "TC-UNIT-032 without a full match at most the 5 closest ads are suggested"
+
+### TC-UNIT-033: stats and calendar days
+
+- **Type / feature:** Unit / Market prices
+- **Preconditions:** None
+- **Steps:** Compute figures from prices; count days
+- **Test data:** 24,000, 25,000, 25,500; none; tomorrow, last week, 5 March
+- **Expected result:** Average 24,830, lowest 24,000, highest 25,500; none gives nothing; days never go below 0; dates are saved as 2026-03-05
+- **Test:** `test/unit/market_rules_test.dart`, "TC-UNIT-033 stats and calendar days"
+
+### TC-UNIT-034: average, lowest and highest of the day, per product, without hidden or expired prices
+
+- **Type / feature:** Unit / Market prices
+- **Preconditions:** None
+- **Steps:** Compute the day's figures of two products
+- **Test data:** Corn 24,000 / 25,000 / 26,000, a hidden price, an expired and a switched-off ad at 1,000; soybean 30,000
+- **Expected result:** Corn: average 25,000, lowest 24,000, highest 26,000, 3 ads; soybean: 30,000, 1 ad
+- **Test:** `test/unit/prices_test.dart`, "TC-UNIT-034 average, lowest and highest of the day, per product, without hidden or expired prices"
+
+### TC-UNIT-035: a product whose ads all hide the price has no figures
+
+- **Type / feature:** Unit / Market prices
+- **Preconditions:** None
+- **Steps:** Compute figures when every price is hidden
+- **Test data:** One ad with a hidden price
+- **Expected result:** No figures for the product
+- **Test:** `test/unit/prices_test.dart`, "TC-UNIT-035 a product whose ads all hide the price has no figures"
+
+### TC-UNIT-036: the change is measured from the last day before today that has an average
+
+- **Type / feature:** Unit / Market prices
+- **Preconditions:** None
+- **Steps:** Find the average to compare today with
+- **Test data:** Saved averages of 20, 24, 26 and 27 Nov (today is 27 Nov)
+- **Expected result:** 26 Nov; 24 Nov when 26 Nov is missing; nothing when only today is saved
+- **Test:** `test/unit/prices_test.dart`, "TC-UNIT-036 the change is measured from the last day before today that has an average"
+
+### TC-UNIT-037: the chart shows the chosen days, oldest first, with today taken live
+
+- **Type / feature:** Unit / Market prices
+- **Preconditions:** None
+- **Steps:** Build a 7-day chart
+- **Test data:** The same averages and 25,100 live today
+- **Expected result:** 24 Nov, 26 Nov, then today's live figure; nothing saved gives an empty chart
+- **Test:** `test/unit/prices_test.dart`, "TC-UNIT-037 the chart shows the chosen days, oldest first, with today taken live"
+
+### TC-UNIT-038: default: cheapest first, hidden prices last, expired never
+
+- **Type / feature:** Unit / Search, filters and sorting
+- **Preconditions:** None
+- **Steps:** Search without filters
+- **Test data:** Six ads: cheap, dear, bagged, soybean, hidden price, expired
+- **Expected result:** Cheapest first, hidden price last, the expired ad never
+- **Test:** `test/unit/ad_search_test.dart`, "TC-UNIT-038 default: cheapest first, hidden prices last, expired never"
+
+### TC-UNIT-039: free text in any spelling, combined with filters
+
+- **Type / feature:** Unit / Search, filters and sorting
+- **Preconditions:** None
+- **Steps:** Search by text, and combine filters
+- **Test data:** "الذره برازيلي", "صويا ٤٦", "الشرقيه"; product + packaging + visible price
+- **Expected result:** Exactly the ads that fit
+- **Test:** `test/unit/ad_search_test.dart`, "TC-UNIT-039 free text in any spelling, combined with filters"
+
+### TC-UNIT-040: ranges: a price range drops hidden prices; quantity checks stock and minimum order
+
+- **Type / feature:** Unit / Search, filters and sorting
+- **Preconditions:** None
+- **Steps:** Filter by ranges
+- **Test data:** 24,500–26,000 EGP; at least 100 tons; at most 20 tons
+- **Expected result:** A price range leaves out hidden prices; quantity looks at the stock and at the smallest order
+- **Test:** `test/unit/ad_search_test.dart`, "TC-UNIT-040 ranges: a price range drops hidden prices; quantity checks stock and minimum order"
+
+### TC-UNIT-041: place, verified sellers and delivery day
+
+- **Type / feature:** Unit / Search, filters and sorting
+- **Preconditions:** None
+- **Steps:** Filter by place, verified sellers and delivery day
+- **Test data:** الشرقية; السادات; verified only; by 29 Nov 2026
+- **Expected result:** Exactly the ads that fit; a chosen city wins over the governorate
+- **Test:** `test/unit/ad_search_test.dart`, "TC-UNIT-041 place, verified sellers and delivery day"
+
+### TC-UNIT-042: nearest: my city, then my governorate, then the rest, each cheapest first
+
+- **Type / feature:** Unit / Search, filters and sorting
+- **Preconditions:** None
+- **Steps:** Sort by nearest
+- **Test data:** Buyer in السادات, المنوفية; five ads in three places
+- **Expected result:** City, then governorate, then the rest, each cheapest first with hidden prices last
+- **Test:** `test/unit/ad_search_test.dart`, "TC-UNIT-042 nearest: my city, then my governorate, then the rest, each cheapest first"
+
+### TC-UNIT-043: sorts: nearest, then newest
+
+- **Type / feature:** Unit / Search, filters and sorting
+- **Preconditions:** None
+- **Steps:** Sort by nearest, then by newest
+- **Test data:** The six ads above
+- **Expected result:** The nearest ad first; then the newest first
+- **Test:** `test/unit/ad_search_test.dart`, "TC-UNIT-043 sorts: nearest, then newest"
+
+### TC-UNIT-044: filter count, paging and clearing
+
+- **Type / feature:** Unit / Search, filters and sorting
+- **Preconditions:** None
+- **Steps:** Count, clear and change filters
+- **Test data:** Product, text, price range, verified only
+- **Expected result:** 3 filters (the product and sort do not count, a range counts once); clearing keeps the product
+- **Test:** `test/unit/ad_search_test.dart`, "TC-UNIT-044 filter count, paging and clearing"
+
+### TC-UNIT-045: saved as JSON and read back; a past delivery day is dropped
+
+- **Type / feature:** Unit / Search, filters and sorting
+- **Preconditions:** None
+- **Steps:** Save filters and read them back
+- **Test data:** Text, origin, highest price, a delivery day in 2000, nearest first
+- **Expected result:** The same filters without the past day; an unknown sort becomes "cheapest"
+- **Test:** `test/unit/ad_search_test.dart`, "TC-UNIT-045 saved as JSON and read back; a past delivery day is dropped"
+
+### TC-UNIT-046: nobody accepts, declines or answers their own price
+
+- **Type / feature:** Unit / Negotiation and orders
+- **Preconditions:** None
+- **Steps:** Try to accept, decline or answer one's own price
+- **Test data:** An open negotiation whose last price is mine
+- **Expected result:** Nothing is allowed
+- **Test:** `test/unit/deal_rules_test.dart`, "TC-UNIT-046 nobody accepts, declines or answers their own price"
+
+### TC-UNIT-047: the other side can accept, decline or send another price
+
+- **Type / feature:** Unit / Negotiation and orders
+- **Preconditions:** None
+- **Steps:** Accept, decline or answer the other side's price
+- **Test data:** An open negotiation whose last price is theirs
+- **Expected result:** Agreed, declined, or still negotiating
+- **Test:** `test/unit/deal_rules_test.dart`, "TC-UNIT-047 the other side can accept, decline or send another price"
+
+### TC-UNIT-048: either side may walk away while the talk is open
+
+- **Type / feature:** Unit / Negotiation and orders
+- **Preconditions:** None
+- **Steps:** Walk away from either side
+- **Test data:** An open negotiation
+- **Expected result:** Cancelled in both cases
+- **Test:** `test/unit/deal_rules_test.dart`, "TC-UNIT-048 either side may walk away while the talk is open"
+
+### TC-UNIT-049: agreed, declined and cancelled are final
+
+- **Type / feature:** Unit / Negotiation and orders
+- **Preconditions:** None
+- **Steps:** Try every action on a closed negotiation
+- **Test data:** Agreed, declined, cancelled × every action × both sides
+- **Expected result:** Nothing is allowed
+- **Test:** `test/unit/deal_rules_test.dart`, "TC-UNIT-049 agreed, declined and cancelled are final"
+
+### TC-UNIT-050: order steps: only the seller confirms, both can mark delivery or cancel, then it is closed
+
+- **Type / feature:** Unit / Negotiation and orders
+- **Preconditions:** None
+- **Steps:** List the next steps of an order
+- **Test data:** new, confirmed, delivered, cancelled, for the seller and the buyer
+- **Expected result:** Only the seller confirms; both can mark delivery or cancel; delivered and cancelled are final
+- **Test:** `test/unit/deal_rules_test.dart`, "TC-UNIT-050 order steps: only the seller confirms, both can mark delivery or cancel, then it is closed"
+
+### TC-UNIT-051: saves a valid ad, also with a hidden price
+
+- **Type / feature:** Unit / Publishing ads and requests
+- **Preconditions:** None
+- **Steps:** Publish an ad, and save an edited ad with a hidden price
+- **Test data:** 100 tons at 25,000; no price
+- **Expected result:** Both are saved; the edited ad keeps its id
+- **Test:** `test/unit/use_cases_test.dart`, "TC-UNIT-051 saves a valid ad, also with a hidden price"
+
+### TC-UNIT-052: blocks bad input before anything is saved
+
+- **Type / feature:** Unit / Publishing ads and requests
+- **Preconditions:** None
+- **Steps:** Publish ads with one mistake each
+- **Test data:** 0 tons, smallest order above the stock, price 5, no payment method, one photo too many
+- **Expected result:** Each is refused with its reason and nothing is saved
+- **Test:** `test/unit/use_cases_test.dart`, "TC-UNIT-052 blocks bad input before anything is saved"
+
+### TC-UNIT-053: RenewAd checks a new price or quantity only when given
+
+- **Type / feature:** Unit / Ad expiry and renewal
+- **Preconditions:** None
+- **Steps:** Renew an ad without changes, with a new price and quantity, and with a bad price
+- **Test data:** 24,000 EGP and 50 tons; price 0
+- **Expected result:** The first two are saved; the bad price is refused
+- **Test:** `test/unit/use_cases_test.dart`, "TC-UNIT-053 RenewAd checks a new price or quantity only when given"
+
+### TC-UNIT-054: AnswerPrice answers a price request once
+
+- **Type / feature:** Unit / Hidden prices
+- **Preconditions:** None
+- **Steps:** Answer a price request, answer it again, and answer with a bad price
+- **Test data:** 25,000; 10
+- **Expected result:** The first is saved; the second says it was already answered; the third is refused
+- **Test:** `test/unit/use_cases_test.dart`, "TC-UNIT-054 AnswerPrice answers a price request once"
+
+### TC-UNIT-055: returns the id and how many sellers were told
+
+- **Type / feature:** Unit / Publishing ads and requests
+- **Preconditions:** None
+- **Steps:** Publish a request
+- **Test data:** 70 tons, 25,000 EGP, in 3 days
+- **Expected result:** The request's id and the 3 sellers who were told
+- **Test:** `test/unit/use_cases_test.dart`, "TC-UNIT-055 returns the id and how many sellers were told"
+
+### TC-UNIT-056: still succeeds when counting sellers fails
+
+- **Type / feature:** Unit / Publishing ads and requests
+- **Preconditions:** None
+- **Steps:** Publish when the sellers cannot be counted
+- **Test data:** The count fails
+- **Expected result:** The request is still published, with 0 sellers
+- **Test:** `test/unit/use_cases_test.dart`, "TC-UNIT-056 still succeeds when counting sellers fails"
+
+### TC-UNIT-057: a delivery day in the past is refused
+
+- **Type / feature:** Unit / Publishing ads and requests
+- **Preconditions:** None
+- **Steps:** Publish with a past delivery day
+- **Test data:** 1 Jan 2020
+- **Expected result:** Refused, nothing is saved
+- **Test:** `test/unit/use_cases_test.dart`, "TC-UNIT-057 a delivery day in the past is refused"
+
+### TC-UNIT-058: StartDeal refuses a deal with yourself
+
+- **Type / feature:** Unit / Negotiation and orders
+- **Preconditions:** None
+- **Steps:** Start a negotiation, then one with oneself
+- **Test data:** Buyer and seller; the same business twice
+- **Expected result:** The first is saved; the second is refused with its reason
+- **Test:** `test/unit/use_cases_test.dart`, "TC-UNIT-058 StartDeal refuses a deal with yourself"
+
+### TC-UNIT-059: only the side that received the last price may answer it
+
+- **Type / feature:** Unit / Negotiation and orders
+- **Preconditions:** None
+- **Steps:** Answer offers as each side
+- **Test data:** Last price by the seller; an agreed negotiation; an answer of 1 EGP
+- **Expected result:** The buyer accepts; the seller cannot accept their own price but may walk away; closed negotiations and bad prices are refused
+- **Test:** `test/unit/use_cases_test.dart`, "TC-UNIT-059 only the side that received the last price may answer it"
+
+### TC-UNIT-060: PlaceOrder: the buyer of an agreed deal, once
+
+- **Type / feature:** Unit / Negotiation and orders
+- **Preconditions:** None
+- **Steps:** Place an order
+- **Test data:** An agreed negotiation; the seller; an order already made; an empty place
+- **Expected result:** Only the buyer, once, with a place
+- **Test:** `test/unit/use_cases_test.dart`, "TC-UNIT-060 PlaceOrder: the buyer of an agreed deal, once"
+
+### TC-UNIT-061: MoveOrder follows the order steps
+
+- **Type / feature:** Unit / Negotiation and orders
+- **Preconditions:** None
+- **Steps:** Move an order
+- **Test data:** new → confirmed by the seller and by the buyer; delivered → cancelled
+- **Expected result:** Only the seller's confirmation is saved
+- **Test:** `test/unit/use_cases_test.dart`, "TC-UNIT-061 MoveOrder follows the order steps"
+
+### TC-UNIT-062: every type another phone sends has words, with its figures
+
+- **Type / feature:** Unit / Notifications
+- **Preconditions:** None
+- **Steps:** Write the text of every type
+- **Test data:** 11 types, with a company, product, price and quantity
+- **Expected result:** Every type has a title and text with its figures; an order shows its total of 1,200,000
+- **Test:** `test/unit/notifications_test.dart`, "TC-UNIT-062 every type another phone sends has words, with its figures"
+
+### TC-UNIT-063: each type belongs to a switch the user can turn off
+
+- **Type / feature:** Unit / Notifications
+- **Preconditions:** None
+- **Steps:** Find the settings switch of every type
+- **Test data:** 8 types, accept, order-cancelled, papers
+- **Expected result:** Each belongs to a switch the user can turn off
+- **Test:** `test/unit/notifications_test.dart`, "TC-UNIT-063 each type belongs to a switch the user can turn off"
+
+### TC-UNIT-064: requests: only open ones, from others, for what I sell
+
+- **Type / feature:** Unit / Notifications
+- **Preconditions:** None
+- **Steps:** Choose requests to be told about
+- **Test data:** Requests: from others, my own, another product, closed, with a very long name
+- **Expected result:** Only open requests from others for what I sell; the text fits the limit in the rules
+- **Test:** `test/unit/notifications_test.dart`, "TC-UNIT-064 requests: only open ones, from others, for what I sell"
+
+### TC-UNIT-065: saved searches: ads published after the search was saved, not my own
+
+- **Type / feature:** Unit / Notifications
+- **Preconditions:** None
+- **Steps:** Choose ads for a saved search
+- **Test data:** Saved 3 hours ago, corn up to 25,000; ads before and after it, too dear, my own
+- **Expected result:** Only the new ad that fits
+- **Test:** `test/unit/notifications_test.dart`, "TC-UNIT-065 saved searches: ads published after the search was saved, not my own"
+
+### TC-UNIT-066: expiry: the last 4 hours only, and again after a renewal
+
+- **Type / feature:** Unit / Notifications
+- **Preconditions:** None
+- **Steps:** Choose ads that are about to end
+- **Test data:** Ads 10, 20.5, 21 and 25 hours old
+- **Expected result:** Only in the last 4 hours; once per end, and again after a renewal
+- **Test:** `test/unit/notifications_test.dart`, "TC-UNIT-066 expiry: the last 4 hours only, and again after a renewal"
+
+### TC-UNIT-067: a photo takes the first place nothing uses
+
+- **Type / feature:** Unit / Photos
+- **Preconditions:** None
+- **Steps:** Find a free place for a photo
+- **Test data:** None, two, a saved draft, other people's and all places used
+- **Expected result:** The first free place, or none when all are used
+- **Test:** `test/unit/photos_test.dart`, "TC-UNIT-067 a photo takes the first place nothing uses"
+
+### TC-UNIT-068: the largest photo still fits what firestore.rules accept
+
+- **Type / feature:** Unit / Photos
+- **Preconditions:** None
+- **Steps:** Encode the largest allowed photo
+- **Test data:** A photo of the largest size
+- **Expected result:** At most 300,000 characters, the limit in the rules
+- **Test:** `test/unit/photos_test.dart`, "TC-UNIT-068 the largest photo still fits what firestore.rules accept"
+
+### TC-UNIT-069: a photo too big is made smaller, one that is not a picture is refused
+
+- **Type / feature:** Unit / Photos
+- **Preconditions:** None
+- **Steps:** Shrink a photo that is too big, and a file that is no picture
+- **Test data:** A 900×700 picture of random dots; "not a picture"
+- **Expected result:** A smaller picture of the same shape; nothing for the other
+- **Test:** `test/unit/photos_test.dart`, "TC-UNIT-069 a photo too big is made smaller, one that is not a picture is refused"
+
+### TC-UNIT-070: plusMonths keeps the day inside the target month
+
+- **Type / feature:** Unit / Admin dashboard
+- **Preconditions:** None
+- **Steps:** Add months to dates
+- **Test data:** 31 Jan + 1 (2026 and 2028), 15 Nov + 3
+- **Expected result:** 28 Feb, 29 Feb, 15 Feb
+- **Test:** `test/unit/admin_stats_test.dart`, "TC-UNIT-070 plusMonths keeps the day inside the target month"
+
+### TC-UNIT-071: periods and the period before them
+
+- **Type / feature:** Unit / Admin dashboard
+- **Preconditions:** None
+- **Steps:** Build periods and the ones before them
+- **Test data:** Today 2 Dec 2026; this month, last month, 3 months, 10 chosen days
+- **Expected result:** The right months and days, each with an equally long period before it
+- **Test:** `test/unit/admin_stats_test.dart`, "TC-UNIT-071 periods and the period before them"
+
+### TC-UNIT-072: revenue = subscribers x the fee they paid, per billing month
+
+- **Type / feature:** Unit / Admin dashboard
+- **Preconditions:** None
+- **Steps:** Compute revenue
+- **Test data:** Six subscriptions from October to January, one cancelled, one at 2,000 EGP
+- **Expected result:** October 1,800, November 3,600, December 5,600; the cancelled one does not count
+- **Test:** `test/unit/admin_stats_test.dart`, "TC-UNIT-072 revenue = subscribers x the fee they paid, per billing month"
+
+### TC-UNIT-073: new subscribers are first subscriptions only, not renewals
+
+- **Type / feature:** Unit / Admin dashboard
+- **Preconditions:** None
+- **Steps:** Count new subscribers
+- **Test data:** The same subscriptions
+- **Expected result:** 1, 1 and 2; renewals do not count
+- **Test:** `test/unit/admin_stats_test.dart`, "TC-UNIT-073 new subscribers are first subscriptions only, not renewals"
+
+### TC-UNIT-074: active now, and each business's current subscription
+
+- **Type / feature:** Unit / Admin dashboard
+- **Preconditions:** None
+- **Steps:** Count active subscribers and find each one's latest subscription
+- **Test data:** 2 and 6 Dec 2026
+- **Expected result:** 4, then 3; the latest subscription and its status are right
+- **Test:** `test/unit/admin_stats_test.dart`, "TC-UNIT-074 active now, and each business's current subscription"
+
+### TC-UNIT-075: a renewal starts when the running subscription ends
+
+- **Type / feature:** Unit / Admin dashboard
+- **Preconditions:** None
+- **Steps:** Find the start of a renewal
+- **Test data:** A running and an ended subscription
+- **Expected result:** The end of the running one; now for the ended one
+- **Test:** `test/unit/admin_stats_test.dart`, "TC-UNIT-075 a renewal starts when the running subscription ends"
+
+### TC-UNIT-076: counts per period and per month
+
+- **Type / feature:** Unit / Admin dashboard
+- **Preconditions:** None
+- **Steps:** Count dates per period and per month
+- **Test data:** Four dates, one missing
+- **Expected result:** 1 this month; 1 in November and 1 in December
+- **Test:** `test/unit/admin_stats_test.dart`, "TC-UNIT-076 counts per period and per month"
+
+### TC-UNIT-077: tally sorts by count, then name
+
+- **Type / feature:** Unit / Admin dashboard
+- **Preconditions:** None
+- **Steps:** Count names
+- **Test data:** ب, أ, ب, none, empty
+- **Expected result:** ب 2, then أ 1
+- **Test:** `test/unit/admin_stats_test.dart`, "TC-UNIT-077 tally sorts by count, then name"
+
+### TC-UNIT-078: change in percent
+
+- **Type / feature:** Unit / Admin dashboard
+- **Preconditions:** None
+- **Steps:** Compute the change in percent
+- **Test data:** 150 after 100; 5 after 0
+- **Expected result:** 50%; nothing to compare with 0
+- **Test:** `test/unit/admin_stats_test.dart`, "TC-UNIT-078 change in percent"
+
+### TC-UNIT-079: CSV for Excel: BOM, quoting, and no formulas from user text
+
+- **Type / feature:** Unit / Admin dashboard
+- **Preconditions:** None
+- **Steps:** Export a table for Excel
+- **Test data:** A name with a comma; a text that starts with "="
+- **Expected result:** Opens in Arabic, commas are quoted and no text runs as a formula
+- **Test:** `test/unit/admin_stats_test.dart`, "TC-UNIT-079 CSV for Excel: BOM, quoting, and no formulas from user text"
+
+### TC-UNIT-080: staff passwords: 12+ characters with a letter, a digit and a symbol
+
+- **Type / feature:** Unit / Admin dashboard
+- **Preconditions:** None
+- **Steps:** Check staff passwords
+- **Test data:** Too short, without a digit, without a symbol, with the e-mail's name, the same as before, a good one
+- **Expected result:** Only the good one passes
+- **Test:** `test/unit/admin_stats_test.dart`, "TC-UNIT-080 staff passwords: 12+ characters with a letter, a digit and a symbol"
+
+## Widget tests
+
+Before each widget test the saved drafts are empty and the server is a stand-in that records what it is asked to save.
+
+### TC-WIDGET-001: empty fields: errors under each field, no sign-in
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Tap "دخول" with both fields empty; type in the phone field
+- **Test data:** Empty; then 0101
+- **Expected result:** An error under each field and no sign-in; typing clears that field's error only
+- **Test:** `test/widget/login_and_forms_test.dart`, "TC-WIDGET-001 empty fields: errors under each field, no sign-in"
+
+### TC-WIDGET-002: Arabic digits and spaces are accepted
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Type the phone and PIN in Arabic digits; tap "دخول"
+- **Test data:** ٠١٠ ١٢٣٤ ٥٦٧٨, ١٢٣٤٥٦
+- **Expected result:** Signs in with +201012345678 and 123456
+- **Test:** `test/widget/login_and_forms_test.dart`, "TC-WIDGET-002 Arabic digits and spaces are accepted"
+
+### TC-WIDGET-003: a wrong PIN says so in plain words
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Type a wrong PIN; tap "دخول"
+- **Test data:** 01012345678, 654321; the server refuses
+- **Expected result:** "رقم الهاتف أو الرقم السري غير صحيح" and no sign-in
+- **Test:** `test/widget/login_and_forms_test.dart`, "TC-WIDGET-003 a wrong PIN says so in plain words"
+
+### TC-WIDGET-004: buy request: the first step asks for a product before moving on
+
+- **Type / feature:** Widget / Request form
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Open the form; tap "التالي" without a product
+- **Test data:** Nothing chosen
+- **Expected result:** "اختر المنتج أولاً"; nothing is published
+- **Test:** `test/widget/login_and_forms_test.dart`, "TC-WIDGET-004 buy request: the first step asks for a product before moving on"
+
+### TC-WIDGET-005: product ad: the first step asks for a product before moving on
+
+- **Type / feature:** Widget / Ad form
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Open the form; tap "التالي" without a product
+- **Test data:** Nothing chosen
+- **Expected result:** "اختر المنتج أولاً"; nothing is published
+- **Test:** `test/widget/login_and_forms_test.dart`, "TC-WIDGET-005 product ad: the first step asks for a product before moving on"
+
+### TC-WIDGET-006: phone and PIN are checked before an account is made
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Create an account with a short phone and PIN, then two different PINs, then the same PIN in Arabic digits
+- **Test data:** 0101 / 123; 01012345678 / 135790 / 135791; ١٣٥٧٩٠
+- **Expected result:** Each mistake is explained and no account is made; then one account is made
+- **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-006 phone and PIN are checked before an account is made"
+
+### TC-WIDGET-007: a number that already has an account says so
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Create an account with a used number
+- **Test data:** The server says the number is used
+- **Expected result:** "هذا الرقم لديه حساب بالفعل"
+- **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-007 a number that already has an account says so"
+
+### TC-WIDGET-008: every required question is asked before the profile is created
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Tap "التالي" on every step before and after answering
+- **Test data:** محمود, factory, " مصنع النور ", السادات, no photo
+- **Expected result:** Name, type, company and place are asked for; the photo is optional; the profile is saved with trimmed text and the draft is gone
+- **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-008 every required question is asked before the profile is created"
+
+### TC-WIDGET-009: going back keeps the answers
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Type the name; go on; go back
+- **Test data:** محمود
+- **Expected result:** The name is still there and in the saved draft
+- **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-009 going back keeps the answers"
+
+### TC-WIDGET-010: off: sign-up ends at the photo and creates the account
+
+- **Type / feature:** Widget / Profile and papers
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Finish a sign-up without a photo
+- **Test data:** Papers off (as in the released app); a sign-up left at the photo step
+- **Expected result:** Step 5 of 5; the account is created and nothing is uploaded
+- **Test:** `test/widget/papers_flag_test.dart`, "TC-WIDGET-010 off: sign-up ends at the photo and creates the account"
+
+### TC-WIDGET-011: on: the papers step follows
+
+- **Type / feature:** Widget / Profile and papers
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Skip the photo
+- **Test data:** Papers on; the same sign-up
+- **Expected result:** Step 6 of 6 asks for the papers; the account is not created yet
+- **Test:** `test/widget/papers_flag_test.dart`, "TC-WIDGET-011 on: the papers step follows"
+
+### TC-WIDGET-012: off: the profile says it comes later
+
+- **Type / feature:** Widget / Profile and papers
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Open the verification card of a profile
+- **Test data:** Papers off
+- **Expected result:** "قريباً" and no upload button
+- **Test:** `test/widget/papers_flag_test.dart`, "TC-WIDGET-012 off: the profile says it comes later"
+
+### TC-WIDGET-013: on: the profile offers the upload
+
+- **Type / feature:** Widget / Profile and papers
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Open the verification card of a profile
+- **Test data:** Papers on
+- **Expected result:** The upload button
+- **Test:** `test/widget/papers_flag_test.dart`, "TC-WIDGET-013 on: the profile offers the upload"
+
+### TC-WIDGET-014: every step, then the request is published with the answers
+
+- **Type / feature:** Widget / Request form
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Answer all 10 steps; check the review; publish
+- **Test data:** Yellow corn, any origin, ١٢٠ tons, "رطوبة 14%", bulk, today's average + 500, in 7 days, السادات, bank transfer; two ads at 24,000 and 25,000
+- **Expected result:** Steps that need an answer ask for it; the average shows 24,500; the review shows every answer; the request is saved with them and the draft is gone
+- **Test:** `test/widget/request_form_test.dart`, "TC-WIDGET-014 every step, then the request is published with the answers"
+
+### TC-WIDGET-015: a product with one origin does not ask for it
+
+- **Type / feature:** Widget / Request form
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Choose a product with one origin; tap "التالي"
+- **Test data:** كسب صويا 46%
+- **Expected result:** 9 steps instead of 10; the next one asks for the quantity
+- **Test:** `test/widget/request_form_test.dart`, "TC-WIDGET-015 a product with one origin does not ask for it"
+
+### TC-WIDGET-016: two quick taps on "التالي" move one step, not two
+
+- **Type / feature:** Widget / Request form
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Tap "التالي" twice quickly on the first step
+- **Test data:** The market average answers after 0.3 seconds
+- **Expected result:** Step 2, not step 3
+- **Test:** `test/widget/request_form_test.dart`, "TC-WIDGET-016 two quick taps on "التالي" move one step, not two"
+
+### TC-WIDGET-017: when the market average cannot be read, the form still goes on
+
+- **Type / feature:** Widget / Request form
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Tap "التالي" on the first step
+- **Test data:** The market average cannot be read
+- **Expected result:** Step 2
+- **Test:** `test/widget/request_form_test.dart`, "TC-WIDGET-017 when the market average cannot be read, the form still goes on"
+
+### TC-WIDGET-018: a form left days ago at the origin goes on: later answers are checked at their own step
+
+- **Type / feature:** Widget / Request form
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Open the form; tap "التالي"
+- **Test data:** A draft left 3 days ago at the origin step, with a delivery day now past
+- **Expected result:** Step 3: the delivery day is checked at its own step
+- **Test:** `test/widget/request_form_test.dart`, "TC-WIDGET-018 a form left days ago at the origin goes on: later answers are checked at their own step"
+
+### TC-WIDGET-019: a form left days ago comes back; its past delivery day is refused and can be changed
+
+- **Type / feature:** Widget / Request form
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Open the form; tap "التالي"; open the date wheel; confirm; tap "التالي"
+- **Test data:** A draft left 3 days ago at the delivery step
+- **Expected result:** The draft is back; the past day is refused; the wheel opens on a day that can be chosen; step 8
+- **Test:** `test/widget/request_form_test.dart`, "TC-WIDGET-019 a form left days ago comes back; its past delivery day is refused and can be changed"
+
+### TC-WIDGET-020: every step, then the ad is published with the answers
+
+- **Type / feature:** Widget / Ad form
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Answer all 9 steps; publish
+- **Test data:** Yellow corn, Brazilian, "رطوبة 13%", 5 tons, smallest order 10 then 2, 24,750 EGP, delivered in 3 days, transfer and deferred, السادات
+- **Expected result:** Origin, payment and place are asked for; a smallest order above the stock is refused; the ad is saved with every answer
+- **Test:** `test/widget/ad_form_test.dart`, "TC-WIDGET-020 every step, then the ad is published with the answers"
+
+### TC-WIDGET-021: hiding the price: asked first, shown as "السعر عند الطلب", saved without a price
+
+- **Type / feature:** Widget / Ad form
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** At the price, tap "إخفاء السعر" and change your mind; tap again and confirm; publish
+- **Test data:** The same product
+- **Expected result:** The first time nothing changes; then the price disappears, the review says "السعر عند الطلب" and the ad is saved without a price
+- **Test:** `test/widget/ad_form_test.dart`, "TC-WIDGET-021 hiding the price: asked first, shown as "السعر عند الطلب", saved without a price"
+
+### TC-WIDGET-022: a hidden price can be shown again
+
+- **Type / feature:** Widget / Ad form
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Hide the price, then show it again
+- **Test data:** The same product
+- **Expected result:** The price step is back with its value
+- **Test:** `test/widget/ad_form_test.dart`, "TC-WIDGET-022 a hidden price can be shown again"
+
+### TC-WIDGET-023: two quick taps on "التالي" do not skip the origin
+
+- **Type / feature:** Widget / Ad form
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Tap "التالي" twice quickly on the first step
+- **Test data:** The market average answers after 0.3 seconds
+- **Expected result:** Step 2 (origin) is not skipped
+- **Test:** `test/widget/ad_form_test.dart`, "TC-WIDGET-023 two quick taps on "التالي" do not skip the origin"
+
+### TC-WIDGET-024: editing starts from the saved ad and keeps its id
+
+- **Type / feature:** Widget / Ad form
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Open a saved ad for editing; go through the steps; save
+- **Test data:** 150 tons at 23,000
+- **Expected result:** "احفظ التعديلات"; the saved values are kept
+- **Test:** `test/widget/ad_form_test.dart`, "TC-WIDGET-024 editing starts from the saved ad and keeps its id"
+
+### TC-WIDGET-025: shows the product, price, origin, packaging, seller, place, quantity and time
+
+- **Type / feature:** Widget / Ad card
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Show a card
+- **Test data:** The sample ad, 3 hours old
+- **Expected result:** Product, 25,000 EGP per ton, origin, packaging, seller, place, quantity and "نُشر منذ 3 ساعات"; no badge
+- **Test:** `test/widget/market_test.dart`, "TC-WIDGET-025 shows the product, price, origin, packaging, seller, place, quantity and time"
+
+### TC-WIDGET-026: a hidden price says "السعر عند الطلب"; a verified seller has the badge
+
+- **Type / feature:** Widget / Ad card
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Show a card
+- **Test data:** A hidden price and a verified seller
+- **Expected result:** "السعر عند الطلب" and the badge
+- **Test:** `test/widget/market_test.dart`, "TC-WIDGET-026 a hidden price says "السعر عند الطلب"; a verified seller has the badge"
+
+### TC-WIDGET-027: its owner sees how long it stays, and when it has ended
+
+- **Type / feature:** Widget / Ad card
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Show the seller their own card
+- **Test data:** Ads 21.5 and 25 hours old
+- **Expected result:** "نشط · باقي ساعتين"; "منتهي · لا يظهر في السوق"
+- **Test:** `test/widget/market_test.dart`, "TC-WIDGET-027 its owner sees how long it stays, and when it has ended"
+
+### TC-WIDGET-028: "تطبيق" returns what was chosen
+
+- **Type / feature:** Widget / Filters sheet
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Choose a governorate, both switches, a highest price, an origin and a packaging; tap "تطبيق"
+- **Test data:** Corn; الشرقية, 22,000, Brazilian, bulk
+- **Expected result:** Exactly these filters are returned
+- **Test:** `test/widget/market_test.dart`, "TC-WIDGET-028 "تطبيق" returns what was chosen"
+
+### TC-WIDGET-029: "مسح الكل" keeps only the product; closing changes nothing
+
+- **Type / feature:** Widget / Filters sheet
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Tap "مسح الكل"; open again and close
+- **Test data:** Corn, Brazilian, verified only
+- **Expected result:** Only the product stays; closing changes nothing
+- **Test:** `test/widget/market_test.dart`, "TC-WIDGET-029 "مسح الكل" keeps only the product; closing changes nothing"
+
+### TC-WIDGET-030: closing the governorate list without choosing keeps the place
+
+- **Type / feature:** Widget / Filters sheet
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Open the governorate list and close it; tap "تطبيق"
+- **Test data:** الشرقية, العاشر من رمضان
+- **Expected result:** The place is kept
+- **Test:** `test/widget/market_test.dart`, "TC-WIDGET-030 closing the governorate list without choosing keeps the place"
+
+### TC-WIDGET-031: "كل المحافظات" clears the place
+
+- **Type / feature:** Widget / Filters sheet
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Open the governorate list; choose "كل المحافظات"; tap "تطبيق"
+- **Test data:** The same place
+- **Expected result:** No place
+- **Test:** `test/widget/market_test.dart`, "TC-WIDGET-031 "كل المحافظات" clears the place"
+
+### TC-WIDGET-032: a range that ends below its start is explained and not applied until it is corrected
+
+- **Type / feature:** Widget / Filters sheet
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Tap "تطبيق" with a wrong range; correct it; tap again
+- **Test data:** From 25,000 to 20,000
+- **Expected result:** "الحد الأدنى أكبر من الحد الأعلى" and the sheet stays open; then the corrected range is returned
+- **Test:** `test/widget/market_test.dart`, "TC-WIDGET-032 a range that ends below its start is explained and not applied until it is corrected"
+
+### TC-WIDGET-033: a market without ads suggests posting a request
+
+- **Type / feature:** Widget / Empty and error states
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Open the market
+- **Test data:** No ads
+- **Expected result:** "لا توجد عروض بهذه الشروط" and the button "اطلب بضاعة"
+- **Test:** `test/widget/market_test.dart`, "TC-WIDGET-033 a market without ads suggests posting a request"
+
+### TC-WIDGET-034: filters that hide every ad can be removed from the same place
+
+- **Type / feature:** Widget / Empty and error states
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Open the market with filters that hide the only ad; tap "إزالة الفلاتر"
+- **Test data:** An Argentine ad, filter Brazilian
+- **Expected result:** The ad appears
+- **Test:** `test/widget/market_test.dart`, "TC-WIDGET-034 filters that hide every ad can be removed from the same place"
+
+### TC-WIDGET-035: no connection: says so, and "حاول مرة أخرى" loads the ads
+
+- **Type / feature:** Widget / Empty and error states
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Open the market without a connection; connect; tap "حاول مرة أخرى"
+- **Test data:** Reading the ads fails, then works
+- **Expected result:** "تعذّر تحميل البيانات"; then the ad appears
+- **Test:** `test/widget/market_test.dart`, "TC-WIDGET-035 no connection: says so, and "حاول مرة أخرى" loads the ads"
+
+### TC-WIDGET-036: one item: a skeleton while loading, a message when it no longer exists or fails
+
+- **Type / feature:** Widget / Empty and error states
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Show one item that is loading, then deleted, then failing
+- **Test data:** An answer that never comes, nothing, an error
+- **Expected result:** A skeleton; "هذا العنصر لم يعد موجوداً"; "تعذّر تحميل البيانات"
+- **Test:** `test/widget/market_test.dart`, "TC-WIDGET-036 one item: a skeleton while loading, a message when it no longer exists or fails"
+
+### TC-WIDGET-037: average, lowest, highest and the change since yesterday, without hidden prices
+
+- **Type / feature:** Widget / Today's prices
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Show today's prices
+- **Test data:** 24,000, 26,000 and a hidden price; 24,000 yesterday
+- **Expected result:** 25,000 with lowest, highest, the number of ads and "1,000 (4.2%)"
+- **Test:** `test/widget/market_test.dart`, "TC-WIDGET-037 average, lowest, highest and the change since yesterday, without hidden prices"
+
+### TC-WIDGET-038: no price announced today
+
+- **Type / feature:** Widget / Today's prices
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Show today's prices
+- **Test data:** One ad with a hidden price
+- **Expected result:** "لا توجد أسعار معلنة اليوم"
+- **Test:** `test/widget/market_test.dart`, "TC-WIDGET-038 no price announced today"
+
+### TC-WIDGET-039: shows the number the Egyptian way, with call and WhatsApp side by side
+
+- **Type / feature:** Widget / Contact buttons
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Show the contact card
+- **Test data:** +201012345678
+- **Expected result:** 01012345678 with two equal buttons, "اتصال" and "واتساب", at least 48 high
+- **Test:** `test/widget/contact_card_test.dart`, "TC-WIDGET-039 shows the number the Egyptian way, with call and WhatsApp side by side"
+
+### TC-WIDGET-040: call dials the full number
+
+- **Type / feature:** Widget / Contact buttons
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Tap "اتصال"
+- **Test data:** The same number
+- **Expected result:** Opens tel:+201012345678
+- **Test:** `test/widget/contact_card_test.dart`, "TC-WIDGET-040 call dials the full number"
+
+### TC-WIDGET-041: WhatsApp opens the app straight to the chat when it is installed
+
+- **Type / feature:** Widget / Contact buttons
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Tap "واتساب"
+- **Test data:** WhatsApp is installed
+- **Expected result:** Opens the chat in the app with the message
+- **Test:** `test/widget/contact_card_test.dart`, "TC-WIDGET-041 WhatsApp opens the app straight to the chat when it is installed"
+
+### TC-WIDGET-042: without the WhatsApp app it opens wa.me in the browser
+
+- **Type / feature:** Widget / Contact buttons
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Tap "واتساب"
+- **Test data:** WhatsApp is not installed
+- **Expected result:** Opens https://wa.me/201012345678 in the browser
+- **Test:** `test/widget/contact_card_test.dart`, "TC-WIDGET-042 without the WhatsApp app it opens wa.me in the browser"
+
+### TC-WIDGET-043: when WhatsApp cannot open at all, it says so in Arabic
+
+- **Type / feature:** Widget / Contact buttons
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Tap "واتساب"
+- **Test data:** Nothing can open it
+- **Expected result:** "تطبيق واتساب غير مثبت على هاتفك"
+- **Test:** `test/widget/contact_card_test.dart`, "TC-WIDGET-043 when WhatsApp cannot open at all, it says so in Arabic"
+
+### TC-WIDGET-044: a device that cannot call shows the number to dial from a phone
+
+- **Type / feature:** Widget / Contact buttons
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Tap "اتصال"
+- **Test data:** A device that cannot call
+- **Expected result:** The number to dial from a phone is shown
+- **Test:** `test/widget/contact_card_test.dart`, "TC-WIDGET-044 a device that cannot call shows the number to dial from a phone"
+
+### TC-WIDGET-045: without a usable number both buttons are off and the card says why
+
+- **Type / feature:** Widget / Contact buttons
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Show the card without a usable number; tap "واتساب"
+- **Test data:** None, empty, 0123
+- **Expected result:** Both buttons are off, the card says why, and nothing opens
+- **Test:** `test/widget/contact_card_test.dart`, "TC-WIDGET-045 without a usable number both buttons are off and the card says why"
+
+## Integration tests
+
+Before each integration test nobody is signed in and the app has no drafts; the photo picker returns a generated picture.
+
+### TC-INT-001: a new business signs up with phone and PIN, then signs in again
+
+- **Type / feature:** Integration / Accounts: sign up, sign in, sign out
+- **Preconditions:** Signed out; the phone number has no account
+- **Steps:**
+  1. Open the app and tap "أنشئ حساباً جديداً"
+  2. Type a phone number and the PIN twice
+  3. Answer: name, factory, company, city, photo from the gallery
+  4. Finish without papers
+  5. Sign out and sign in again with the same phone and PIN
+- **Test data:** A random Egyptian mobile number, PIN 135790, السادات (المنوفية), a generated photo
+- **Expected result:** The home screen opens. The database holds the profile with every answer, the photo and the phone number (in the private part). Signing in opens the same account.
+- **Test:** `integration_test/flows/auth_flows.dart`, "TC-INT-001 a new business signs up with phone and PIN, then signs in again"
+
+### TC-INT-002: a buyer posts a request through every step and matching sellers are told
+
+- **Type / feature:** Integration / Request form
+- **Preconditions:** A factory and a supplier who sells yellow corn
+- **Steps:**
+  1. Sign in as the factory and tap "اطلب بضاعة"
+  2. Answer all steps and publish
+  3. Open the request from the last screen
+- **Test data:** Yellow corn, any origin, 120 tons, "رطوبة أقل من 14%", bulk, 21,000 EGP, in 7 days, the factory's own city, bank transfer
+- **Expected result:** One request with exactly these answers is saved, and the supplier gets a notification about it.
+- **Test:** `integration_test/flows/buyer_flows.dart`, "TC-INT-002 a buyer posts a request through every step and matching sellers are told"
+
+### TC-INT-003: a seller posts an ad through every step, with a photo
+
+- **Type / feature:** Integration / Ad form
+- **Preconditions:** A supplier
+- **Steps:**
+  1. Sign in and tap "اعرض بضاعتك"
+  2. Answer all steps and add a photo from the gallery
+  3. Publish and open the ad
+- **Test data:** Yellow corn, Brazilian, "بروتين 8%، رطوبة 13%", 300 tons, smallest order 20, 19,750 EGP, delivered within 3 days
+- **Expected result:** One ad with these answers and the photo is saved; it lasts 24 hours and its price is in the price history.
+- **Test:** `integration_test/flows/seller_flows.dart`, "TC-INT-003 a seller posts an ad through every step, with a photo"
+
+### TC-INT-004: a seller updates an ad price (which renews it) and renews an expired ad
+
+- **Type / feature:** Integration / Ad expiry and renewal
+- **Preconditions:** A supplier with an ad 5 hours old (20,000 EGP) and one 30 hours old (18,000 EGP)
+- **Steps:**
+  1. Open "إعلاناتي"
+  2. Update the first ad's price by +500
+  3. Tap "تجديد" on the expired ad
+- **Test data:** 20,000 → 20,500 EGP
+- **Expected result:** The new price is saved, kept in the price history and shows the ad for another 24 hours. The expired ad offers only "تجديد"; renewed, it is live again at the same price.
+- **Test:** `integration_test/flows/seller_flows.dart`, "TC-INT-004 a seller updates an ad price (which renews it) and renews an expired ad"
+
+### TC-INT-005: a buyer searches the market, hides "price on request" ads, and sorts by price and by nearest
+
+- **Type / feature:** Integration / Search, filters and sorting
+- **Preconditions:** A factory in السادات; three suppliers: Cairo 19,000, المنوفية 21,000, hidden price
+- **Steps:**
+  1. Open the market and search for the test's own word
+  2. Turn on "visible prices only" in the filters
+  3. Sort by nearest, then by price
+- **Test data:** A word only this test uses, in the suppliers' names
+- **Expected result:** Cheapest first and the hidden price last; the filter removes the hidden price; "nearest" puts the seller in the buyer's city first; "price" puts the cheaper one first again.
+- **Test:** `integration_test/flows/buyer_flows.dart`, "TC-INT-005 a buyer searches the market, hides "price on request" ads, and sorts by price and by nearest"
+
+### TC-INT-006: offer, counter-offer, accept: the buyer completes the order and the seller confirms it
+
+- **Type / feature:** Integration / Negotiation and orders
+- **Preconditions:** A factory and a supplier with an ad at 20,000 EGP
+- **Steps:**
+  1. Factory: make an offer on the ad
+  2. Supplier: answer with another price
+  3. Factory: accept and send the order
+  4. Supplier: confirm the order
+- **Test data:** Offer 19,500 EGP for 50 tons in 2 days; counter-offer 19,800 EGP
+- **Expected result:** Each step is saved with the right price, quantity and side; the negotiation becomes agreed and is linked to one order, which goes from new to confirmed.
+- **Test:** `integration_test/flows/deal_flows.dart`, "TC-INT-006 offer, counter-offer, accept: the buyer completes the order and the seller confirms it"
+
+### TC-INT-007: a buyer asks for a hidden price; only that buyer gets the seller's answer
+
+- **Type / feature:** Integration / Hidden prices
+- **Preconditions:** A factory and a supplier with an ad without a visible price
+- **Steps:**
+  1. Factory: ask for the price
+  2. Supplier: answer it from "إعلاناتي"
+  3. Factory: make an offer at that price
+- **Test data:** Answer 18,350 EGP
+- **Expected result:** Only the request between the two holds the price; the public ad stays without one. The offer starts at 18,350 EGP.
+- **Test:** `integration_test/flows/deal_flows.dart`, "TC-INT-007 a buyer asks for a hidden price; only that buyer gets the seller's answer"
+
+### TC-INT-008: new offers and price requests show in the notifications list and open what they are about
+
+- **Type / feature:** Integration / Notifications
+- **Preconditions:** A supplier with two ads; another business has made an offer on one and asked for the price of the other
+- **Steps:**
+  1. Sign in as the supplier and open the notifications
+  2. Tap the offer's notification
+- **Test data:** An offer of 19,000 EGP for 40 tons
+- **Expected result:** Both notifications are listed; the tapped one opens the negotiation, ready to answer, and becomes read; the other stays unread.
+- **Test:** `integration_test/flows/account_flows.dart`, "TC-INT-008 new offers and price requests show in the notifications list and open what they are about"
+
+### TC-INT-009: a business edits its profile and sends its papers for verification
+
+- **Type / feature:** Integration / Profile and papers
+- **Preconditions:** A trader; verification papers switched on (they need the emulators' file storage)
+- **Steps:**
+  1. Edit the company name and the description and save
+  2. Open the verification, add both papers from the gallery and send them
+- **Test data:** A new name and description; two generated pictures
+- **Expected result:** The profile is saved; both files are stored in the trader's own folder and wait for review.
+- **Test:** `integration_test/flows/account_flows.dart`, "TC-INT-009 a business edits its profile and sends its papers for verification"
+
+### TC-INT-010: sign out asks first, returns to the sign-in screen and forgets unfinished forms
+
+- **Type / feature:** Integration / Accounts: sign up, sign in, sign out
+- **Preconditions:** A trader with an unfinished request form
+- **Steps:**
+  1. Open the account page and tap sign out, then "no"
+  2. Tap sign out again, then "yes"
+- **Test data:** A saved draft of the request form
+- **Expected result:** "No" stays signed in. "Yes" returns to the sign-in screen and removes the draft from the phone.
+- **Test:** `integration_test/flows/auth_flows.dart`, "TC-INT-010 sign out asks first, returns to the sign-in screen and forgets unfinished forms"

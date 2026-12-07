@@ -1,0 +1,22 @@
+{
+  "materials/yellow_corn": {"name": "ذرة صفراء", "icon": "corn", "order": 1, "origins": ["أرجنتيني", "برازيلي", "أوكراني", "أمريكي"]},
+  "materials/corn_flakes": {"name": "كورن فليك", "icon": "corn", "order": 2, "origins": ["ذرة أرجنتيني"]},
+  "materials/soybeans": {"name": "بذرة الصويا", "icon": "soy", "order": 3, "origins": ["أمريكي"]},
+  "materials/soybean_meal_44": {"name": "كسب صويا 44%", "icon": "meal", "order": 4, "origins": ["محلي"]},
+  "materials/soybean_meal_46": {"name": "كسب صويا 46%", "icon": "meal", "order": 5, "origins": ["محلي"]},
+  "materials/soybean_meal_47": {"name": "كسب صويا 47%", "icon": "meal", "order": 6, "origins": ["مستورد"]},
+  "materials/full_fat_soy": {"name": "صويا فول فات", "icon": "soy", "order": 7, "origins": ["بذرة مستوردة", "بذرة محلية"]},
+  "materials/high_fat_soy_43": {"name": "صويا هاي فات 43%", "icon": "soy", "order": 8, "origins": ["بذرة مستوردة", "بذرة محلية"]},
+  "materials/wheat_115": {"name": "قمح 11.5%", "icon": "wheat", "order": 9, "origins": ["أوكراني", "روسي"]},
+  "materials/wheat_125": {"name": "قمح 12.5%", "icon": "wheat", "order": 10, "origins": ["أوكراني", "روسي"]},
+  "materials/sunflower_meal_36": {"name": "كسب عباد 36%", "icon": "meal", "order": 11, "origins": ["مستورد"]},
+  "materials/ddgs": {"name": "دي دي جي (DDGS)", "icon": "meal", "order": 12, "origins": ["أمريكي"]},
+  "materials/bran": {"name": "ردة", "icon": "bran", "order": 13, "origins": ["محلي"]},
+  "materials/gluten": {"name": "جلوتين", "icon": "meal", "order": 14, "origins": ["محلي", "مستورد"]},
+  "materials/flour": {"name": "دقيق", "icon": "flour", "order": 15, "origins": ["24", "27"]},
+  "materials/soybean_oil": {"name": "زيت صويا", "icon": "oil", "order": 16, "origins": ["خام", "منزوع", "مكرر"]},
+  "materials/glutofeed": {"name": "جلوتوفيد", "icon": "meal", "order": 17, "origins": ["محلي"]},
+  "materials/olein_oil": {"name": "زيت أولين", "icon": "oil", "order": 18, "origins": ["RBD"]},
+  "materials/corn_oil": {"name": "زيت ذرة", "icon": "oil", "order": 19, "origins": ["مكرر"]},
+  "materials/sunflower_oil": {"name": "زيت عباد", "icon": "oil", "order": 20, "origins": ["مكرر"]}
+}
