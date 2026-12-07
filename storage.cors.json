@@ -3,8 +3,8 @@
     "origin": [
       "https://feedtech-admin-test.web.app",
       "https://feedtech-admin-test.firebaseapp.com",
-      "https://feedtech-admin.web.app",
-      "https://feedtech-admin.firebaseapp.com"
+      "https://feedtech-prod-admin.web.app",
+      "https://feedtech-prod-admin.firebaseapp.com"
     ],
     "method": ["GET"],
     "maxAgeSeconds": 3600

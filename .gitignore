@@ -16,10 +16,8 @@ migrate_working_dir/
 *.iws
 .idea/
 
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
+# VS Code
+.vscode/
 
 # Flutter/Dart/Pub related
 **/doc/api/
@@ -51,7 +49,36 @@ tool/seed.rules
 tool/firebase.seed.json
 functions/node_modules/
 
-# Service-account keys (tool/admins.mjs) are secrets: keep them outside the project, never commit them
+# Secrets: keep them outside the project, never commit them
 *firebase-adminsdk*.json
 *service-account*.json
 *serviceAccount*.json
+key.properties
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+.env
+.env.*
+
+# Settings and notes of AI coding tools
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+.remember/
+AGENTS.md
+GEMINI.md
+.cursor/
+.cursorrules
+.cursorignore
+.aider*
+.windsurf/
+.windsurfrules
+.clinerules
+.github/copilot-instructions.md
+.mcp.json
+graphify-out/
+
+# Results of test_automation/run_tests (the test package is made in build/)
+/test_results/
