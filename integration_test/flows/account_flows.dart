@@ -39,12 +39,18 @@ void accountFlows() {
     String idOf(String target) => notes.firstWhere((n) => n.$2['target'] == target).$1.split('/').last;
     final offerNote = idOf(dealId), priceNote = idOf(requestId);
     expect(notes.every((n) => n.$2['read'] == false), isTrue);
+    // One saved by an older version: words, but no title.
+    final oldWords = 'تم تسليم طلبية $tag';
+    await emu.set('notifications/old_$tag', {
+      'to': seller.uid, 'type': 'order-delivered', 'text': oldWords, 'kind': 'order', 'target': '', 'read': true, 'at': now,
+    });
 
     await launch(t);
     await signIn(t, seller);
     await tap(t, 'home-notifications');
     await pumpUntil(t, byKey('notification-$offerNote'));
     await pumpUntil(t, byKey('notification-$priceNote'));
+    await pumpUntil(t, find.text(oldWords));
 
     await tap(t, 'notification-$offerNote'); // opens the negotiation, where the seller can answer
     await pumpUntil(t, byKey('deal-accept'));

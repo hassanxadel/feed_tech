@@ -1296,12 +1296,12 @@ Before each integration test nobody is signed in and the app has no drafts; the 
 ### TC-INT-008: new offers and price requests show in the notifications list and open what they are about
 
 - **Type / feature:** Integration / Notifications
-- **Preconditions:** A supplier with two ads; another business has made an offer on one and asked for the price of the other
+- **Preconditions:** A supplier with two ads; another business has made an offer on one and asked for the price of the other; one read notification saved by an older version, without a title
 - **Steps:**
   1. Sign in as the supplier and open the notifications
   2. Tap the offer's notification
 - **Test data:** An offer of 19,000 EGP for 40 tons
-- **Expected result:** Both notifications are listed; the tapped one opens the negotiation, ready to answer, and becomes read; the other stays unread.
+- **Expected result:** Both notifications are listed, and the old one shows its own words; the tapped one opens the negotiation, ready to answer, and becomes read; the other stays unread.
 - **Test:** `integration_test/flows/account_flows.dart`, "TC-INT-008 new offers and price requests show in the notifications list and open what they are about"
 
 ### TC-INT-009: a business edits its profile and sends its papers for verification

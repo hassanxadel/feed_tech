@@ -379,8 +379,13 @@ function build(buyerUid, sellerUid) {
   }
 
   // Requests, negotiations (with their full history), orders, price requests, notifications.
-  const note = (to, from, type, text, kind, target, read, hours) =>
-    put(`notifications/${newId('notifications')}`, { to, from, type, text, kind, target, read, at: ts(hoursAgo(hours)) });
+  const noteTitle = {
+    offer: 'عرض جديد على إعلانك', counter: 'رد بسعر جديد', accept: 'تم قبول العرض', request: 'طلب شراء جديد',
+    'price-request': 'طلب سعر على إعلانك', 'price-reply': 'وصلك السعر', 'order-new': 'طلبية جديدة', 'order-confirmed': 'تم تأكيد طلبيتك',
+  };
+  const note = (to, from, type, text, kind, target, read, hours) => put(`notifications/${newId('notifications')}`, {
+    to, from, type, title: type === 'offer' && to === B ? 'عرض جديد على طلبك' : noteTitle[type], text, kind, target, read, at: ts(hoursAgo(hours)),
+  });
   const request = (buyerId, materialId, qty, budget, inDays, payment, o = {}) => {
     const id = newId('requests');
     const c = company[buyerId];
@@ -458,7 +463,7 @@ function build(buyerUid, sellerUid) {
   const r5 = request(buyers[1].id, 'soybean_meal_46', 40, 25000, 2, 'deferred', { hoursAgo: 20 });
   const n5 = negotiation(buyers[1].id, S, 'soybean_meal_46', [[S, 'offer', 25150, 40, 18], [buyers[1].id, 'counter', 24950, 40, 2]],
     { requestId: r5, inDays: 2, payment: 'deferred' });
-  note(S, buyers[1].id, 'counter', `${buyers[1].company} رد بسعر جديد: 24,950 جنيه للطن على كسب صويا 46%`, 'negotiation', n5, false, 2);
+  note(S, buyers[1].id, 'counter', `${buyers[1].company} يقترح 24,950 جنيه للطن على كسب صويا 46%`, 'negotiation', n5, false, 2);
   const n6 = negotiation(buyers[3].id, S, 'soybean_meal_46', [[buyers[3].id, 'offer', 24900, 40, 1]], { adId: sellerAd46.id, inDays: 3 });
   note(S, buyers[3].id, 'offer', `${buyers[3].company} أرسل لك عرضاً: 40 طن كسب صويا 46% بسعر 24,900 جنيه للطن`, 'negotiation', n6, false, 1);
   const qS = `${hiddenAd.id}_${buyers[4].id}`;
@@ -476,7 +481,7 @@ function build(buyerUid, sellerUid) {
   const n8 = negotiation(buyers[8].id, S, 'soybean_meal_44', [[buyers[8].id, 'offer', 24000, 25, 8], [S, 'counter', 24150, 25, 6], [buyers[8].id, 'accept', 24150, 25, 5]],
     { orderId: o2 });
   order(n8, buyers[8].id, S, 'soybean_meal_44', 25, 24150, 'new', { id: o2, hoursAgo: 4, payment: 'cash' });
-  note(S, buyers[8].id, 'order', `طلبية جديدة من ${buyers[8].company}: 25 طن كسب صويا 44%. أكّدها`, 'order', o2, false, 4);
+  note(S, buyers[8].id, 'order-new', `${buyers[8].company} أرسل طلبية: 25 طن كسب صويا 44%. أكّدها`, 'order', o2, false, 4);
   const r0 = request(B, 'yellow_corn', 60, 14300, 1, 'transfer', { open: false, hoursAgo: 14 * 24, origin: 'برازيلي' });
   const kheir = sellers.find((s) => s.company === 'الخير للحبوب');
   const o3 = newId('orders');
@@ -622,8 +627,8 @@ try {
   if (EMU && process.argv.includes('--legacy')) {
     // Emulator check of the migration: a "real" user with an ad saved in the old format must be kept and moved.
     await commitAll([
-      ['users/real_user_1', { name: 'مستخدم حقيقي', company: 'mgolix', area: 'السادات', role: 'sell', materials: ['soybean_meal'], createdAt: ts(hoursAgo(80)) }],
-      ['ads/legacy_ad_1', { sellerId: 'real_user_1', company: 'mgolix', area: 'السادات', materialId: 'soybean_meal', specs: { protein: 44, origin: 'محلي' },
+      ['users/real_user_1', { name: 'سيد عطية', company: 'الصفا للتوريدات', area: 'السادات', role: 'sell', materials: ['soybean_meal'], createdAt: ts(hoursAgo(80)) }],
+      ['ads/legacy_ad_1', { sellerId: 'real_user_1', company: 'الصفا للتوريدات', area: 'السادات', materialId: 'soybean_meal', specs: { protein: 44, origin: 'محلي' },
         qty: 100, minOrder: 10, price: 24000, payments: ['cash'], delivers: false, deliveryDays: 0, photos: [], notes: '', active: true,
         priceAt: ts(hoursAgo(50)), createdAt: ts(hoursAgo(50)) }],
     ]);

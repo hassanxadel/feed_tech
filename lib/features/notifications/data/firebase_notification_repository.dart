@@ -20,8 +20,8 @@ class FirebaseNotificationRepository implements NotificationRepository {
         (d) {
           final n = d.data();
           final type = strOf(n['type']);
-          // One from another phone has figures instead of words.
-          final (title, text) = n['title'] is String
+          // One from another phone has figures instead of words. Old ones have words without a title.
+          final (title, text) = n['text'] is String
               ? (strOf(n['title']), strOf(n['text']))
               : notificationText(type,
                   company: strOf(n['company']),
