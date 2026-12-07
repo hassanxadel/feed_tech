@@ -17,7 +17,7 @@ void main() {
   late FakeAds ads;
   late FakeRequests requests;
   late FakeDeals deals;
-  setUp(() => (:ads, :requests, :deals, auth: _) = useFakes());
+  setUp(() => (:ads, :requests, :deals, auth: _, profiles: _) = useFakes());
 
   final soon = DateTime.now().add(const Duration(days: 3));
 

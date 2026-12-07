@@ -22,6 +22,7 @@ import 'package:feedtech/admin/stats.dart';
 import 'package:feedtech/admin/ui.dart';
 import 'package:feedtech/core/widgets/app_logo.dart';
 import 'package:feedtech/core/env/app_env.dart' show AppEnv;
+import 'package:feedtech/core/env/feature_flags.dart';
 
 class AdminApp extends StatelessWidget {
   const AdminApp({super.key});
@@ -365,6 +366,15 @@ enum Section {
   final String label;
   final IconData icon;
   final bool ownerOnly;
+
+  /// Whether this build and this staff member have it.
+  bool get shown =>
+      (!ownerOnly || Staff.me.isOwner) &&
+      switch (this) {
+        subscribers => FeatureFlags.subscriptions,
+        verification => FeatureFlags.papers,
+        _ => true,
+      };
 }
 
 /// Opens a sidebar section from inside a page (for example the "waiting" card → the queue).
@@ -389,11 +399,13 @@ class _ShellState extends State<_Shell> {
   void initState() {
     super.initState();
     goTo = _go;
-    _waitingSub = db
-        .collection('moderation')
-        .where('papers', isEqualTo: 'sent')
-        .snapshots()
-        .listen((q) => setState(() => _waiting = q.size), onError: (Object e) => debugPrint('queue badge: $e'));
+    if (Section.verification.shown) {
+      _waitingSub = db
+          .collection('moderation')
+          .where('papers', isEqualTo: 'sent')
+          .snapshots()
+          .listen((q) => setState(() => _waiting = q.size), onError: (Object e) => debugPrint('queue badge: $e'));
+    }
     HardwareKeyboard.instance.addHandler(_key);
     _idle = Timer.periodic(const Duration(seconds: 15), (_) {
       if (DateTime.now().difference(_lastActive) > idleLimit) {
@@ -427,7 +439,7 @@ class _ShellState extends State<_Shell> {
   void _active([Object? _]) => _lastActive = DateTime.now();
 
   void _go(Section s) {
-    if (s.ownerOnly && !Staff.me.isOwner) return;
+    if (!s.shown) return;
     if (s == _at) {
       _navs[s]!.currentState?.popUntil((r) => r.isFirst);
     } else {
@@ -514,7 +526,7 @@ class _Sidebar extends StatelessWidget {
             Expanded(
               child: ListView(padding: const EdgeInsets.symmetric(horizontal: 12), children: [
                 for (final s in Section.values)
-                  if (!s.ownerOnly || Staff.me.isOwner)
+                  if (s.shown)
                     _NavItem(
                       section: s,
                       selected: s == at,

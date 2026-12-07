@@ -19,6 +19,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:feedtech/app/di.dart';
 import 'package:feedtech/core/data/drafts.dart';
+import 'package:feedtech/core/env/feature_flags.dart';
 import 'package:feedtech/core/utils/validators.dart';
 import 'package:feedtech/core/widgets/step_flow.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
@@ -102,6 +103,7 @@ Future<void> _startFirebase() async {
     throw StateError('The emulators have no catalogue. Start them with the seed data: --import test_automation/emulator_seed');
   }
   deps = Deps.firebase();
+  FeatureFlags.papers = true; // the emulators have Storage, so the papers stay tested while they are off in the app
 }
 
 /// One test = one `testWidgets`, named with its test-case id from docs/TEST_CASES.md.

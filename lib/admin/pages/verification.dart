@@ -10,12 +10,13 @@ import 'package:feedtech/admin/pages/activity.dart';
 import 'package:feedtech/admin/pages/users.dart';
 import 'package:feedtech/admin/ui.dart';
 import 'package:feedtech/core/constants/egypt_places.dart';
+import 'package:feedtech/core/env/feature_flags.dart';
 
 Widget paperTag(Json u, Json? review) => switch (papersStatus(u, review)) {
       PapersStatus.verified => const Tag('موثّق', icon: Symbols.verified_rounded),
       PapersStatus.review => const Tag.gold('قيد المراجعة', icon: Symbols.hourglass_top_rounded),
       PapersStatus.rejected => const Tag.red('مرفوض'),
-      PapersStatus.none => const Tag.grey('لم يرفع المستندات'),
+      PapersStatus.none => Tag.grey(FeatureFlags.papers ? 'لم يرفع المستندات' : 'غير موثّق'),
     };
 
 /// The verification decisions a staff member can take on [user] in its current state ([review]: its
@@ -42,7 +43,9 @@ class PaperActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final papers = review['papers'];
     final name = company(user);
-    final canVerify = papers == 'sent' || (papers == 'rejected' && user['verified'] != true);
+    // Without uploads, staff check the papers outside the app and can verify any business.
+    final canVerify =
+        papers == 'sent' || ((papers == 'rejected' || !FeatureFlags.papers) && user['verified'] != true);
     final canReject = papers == 'sent';
     final canRevoke = user['verified'] == true && papers != 'sent';
     if (!canVerify && !canReject && !canRevoke) {

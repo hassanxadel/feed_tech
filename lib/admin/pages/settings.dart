@@ -7,6 +7,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/admin/data.dart';
 import 'package:feedtech/admin/ui.dart';
+import 'package:feedtech/core/env/feature_flags.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -42,31 +43,32 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) => AdminPage(
         title: 'الإعدادات',
         children: [
-          Box(
-            title: 'رسوم الاشتراك الشهري',
-            subtitle: 'تُحسب بها الاشتراكات الجديدة. الاشتراكات المسجلة قبلها تبقى بالرسوم التي دُفعت',
-            child: Loader(
-              future: _fee,
-              onRetry: () => setState(() => _fee = loadFee()),
-              builder: (context, fee) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(egp(fee), style: tt(context).displaySmall?.copyWith(color: C.green)),
-                const SizedBox(height: 16),
-                Wrap(spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  SizedBox(
-                    width: 240,
-                    child: TextField(
-                      controller: _input,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: InputDecoration(labelText: 'الرسوم الجديدة بالجنيه', errorText: _error),
-                      onSubmitted: (_) => _save(fee),
+          if (FeatureFlags.subscriptions)
+            Box(
+              title: 'رسوم الاشتراك الشهري',
+              subtitle: 'تُحسب بها الاشتراكات الجديدة. الاشتراكات المسجلة قبلها تبقى بالرسوم التي دُفعت',
+              child: Loader(
+                future: _fee,
+                onRetry: () => setState(() => _fee = loadFee()),
+                builder: (context, fee) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(egp(fee), style: tt(context).displaySmall?.copyWith(color: C.green)),
+                  const SizedBox(height: 16),
+                  Wrap(spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    SizedBox(
+                      width: 240,
+                      child: TextField(
+                        controller: _input,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        decoration: InputDecoration(labelText: 'الرسوم الجديدة بالجنيه', errorText: _error),
+                        onSubmitted: (_) => _save(fee),
+                      ),
                     ),
-                  ),
-                  FilledButton(onPressed: () => _save(fee), child: const Text('حفظ')),
+                    FilledButton(onPressed: () => _save(fee), child: const Text('حفظ')),
+                  ]),
                 ]),
-              ]),
+              ),
             ),
-          ),
           const Box(
             title: 'الأمان',
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -75,7 +77,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   'كلمات المرور 12 حرفاً على الأقل، ويُطلب تغيير كلمة المرور المؤقتة عند أول دخول.'),
               _Fact(Symbols.shield_lock_rounded,
                   'الصلاحيات محفوظة في الخادم: حسابات التطبيق العادية لا تستطيع قراءة بيانات لوحة التحكم ولا تعديلها.'),
-              _Fact(Symbols.history_rounded, 'كل توثيق ورفض وإيقاف واشتراك وتغيير في الرسوم يُسجّل في سجل النشاط.'),
+              _Fact(Symbols.history_rounded, 'كل توثيق وإيقاف وتغيير يجريه المشرفون يُسجّل في سجل النشاط.'),
             ]),
           ),
         ],

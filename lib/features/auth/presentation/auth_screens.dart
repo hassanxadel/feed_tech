@@ -9,6 +9,7 @@ import 'package:feedtech/core/constants/app_constants.dart';
 import 'package:feedtech/core/data/drafts.dart';
 import 'package:feedtech/core/data/photo_store.dart';
 import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/core/env/feature_flags.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
 import 'package:feedtech/core/utils/arabic.dart';
 import 'package:feedtech/core/utils/validators.dart';
@@ -238,7 +239,7 @@ class _CreateAccountScreenState extends State<CreateAccountScreen> {
 }
 
 /// First-time profile, one question per step: name, who you are, business name, place,
-/// then two optional steps: a profile photo or logo, and the papers for the "موثّق" badge.
+/// then two optional steps: a profile photo or logo, and (FeatureFlags.papers) the papers for the "موثّق" badge.
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
   @override
@@ -246,7 +247,7 @@ class SignUpScreen extends StatefulWidget {
 }
 
 class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
-  static const _steps = 6;
+  final _steps = FeatureFlags.papers ? 6 : 5;
   bool _busy = false;
   Uint8List? _photo; // kept out of the draft: photos are too big for it
   final _papers = <String, PaperFile>{};
@@ -335,8 +336,9 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
       errorTick: errorTick,
       // The optional steps can always be skipped; the last one sends the papers only if some were added.
       nextLabel: switch (step) {
+        5 when last => _photo == null ? 'ابدأ دون صورة' : 'ابدأ',
         5 => _photo == null ? 'تخطَّ هذه الخطوة' : 'التالي',
-        _steps => anyPaper ? 'أرسل الأوراق وابدأ' : 'ابدأ دون توثيق',
+        6 => anyPaper ? 'أرسل الأوراق وابدأ' : 'ابدأ دون توثيق',
         _ => 'التالي',
       },
       onNext: () => _next(sendPapers: anyPaper),

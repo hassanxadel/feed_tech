@@ -13,6 +13,7 @@ import 'package:feedtech/admin/pages/verification.dart';
 import 'package:feedtech/admin/stats.dart';
 import 'package:feedtech/admin/ui.dart';
 import 'package:feedtech/core/constants/egypt_places.dart';
+import 'package:feedtech/core/env/feature_flags.dart';
 import 'package:feedtech/core/utils/formatters.dart' show perTon, tons;
 
 class UsersPage extends StatefulWidget {
@@ -62,7 +63,11 @@ class _UsersPageState extends State<UsersPage> {
     void export() => saveCsv(
           csvName('accounts'),
           toCsv([
-            ['الشركة', 'صاحب الحساب', 'الهاتف', 'النوع', 'المحافظة', 'تاريخ التسجيل', 'التوثيق', 'الاشتراك', 'موقوف'],
+            [
+              ...['الشركة', 'صاحب الحساب', 'الهاتف', 'النوع', 'المحافظة', 'تاريخ التسجيل', 'التوثيق'],
+              if (FeatureFlags.subscriptions) 'الاشتراك',
+              'موقوف',
+            ],
             for (final e in rows)
               [
                 company(e.value),
@@ -75,9 +80,10 @@ class _UsersPageState extends State<UsersPage> {
                   PapersStatus.verified => 'موثّق',
                   PapersStatus.review => 'قيد المراجعة',
                   PapersStatus.rejected => 'مرفوض',
-                  PapersStatus.none => 'لم يرفع المستندات',
+                  PapersStatus.none => FeatureFlags.papers ? 'لم يرفع المستندات' : 'غير موثّق',
                 },
-                subOfUser(e.key) == null ? 'غير مشترك' : subStatusNames[subOfUser(e.key)],
+                if (FeatureFlags.subscriptions)
+                  subOfUser(e.key) == null ? 'غير مشترك' : subStatusNames[subOfUser(e.key)],
                 e.value['suspended'] == true ? 'نعم' : 'لا',
               ],
           ]),
@@ -94,12 +100,13 @@ class _UsersPageState extends State<UsersPage> {
         Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
           SearchField(hint: 'ابحث بالاسم أو الشركة أو الهاتف', onChanged: (v) => setState(() => _q = v)),
           for (var i = 0; i < _filters.length; i++)
-            ChoiceChip(
-              label: Text(_filters[i]),
-              selected: _filter == i,
-              showCheckmark: false,
-              onSelected: (_) => setState(() => _filter = i),
-            ),
+            if (i != 1 || FeatureFlags.papers) // 1: waiting for review
+              ChoiceChip(
+                label: Text(_filters[i]),
+                selected: _filter == i,
+                showCheckmark: false,
+                onSelected: (_) => setState(() => _filter = i),
+              ),
         ]),
         Box(
           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -127,7 +134,8 @@ class _UsersPageState extends State<UsersPage> {
               Col('التسجيل', (e) => Text(dmy(timeOrNull(e.value['createdAt']))), sort: joined),
               Col('التوثيق', (e) => paperTag(e.value, s.reviewOf(e.key)),
                   sort: (e) => papersStatus(e.value, s.reviewOf(e.key)).index),
-              Col('الاشتراك', (e) => subTag(subOfUser(e.key)), sort: (e) => subOfUser(e.key)?.index ?? 9),
+              if (FeatureFlags.subscriptions)
+                Col('الاشتراك', (e) => subTag(subOfUser(e.key)), sort: (e) => subOfUser(e.key)?.index ?? 9),
               Col('الحالة', (e) => e.value['suspended'] == true ? const Tag.red('موقوف') : const Text('نشط'),
                   sort: (e) => e.value['suspended'] == true ? 0 : 1),
             ],
@@ -221,7 +229,7 @@ class _UserPageState extends State<UserPage> {
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 6, children: [
                 paperTag(u, review),
-                subTag(latest == null ? null : subStatus(latest, now)),
+                if (FeatureFlags.subscriptions) subTag(latest == null ? null : subStatus(latest, now)),
                 if (suspended) const Tag.red('موقوف', icon: Symbols.block_rounded),
               ]),
             ]),
@@ -238,7 +246,7 @@ class _UserPageState extends State<UserPage> {
         const Divider(height: 28),
         Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
           PaperActions(uid: uid, user: u, review: review, onDone: _reloadHistory),
-          if (review['papers'] == 'sent')
+          if (FeatureFlags.papers && review['papers'] == 'sent')
             TextButton.icon(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => VerifyPage(uid: uid))),
               icon: const Icon(Symbols.fact_check_rounded),
@@ -249,15 +257,16 @@ class _UserPageState extends State<UserPage> {
       ]),
     );
 
-    final tabs = [
-      'البيانات',
-      'الإعلانات (${fmt(ads.length)})',
-      'طلبات الشراء (${fmt(requests.length)})',
-      'العروض والطلبيات (${fmt(deals.length + orders.length)})',
-      'المستندات',
-      'الاشتراك (${fmt(subs.length)})',
-      'السجل',
-    ];
+    final tabs = {
+      0: 'البيانات',
+      1: 'الإعلانات (${fmt(ads.length)})',
+      2: 'طلبات الشراء (${fmt(requests.length)})',
+      3: 'العروض والطلبيات (${fmt(deals.length + orders.length)})',
+      if (FeatureFlags.papers) 4: 'المستندات',
+      if (FeatureFlags.subscriptions) 5: 'الاشتراك (${fmt(subs.length)})',
+      6: 'السجل',
+    };
+    final shown = tabs.keys.toList();
 
     final content = switch (_tab) {
       1 => Box(
@@ -380,12 +389,12 @@ class _UserPageState extends State<UserPage> {
         header,
         DefaultTabController(
           length: tabs.length,
-          initialIndex: _tab,
+          initialIndex: shown.indexOf(_tab),
           child: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
-            tabs: [for (final t in tabs) Tab(text: t)],
-            onTap: (i) => setState(() => _tab = i),
+            tabs: [for (final t in tabs.values) Tab(text: t)],
+            onTap: (i) => setState(() => _tab = shown[i]),
           ),
         ),
         content,

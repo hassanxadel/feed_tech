@@ -10,12 +10,13 @@ import 'package:feedtech/admin/download.dart';
 import 'package:feedtech/admin/pages/users.dart';
 import 'package:feedtech/admin/stats.dart';
 import 'package:feedtech/admin/ui.dart';
+import 'package:feedtech/core/env/feature_flags.dart';
 
-const _kinds = {
+final _kinds = {
   null: 'الكل',
   'verification': 'التوثيق',
   'account': 'إيقاف الحسابات',
-  'subscription': 'الاشتراكات',
+  if (FeatureFlags.subscriptions) 'subscription': 'الاشتراكات',
   'settings': 'الإعدادات',
   'admin': 'المشرفون',
 };

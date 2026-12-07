@@ -8,6 +8,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/app/di.dart';
 import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/core/env/feature_flags.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
 import 'package:feedtech/core/utils/validators.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
@@ -266,6 +267,14 @@ class _VerificationCardState extends State<VerificationCard> {
           C.green,
           C.greenBg,
           'راجعنا السجل التجاري والبطاقة الضريبية. علامة "موثّق" تظهر بجانب اسمك وعلى إعلاناتك وعروضك.',
+          null,
+        ),
+      _ when !FeatureFlags.papers => (
+          Symbols.schedule_rounded,
+          'قريباً',
+          C.goldInk,
+          C.goldBg,
+          'قريباً ترفع السجل التجاري والبطاقة الضريبية من هنا، وتظهر علامة "موثّق" بجانب اسمك بعد مراجعتهما.',
           null,
         ),
       PapersStatus.review => (

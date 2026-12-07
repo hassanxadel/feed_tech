@@ -9,6 +9,7 @@ import 'package:feedtech/admin/download.dart';
 import 'package:feedtech/admin/shell.dart';
 import 'package:feedtech/admin/stats.dart';
 import 'package:feedtech/admin/ui.dart';
+import 'package:feedtech/core/env/feature_flags.dart';
 
 class OverviewPage extends StatefulWidget {
   const OverviewPage({super.key});
@@ -66,6 +67,7 @@ class _OverviewPageState extends State<OverviewPage> {
 
   Widget _body(Snapshot s) {
     final now = DateTime.now();
+    final subsOn = FeatureFlags.subscriptions;
     final p = _period(now), before = p.previous;
     final months = lastMonths(p.months.last);
     final labels = [for (final m in months) monthLabel(m)];
@@ -122,25 +124,33 @@ class _OverviewPageState extends State<OverviewPage> {
         ['تاريخ التصدير', dmyHm(now)],
         [],
         ['المؤشر', 'الفترة', 'الفترة السابقة'],
-        ['مشتركون جدد', newSubs, newSubsBefore],
-        ['الإيراد (جنيه)', revenue, revenueBefore],
+        if (subsOn) ...[
+          ['مشتركون جدد', newSubs, newSubsBefore],
+          ['الإيراد (جنيه)', revenue, revenueBefore],
+        ],
         for (final x in series) [x.label, countIn(x.times, p), countIn(x.times, before)],
         [],
         ['الوضع الآن', 'العدد'],
-        ['المشتركون النشطون', activeSubscribers(s.subs, now)],
+        if (subsOn) ['المشتركون النشطون', activeSubscribers(s.subs, now)],
         ['إجمالي الحسابات', users.length],
         ['حسابات موثقة', verified],
         ['حسابات غير موثقة', users.length - verified],
-        ['في انتظار التوثيق', waiting],
+        if (FeatureFlags.papers) ['في انتظار التوثيق', waiting],
         ['إعلانات نشطة', liveAds],
         [],
-        ['الشهر', 'مشتركون جدد', 'مشتركون', 'الإيراد (جنيه)', for (final x in series) x.label],
+        [
+          'الشهر',
+          if (subsOn) ...['مشتركون جدد', 'مشتركون', 'الإيراد (جنيه)'],
+          for (final x in series) x.label,
+        ],
         for (var i = 0; i < months.length; i++)
           [
             labels[i],
-            newSubscribersIn(s.subs, [months[i]]),
-            subscribersIn(s.subs, [months[i]]).length,
-            revenueIn(s.subs, [months[i]]),
+            if (subsOn) ...[
+              newSubscribersIn(s.subs, [months[i]]),
+              subscribersIn(s.subs, [months[i]]).length,
+              revenueIn(s.subs, [months[i]]),
+            ],
             for (final x in series) perMonth(x.times, [months[i]]).first,
           ],
         [],
@@ -167,63 +177,65 @@ class _OverviewPageState extends State<OverviewPage> {
           text: _periodText(p),
           onPick: (i) => i == 3 ? _pickDays() : setState(() => _range = i),
         ),
-        if (!p.wholeMonths)
-          Text('الاشتراكات والإيراد تُحسب بالشهور الكاملة التي تشملها الفترة.', style: tt(context).bodySmall),
-        const SectionTitle('الاشتراكات والإيراد'),
-        CardGrid(children: [
-          StatCard(
-            icon: Symbols.workspace_premium_rounded,
-            label: 'المشتركون النشطون الآن',
-            value: fmt(activeSubscribers(s.subs, now)),
-            note: '${fmt(paying)} مشترك في الفترة',
-          ),
-          StatCard(
-            icon: Symbols.person_add_rounded,
-            label: 'مشتركون جدد',
-            value: fmt(newSubs),
-            change: change(newSubs, newSubsBefore),
-            note: 'السابقة: ${fmt(newSubsBefore)}',
-          ),
-          StatCard(
-            icon: Symbols.payments_rounded,
-            label: 'الإيراد',
-            value: egp(revenue),
-            change: change(revenue, revenueBefore),
-            note: 'السابقة: ${egp(revenueBefore)}',
-            color: C.goldInk,
-          ),
-        ]),
-        LayoutBuilder(
-          builder: (context, box) {
-            final charts = [
-              Box(
-                title: 'المشتركون الجدد شهرياً',
-                subtitle: 'أول اشتراك لكل نشاط (التجديد لا يُحسب جديداً)',
-                child: BarChart(values: [
-                  for (final mo in months) newSubscribersIn(s.subs, [mo])
-                ], labels: labels),
-              ),
-              Box(
-                title: 'الإيراد الشهري',
-                subtitle: 'عدد المشتركين في الشهر × الرسوم الشهرية التي دفعوها',
-                child: BarChart(
-                  values: [
-                    for (final mo in months) revenueIn(s.subs, [mo])
-                  ],
-                  labels: labels,
-                  format: egp,
-                  color: C.gold,
+        if (subsOn) ...[
+          if (!p.wholeMonths)
+            Text('الاشتراكات والإيراد تُحسب بالشهور الكاملة التي تشملها الفترة.', style: tt(context).bodySmall),
+          const SectionTitle('الاشتراكات والإيراد'),
+          CardGrid(children: [
+            StatCard(
+              icon: Symbols.workspace_premium_rounded,
+              label: 'المشتركون النشطون الآن',
+              value: fmt(activeSubscribers(s.subs, now)),
+              note: '${fmt(paying)} مشترك في الفترة',
+            ),
+            StatCard(
+              icon: Symbols.person_add_rounded,
+              label: 'مشتركون جدد',
+              value: fmt(newSubs),
+              change: change(newSubs, newSubsBefore),
+              note: 'السابقة: ${fmt(newSubsBefore)}',
+            ),
+            StatCard(
+              icon: Symbols.payments_rounded,
+              label: 'الإيراد',
+              value: egp(revenue),
+              change: change(revenue, revenueBefore),
+              note: 'السابقة: ${egp(revenueBefore)}',
+              color: C.goldInk,
+            ),
+          ]),
+          LayoutBuilder(
+            builder: (context, box) {
+              final charts = [
+                Box(
+                  title: 'المشتركون الجدد شهرياً',
+                  subtitle: 'أول اشتراك لكل نشاط (التجديد لا يُحسب جديداً)',
+                  child: BarChart(values: [
+                    for (final mo in months) newSubscribersIn(s.subs, [mo])
+                  ], labels: labels),
                 ),
-              ),
-            ];
-            if (box.maxWidth < 1000) return Column(children: [charts[0], const SizedBox(height: 16), charts[1]]);
-            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: charts[0]),
-              const SizedBox(width: 16),
-              Expanded(child: charts[1]),
-            ]);
-          },
-        ),
+                Box(
+                  title: 'الإيراد الشهري',
+                  subtitle: 'عدد المشتركين في الشهر × الرسوم الشهرية التي دفعوها',
+                  child: BarChart(
+                    values: [
+                      for (final mo in months) revenueIn(s.subs, [mo])
+                    ],
+                    labels: labels,
+                    format: egp,
+                    color: C.gold,
+                  ),
+                ),
+              ];
+              if (box.maxWidth < 1000) return Column(children: [charts[0], const SizedBox(height: 16), charts[1]]);
+              return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: charts[0]),
+                const SizedBox(width: 16),
+                Expanded(child: charts[1]),
+              ]);
+            },
+          ),
+        ],
         const SectionTitle('الحسابات'),
         CardGrid(children: [
           StatCard(
@@ -238,17 +250,18 @@ class _OverviewPageState extends State<OverviewPage> {
             value: fmt(verified),
             note: '${fmt(users.length - verified)} غير موثّق',
           ),
-          InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () => goTo?.call(Section.verification),
-            child: StatCard(
-              icon: Symbols.pending_actions_rounded,
-              label: 'في انتظار التوثيق',
-              value: fmt(waiting),
-              note: 'اضغط لفتح الطلبات',
-              color: C.goldInk,
+          if (FeatureFlags.papers)
+            InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => goTo?.call(Section.verification),
+              child: StatCard(
+                icon: Symbols.pending_actions_rounded,
+                label: 'في انتظار التوثيق',
+                value: fmt(waiting),
+                note: 'اضغط لفتح الطلبات',
+                color: C.goldInk,
+              ),
             ),
-          ),
         ]),
         const SectionTitle('السوق'),
         CardGrid(children: [

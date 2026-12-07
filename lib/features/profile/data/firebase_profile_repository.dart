@@ -15,6 +15,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 
 import 'package:feedtech/core/data/drafts.dart';
 import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/core/env/feature_flags.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 
@@ -178,8 +179,10 @@ class FirebaseProfileRepository implements ProfileRepository {
     deleting = true;
     try {
       await _deleteData(user.uid);
-      // The papers in Cloud Storage. A missing file (or no Storage yet) is not an error.
-      await Future.wait([for (final k in papers.keys) _paper(user.uid, k).delete().then((_) {}, onError: (Object _) {})]);
+      // The papers in Cloud Storage. A missing file is not an error.
+      if (FeatureFlags.papers) {
+        await Future.wait([for (final k in papers.keys) _paper(user.uid, k).delete().then((_) {}, onError: (Object _) {})]);
+      }
       await Drafts.clearAll();
       await user.delete();
     } finally {

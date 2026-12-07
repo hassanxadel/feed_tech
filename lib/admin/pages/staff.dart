@@ -1,5 +1,6 @@
 // المشرفون (owner only): the head manager's account. Adding, disabling and temporary passwords run in
-// Cloud Functions (functions/index.js), because only the server may create accounts or set roles.
+// Cloud Functions (functions/index.js), because only the server may create accounts or set roles. While
+// FeatureFlags.staffFunctions is off, the page only lists the accounts and points to tool/admins.mjs.
 
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/admin/data.dart';
 import 'package:feedtech/admin/ui.dart';
+import 'package:feedtech/core/env/feature_flags.dart';
 
 class StaffPage extends StatefulWidget {
   const StaffPage({super.key});
@@ -132,11 +134,12 @@ class _StaffPageState extends State<StaffPage> {
             title: 'المشرفون',
             subtitle: 'من يستطيع الدخول إلى لوحة التحكم',
             actions: [
-              FilledButton.icon(
-                onPressed: _busy ? null : _add,
-                icon: const Icon(Symbols.person_add_rounded),
-                label: const Text('إضافة مدير عام'),
-              ),
+              if (FeatureFlags.staffFunctions)
+                FilledButton.icon(
+                  onPressed: _busy ? null : _add,
+                  icon: const Icon(Symbols.person_add_rounded),
+                  label: const Text('إضافة مدير عام'),
+                ),
             ],
             children: [
               // Staff functions can take a few seconds (a cold start on the server).
@@ -159,7 +162,7 @@ class _StaffPageState extends State<StaffPage> {
                             })),
                   Col('', (d) {
                     final x = d.data();
-                    if (x['role'] != 'manager') return const SizedBox.shrink();
+                    if (x['role'] != 'manager' || !FeatureFlags.staffFunctions) return const SizedBox.shrink();
                     final off = x['disabled'] == true;
                     return Row(mainAxisSize: MainAxisSize.min, children: [
                       TextButton(
@@ -205,12 +208,13 @@ class _StaffPageState extends State<StaffPage> {
                   }),
                 ]),
               ),
-              const Box(
+              Box(
                 title: 'ملاحظات',
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Text('• صاحب التطبيق يُنشأ بالسكربت tool/admins.mjs فقط، ولا يمكن إيقافه من هنا.'),
-                  Text('• كل إضافة أو إيقاف أو كلمة مرور مؤقتة تُسجّل في سجل النشاط.'),
-                  Text('• الإضافة والإيقاف وكلمات المرور المؤقتة تعمل بعد تفعيل خطة Blaze ونشر Cloud Functions.'),
+                  Text(FeatureFlags.staffFunctions
+                      ? '• صاحب التطبيق يُنشأ بالسكربت tool/admins.mjs فقط، ولا يمكن إيقافه من هنا.'
+                      : '• لإضافة مشرف أو إيقافه أو إعطائه كلمة مرور مؤقتة، شغّل السكربت tool/admins.mjs (الخطوات في docs/ADMIN.md).'),
+                  const Text('• كل إضافة أو إيقاف أو كلمة مرور مؤقتة تُسجّل في سجل النشاط.'),
                 ]),
               ),
             ],

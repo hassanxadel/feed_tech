@@ -122,18 +122,33 @@ class FakePush implements PushService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class Unused implements ProfileRepository, CatalogRepository, NotificationRepository {
+class FakeProfiles implements ProfileRepository {
+  final created = <BusinessInput>[];
+  final uploaded = <Map<String, PaperFile>>[];
+  Review? review;
+
+  @override
+  Future<void> create(BusinessInput input) async => created.add(input);
+  @override
+  Future<void> uploadPapers(Map<String, PaperFile> files, {void Function(double)? onProgress}) async => uploaded.add(files);
+  @override
+  Stream<Review?> watchReview() => Stream.value(review);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class Unused implements CatalogRepository, NotificationRepository {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// Installs fakes as the app's dependencies and returns them for the test to inspect.
-({FakeAds ads, FakeRequests requests, FakeDeals deals, FakeAuth auth}) useFakes() {
-  final f = (ads: FakeAds(), requests: FakeRequests(), deals: FakeDeals(), auth: FakeAuth());
+({FakeAds ads, FakeRequests requests, FakeDeals deals, FakeAuth auth, FakeProfiles profiles}) useFakes() {
+  final f = (ads: FakeAds(), requests: FakeRequests(), deals: FakeDeals(), auth: FakeAuth(), profiles: FakeProfiles());
   final unused = Unused();
   deps = Deps(
     auth: f.auth,
-    profiles: unused,
+    profiles: f.profiles,
     catalog: unused,
     ads: f.ads,
     searches: FakeSearches(),
