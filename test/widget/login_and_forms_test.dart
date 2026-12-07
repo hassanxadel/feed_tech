@@ -15,7 +15,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   group('login', () {
-    testWidgets('empty fields: errors under each field, no sign-in', (tester) async {
+    testWidgets('TC-WIDGET-001 empty fields: errors under each field, no sign-in', (tester) async {
       final f = useFakes();
       await tester.pumpWidget(inApp(const LoginScreen()));
       await tester.tap(find.text('دخول'));
@@ -30,7 +30,7 @@ void main() {
       expect(find.text('اكتب الرقم السري'), findsOneWidget);
     });
 
-    testWidgets('Arabic digits and spaces are accepted', (tester) async {
+    testWidgets('TC-WIDGET-002 Arabic digits and spaces are accepted', (tester) async {
       final f = useFakes();
       await tester.pumpWidget(inApp(const LoginScreen()));
       await tester.enterText(find.byType(TextField).at(0), '٠١٠ ١٢٣٤ ٥٦٧٨');
@@ -40,7 +40,7 @@ void main() {
       expect(f.auth.signIns, [('+201012345678', '123456')]);
     });
 
-    testWidgets('a wrong PIN says so in plain words', (tester) async {
+    testWidgets('TC-WIDGET-003 a wrong PIN says so in plain words', (tester) async {
       final f = useFakes()..auth.failWith = const AuthFailure('invalid-credential');
       await tester.pumpWidget(inApp(const LoginScreen()));
       await tester.enterText(find.byType(TextField).at(0), '01012345678');
@@ -52,8 +52,8 @@ void main() {
     });
   });
 
-  for (final (name, form) in [('buy request', const RequestFlow()), ('product ad', const AdFlow())]) {
-    testWidgets('$name: the first step asks for a product before moving on', (tester) async {
+  for (final (id, name, form) in [('TC-WIDGET-004', 'buy request', const RequestFlow()), ('TC-WIDGET-005', 'product ad', const AdFlow())]) {
+    testWidgets('$id $name: the first step asks for a product before moving on', (tester) async {
       final f = useFakes();
       await tester.pumpWidget(inApp(form));
       await settle(tester);

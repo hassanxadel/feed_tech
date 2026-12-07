@@ -10,12 +10,12 @@ void main() {
   final dec = DateTime(2026, 12), nov = DateTime(2026, 11), oct = DateTime(2026, 10);
 
   group('dates', () {
-    test('plusMonths keeps the day inside the target month', () {
+    test('TC-UNIT-070 plusMonths keeps the day inside the target month', () {
       expect(plusMonths(DateTime(2026, 1, 31), 1), DateTime(2026, 2, 28));
       expect(plusMonths(DateTime(2028, 1, 31), 1), DateTime(2028, 2, 29));
       expect(plusMonths(DateTime(2026, 11, 15), 3), DateTime(2027, 2, 15));
     });
-    test('periods and the period before them', () {
+    test('TC-UNIT-071 periods and the period before them', () {
       final p = Period.thisMonth(now);
       expect(p.months, [dec]);
       expect(p.previous, Period(nov, dec));
@@ -40,7 +40,7 @@ void main() {
       sub('e', DateTime(2026, 12, 1), monthly: 2000), // paid after a fee change
     ];
 
-    test('revenue = subscribers x the fee they paid, per billing month', () {
+    test('TC-UNIT-072 revenue = subscribers x the fee they paid, per billing month', () {
       expect(revenueIn(subs, [oct]), 1800);
       expect(revenueIn(subs, [nov]), 3600); // a + b
       expect(revenueIn(subs, [dec]), 1800 + 1800 + 2000); // b + c + e (d is cancelled)
@@ -48,13 +48,13 @@ void main() {
       expect(subscribersIn(subs, [dec]), {'b', 'c', 'e'});
     });
 
-    test('new subscribers are first subscriptions only, not renewals', () {
+    test('TC-UNIT-073 new subscribers are first subscriptions only, not renewals', () {
       expect(newSubscribersIn(subs, [oct]), 1); // a
       expect(newSubscribersIn(subs, [nov]), 1); // b (a renewed)
       expect(newSubscribersIn(subs, [dec]), 2); // c, e (d cancelled)
     });
 
-    test('active now, and each business\'s current subscription', () {
+    test('TC-UNIT-074 active now, and each business\'s current subscription', () {
       expect(activeSubscribers(subs, now), 4); // a (until 5 December), b, c, e
       expect(activeSubscribers(subs, DateTime(2026, 12, 6)), 3); // a has ended
       final latest = latestByUser(subs, now);
@@ -63,27 +63,27 @@ void main() {
       expect(subStatus(sub('x', DateTime(2027, 1, 1)), now), SubStatus.upcoming);
     });
 
-    test('a renewal starts when the running subscription ends', () {
+    test('TC-UNIT-075 a renewal starts when the running subscription ends', () {
       expect(nextStart([sub('a', DateTime(2026, 11, 20))], now), DateTime(2026, 12, 20));
       expect(nextStart([sub('a', DateTime(2026, 9, 1))], now), now);
     });
   });
 
   group('counting and export', () {
-    test('counts per period and per month', () {
+    test('TC-UNIT-076 counts per period and per month', () {
       final times = [DateTime(2026, 12, 1), DateTime(2026, 11, 30, 23), null, DateTime(2025, 1, 1)];
       expect(countIn(times, Period.thisMonth(now)), 1);
       expect(perMonth(times, [nov, dec]), [1, 1]);
       expect(lastMonths(now, 3), [oct, nov, dec]);
     });
-    test('tally sorts by count, then name', () {
+    test('TC-UNIT-077 tally sorts by count, then name', () {
       expect(tally(['ب', 'أ', 'ب', null, '']).map((e) => '${e.key}${e.value}'), ['ب2', 'أ1']);
     });
-    test('change in percent', () {
+    test('TC-UNIT-078 change in percent', () {
       expect(change(150, 100), 50);
       expect(change(5, 0), isNull);
     });
-    test('CSV for Excel: BOM, quoting, and no formulas from user text', () {
+    test('TC-UNIT-079 CSV for Excel: BOM, quoting, and no formulas from user text', () {
       final csv = toCsv([
         ['الشركة', 'المبلغ'],
         ['النيل, للحبوب', 1800],
@@ -95,7 +95,7 @@ void main() {
     });
   });
 
-  test('staff passwords: 12+ characters with a letter, a digit and a symbol', () {
+  test('TC-UNIT-080 staff passwords: 12+ characters with a letter, a digit and a symbol', () {
     const email = 'manager@feedtech.app';
     expect(passwordProblem('Short1!', email: email), isNotNull);
     expect(passwordProblem('nodigitsatall!!', email: email), isNotNull);

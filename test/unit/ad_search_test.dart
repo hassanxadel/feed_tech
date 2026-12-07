@@ -19,36 +19,49 @@ void main() {
       .map((a) => a.id)
       .toList();
 
-  test('default: cheapest first, hidden prices last, expired never', () {
+  test('TC-UNIT-038 default: cheapest first, hidden prices last, expired never', () {
     expect(run(const AdFilters()), ['cheap', 'bagged', 'dear', 'soy', 'hidden']);
   });
 
-  test('free text in any spelling, combined with filters', () {
+  test('TC-UNIT-039 free text in any spelling, combined with filters', () {
     expect(run(const AdFilters(query: 'الذره برازيلي')), ['dear']);
     expect(run(const AdFilters(query: 'صويا ٤٦')), ['soy']);
     expect(run(const AdFilters(query: 'الشرقيه')), ['dear']);
     expect(run(const AdFilters(materialId: 'yellow_corn', packaging: 'bulk', visiblePriceOnly: true)), ['cheap', 'dear']);
   });
 
-  test('ranges: a price range drops hidden prices; quantity checks stock and minimum order', () {
+  test('TC-UNIT-040 ranges: a price range drops hidden prices; quantity checks stock and minimum order', () {
     expect(run(const AdFilters(minPrice: 24500, maxPrice: 26000)), ['bagged', 'dear']);
     expect(run(const AdFilters(minQty: 100)), ['cheap', 'dear', 'soy', 'hidden']);
     expect(run(const AdFilters(maxQty: 20)), ['cheap', 'dear', 'soy', 'hidden']);
   });
 
-  test('place, verified sellers and delivery day', () {
+  test('TC-UNIT-041 place, verified sellers and delivery day', () {
     expect(run(const AdFilters(gov: 'الشرقية')), ['dear']);
     expect(run(const AdFilters(area: 'السادات', gov: 'الشرقية')), ['cheap', 'bagged', 'soy', 'hidden']);
     expect(run(const AdFilters(verifiedOnly: true)), ['dear']);
     expect(run(AdFilters(deliverBy: DateTime(2026, 11, 29))), ['cheap', 'dear', 'soy', 'hidden']);
   });
 
-  test('sorts: nearest, then newest', () {
+  test('TC-UNIT-042 nearest: my city, then my governorate, then the rest, each cheapest first', () {
+    final places = [
+      testAd(id: 'farCheap', price: 20000, area: 'الجيزة', gov: 'الجيزة'),
+      testAd(id: 'cityDear', price: 26000),
+      testAd(id: 'govCheap', price: 21000, area: 'شبين الكوم'),
+      testAd(id: 'cityCheap', price: 25000),
+      testAd(id: 'cityHidden', price: null),
+    ];
+    final got = searchAds(places, const AdFilters(sort: AdSort.near),
+        now: now, productName: name, isVerified: (_) => false, myArea: 'السادات', myGov: 'المنوفية');
+    expect(got.map((a) => a.id), ['cityCheap', 'cityDear', 'cityHidden', 'govCheap', 'farCheap']);
+  });
+
+  test('TC-UNIT-043 sorts: nearest, then newest', () {
     expect(run(const AdFilters(sort: AdSort.near), myArea: 'العاشر من رمضان').first, 'dear');
     expect(run(const AdFilters(sort: AdSort.newest)), ['hidden', 'dear', 'bagged', 'soy', 'cheap']);
   });
 
-  test('filter count, paging and clearing', () {
+  test('TC-UNIT-044 filter count, paging and clearing', () {
     const f = AdFilters(materialId: 'yellow_corn', query: 'ذرة', minPrice: 1, maxPrice: 2, verifiedOnly: true);
     expect(f.count, 3); // product and sort are not counted; a range counts once
     expect(f.pageable, isFalse);
@@ -60,7 +73,7 @@ void main() {
     expect(f.copyWith(query: 'x').materialId, 'yellow_corn');
   });
 
-  test('saved as JSON and read back; a past delivery day is dropped', () {
+  test('TC-UNIT-045 saved as JSON and read back; a past delivery day is dropped', () {
     final f = AdFilters(query: 'ذرة', origin: 'أرجنتيني', maxPrice: 26000, deliverBy: DateTime(2000), sort: AdSort.near);
     final back = AdFilters.fromJson(f.toJson());
     expect(back.deliverBy, isNull);

@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:feedtech/core/utils/arabic.dart';
 
 void main() {
-  test('reads numbers from any keyboard, with thousands separators', () {
+  test('TC-UNIT-017 reads numbers from any keyboard, with thousands separators', () {
     expect(parseAmount('24,900'), 24900);
     expect(parseAmount('٢٤٬٩٠٠'), 24900);
     expect(parseAmount('۲۴۹۰۰'), 24900);
@@ -14,7 +14,7 @@ void main() {
     expect(westernDigits('٠١٠٠٠٠٠٠٠٠١'), '01000000001');
   });
 
-  test('folds the letters people mix up', () {
+  test('TC-UNIT-018 folds the letters people mix up', () {
     expect(normalizeArabic('الإسماعيلية'), normalizeArabic('الاسماعيليه'));
     expect(normalizeArabic('أرجنتيني'), 'ارجنتيني');
     expect(normalizeArabic('آمنة'), 'امنه');
@@ -25,7 +25,7 @@ void main() {
     expect(normalizeArabic('  Soy   MEAL '), 'soy meal');
   });
 
-  test('every word must appear, in any order and any spelling', () {
+  test('TC-UNIT-019 every word must appear, in any order and any spelling', () {
     const ad = 'ذرة صفراء المتحدة للحبوب أرجنتيني السادات المنوفية';
     expect(matchesSearch(ad, searchTokens('الذره')), isTrue); // leading "ال" dropped
     expect(matchesSearch(ad, searchTokens('ارجنتيني السادات')), isTrue);

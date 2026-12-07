@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:feedtech/core/utils/validators.dart';
 
 void main() {
-  test('Egyptian mobile numbers in every common form', () {
+  test('TC-UNIT-001 Egyptian mobile numbers in every common form', () {
     for (final raw in ['01012345678', '+20 10 1234 5678', '201012345678', '00201012345678', '٠١٠١٢٣٤٥٦٧٨']) {
       expect(toE164(raw), '+201012345678', reason: raw);
     }
@@ -14,16 +14,18 @@ void main() {
     expect(Validate.mobile('01512345678'), isNull);
   });
 
-  test('PIN is six digits on any keyboard', () {
+  test('TC-UNIT-002 PIN is six digits on any keyboard', () {
     expect(Validate.pin('123456'), isNull);
     expect(Validate.pin('١٢٣٤٥٦'), isNull);
     expect(Validate.pin('12345'), isNotNull);
     expect(Validate.pin(''), isNotNull);
   });
 
-  test('amounts: positive, sensible, typed with separators', () {
+  test('TC-UNIT-003 amounts: positive, sensible, typed with separators', () {
     expect(Validate.amount('24,900', empty: 'x', max: Limits.maxPrice), isNull);
+    expect(Validate.amount('٢٤٬٩٠٠', empty: 'x', max: Limits.maxPrice), isNull); // Arabic keyboard
     expect(Validate.amount('', empty: 'اكتب السعر'), 'اكتب السعر');
+    expect(Validate.amount('-5', empty: 'x'), isNotNull);
     expect(Validate.amount('0', empty: 'x'), isNotNull);
     expect(Validate.amount('abc', empty: 'x'), isNotNull);
     expect(Validate.price(50), isNotNull); // below Limits.minPrice
@@ -31,11 +33,13 @@ void main() {
     expect(Validate.price(Limits.maxPrice + 1), isNotNull);
     expect(Validate.tons(null), isNotNull);
     expect(Validate.tons(0), isNotNull);
+    expect(Validate.tons(-1), isNotNull);
+    expect(Validate.tons(1), isNull);
     expect(Validate.tons(Limits.maxTons + 1), isNotNull);
     expect(Validate.number(30, empty: 'x', max: 20), isNotNull);
   });
 
-  test('dates: not in the past, end not before start', () {
+  test('TC-UNIT-004 dates: not in the past, end not before start', () {
     final now = DateTime(2026, 11, 27, 15);
     expect(Validate.deliveryDay(DateTime(2026, 11, 27), now: now), isNull); // today is fine
     expect(Validate.deliveryDay(DateTime(2026, 11, 26), now: now), isNotNull);
@@ -45,7 +49,7 @@ void main() {
     expect(Validate.range(DateTime(2026, 12, 1), DateTime(2026, 12, 1)), isNull);
   });
 
-  test('text is trimmed and limited', () {
+  test('TC-UNIT-005 text is trimmed and limited', () {
     expect(Validate.text('   ', required: 'مطلوب'), 'مطلوب');
     expect(Validate.text('  مصنع  ', required: 'x', min: 2), isNull);
     expect(Validate.text('أ', required: 'x', min: 2), isNotNull);
@@ -53,14 +57,14 @@ void main() {
     expect(Validate.text(null), isNull); // optional
   });
 
-  test('files: allowed types and size', () {
+  test('TC-UNIT-006 files: allowed types and size', () {
     expect(Validate.file(bytes: 1000, type: 'application/pdf'), isNull);
     expect(Validate.file(bytes: 1000, type: 'image/jpeg'), isNull);
     expect(Validate.file(bytes: 1000, type: 'application/zip'), isNotNull);
     expect(Validate.file(bytes: Limits.maxPaperBytes + 1, type: 'application/pdf'), isNotNull);
   });
 
-  test('check() turns a problem into a ValidationError', () {
+  test('TC-UNIT-007 check() turns a problem into a ValidationError', () {
     expect(() => check(null), returnsNormally);
     expect(() => check('خطأ'), throwsA(isA<ValidationError>().having((e) => e.message, 'message', 'خطأ')));
   });

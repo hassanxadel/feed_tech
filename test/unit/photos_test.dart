@@ -9,7 +9,7 @@ import 'package:feedtech/core/data/photo_store.dart';
 import 'package:feedtech/core/widgets/photos.dart';
 
 void main() {
-  test('a photo takes the first place nothing uses', () {
+  test('TC-UNIT-067 a photo takes the first place nothing uses', () {
     expect(freePlace('me', []), 0);
     expect(freePlace('me', ['me_0.abc', 'me_2.abc']), 1);
     expect(freePlace('me', ['{"photos":["me_0.a","me_1.b"]}']), 2); // a saved draft
@@ -17,11 +17,11 @@ void main() {
     expect(freePlace('me', [for (var i = 0; i < photoPlaces; i++) 'me_$i.a']), isNull);
   });
 
-  test('the largest photo still fits what firestore.rules accept', () {
+  test('TC-UNIT-068 the largest photo still fits what firestore.rules accept', () {
     expect(base64Encode(Uint8List(maxPhotoBytes)).length, lessThanOrEqualTo(300000));
   });
 
-  test('a photo too big is made smaller, one that is not a picture is refused', () {
+  test('TC-UNIT-069 a photo too big is made smaller, one that is not a picture is refused', () {
     final r = Random(1), noise = img.Image(width: 900, height: 700);
     for (final p in noise) {
       p.setRgb(r.nextInt(256), r.nextInt(256), r.nextInt(256)); // more detail than any real photo

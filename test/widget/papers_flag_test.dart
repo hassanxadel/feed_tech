@@ -23,7 +23,7 @@ void main() {
             {'name': 'محمود', 'kind': 'trader', 'company': 'الشرق للحبوب', 'area': 'السادات', 'gov': 'المنوفية', '_step': 5})
       }));
 
-  testWidgets('off: sign-up ends at the photo and creates the account', (tester) async {
+  testWidgets('TC-WIDGET-010 off: sign-up ends at the photo and creates the account', (tester) async {
     final f = useFakes();
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('dev.fluttercommunity.plus/connectivity'), (_) async => ['wifi']);
@@ -37,7 +37,7 @@ void main() {
     await tester.pump(const Duration(seconds: 10)); // the welcome message leaves
   });
 
-  testWidgets('on: the papers step follows', (tester) async {
+  testWidgets('TC-WIDGET-011 on: the papers step follows', (tester) async {
     FeatureFlags.papers = true;
     final f = useFakes();
     await tester.pumpWidget(inApp(const SignUpScreen()));
@@ -49,8 +49,8 @@ void main() {
     expect(f.profiles.created, isEmpty);
   });
 
-  for (final on in [false, true]) {
-    testWidgets('${on ? 'on' : 'off'}: the profile ${on ? 'offers the upload' : 'says it comes later'}', (tester) async {
+  for (final (id, on) in [('TC-WIDGET-012', false), ('TC-WIDGET-013', true)]) {
+    testWidgets('$id ${on ? 'on' : 'off'}: the profile ${on ? 'offers the upload' : 'says it comes later'}', (tester) async {
       FeatureFlags.papers = on;
       useFakes();
       await tester.pumpWidget(inApp(const Scaffold(body: VerificationCard(user: Business.empty))));

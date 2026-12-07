@@ -32,7 +32,7 @@ Widget card({String? phone = '+201012345678'}) => inApp(Scaffold(
     ));
 
 void main() {
-  testWidgets('shows the number the Egyptian way, with call and WhatsApp side by side', (tester) async {
+  testWidgets('TC-WIDGET-039 shows the number the Egyptian way, with call and WhatsApp side by side', (tester) async {
     UrlLauncherPlatform.instance = FakeLauncher();
     await tester.pumpWidget(card());
     expect(find.text('رقم مصنع النور'), findsOneWidget);
@@ -45,7 +45,7 @@ void main() {
     expect(call.height, greaterThanOrEqualTo(48));
   });
 
-  testWidgets('call dials the full number', (tester) async {
+  testWidgets('TC-WIDGET-040 call dials the full number', (tester) async {
     final phone = FakeLauncher();
     UrlLauncherPlatform.instance = phone;
     await tester.pumpWidget(card());
@@ -54,7 +54,7 @@ void main() {
     expect(phone.tried, ['tel:+201012345678']);
   });
 
-  testWidgets('WhatsApp opens the app straight to the chat when it is installed', (tester) async {
+  testWidgets('TC-WIDGET-041 WhatsApp opens the app straight to the chat when it is installed', (tester) async {
     final phone = FakeLauncher();
     UrlLauncherPlatform.instance = phone;
     await tester.pumpWidget(card());
@@ -64,7 +64,7 @@ void main() {
     expect(phone.tried.single, startsWith('whatsapp://send?phone=201012345678&text='));
   });
 
-  testWidgets('without the WhatsApp app it opens wa.me in the browser', (tester) async {
+  testWidgets('TC-WIDGET-042 without the WhatsApp app it opens wa.me in the browser', (tester) async {
     final phone = FakeLauncher(opens: (url) => url.startsWith('https:'));
     UrlLauncherPlatform.instance = phone;
     await tester.pumpWidget(card());
@@ -74,7 +74,7 @@ void main() {
     expect(phone.tried.last, startsWith('https://wa.me/201012345678?text='));
   });
 
-  testWidgets('when WhatsApp cannot open at all, it says so in Arabic', (tester) async {
+  testWidgets('TC-WIDGET-043 when WhatsApp cannot open at all, it says so in Arabic', (tester) async {
     UrlLauncherPlatform.instance = FakeLauncher(opens: (_) => false);
     await tester.pumpWidget(card());
     await tester.tap(find.text('واتساب'));
@@ -83,7 +83,7 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
-  testWidgets('a device that cannot call shows the number to dial from a phone', (tester) async {
+  testWidgets('TC-WIDGET-044 a device that cannot call shows the number to dial from a phone', (tester) async {
     UrlLauncherPlatform.instance = FakeLauncher(opens: (_) => false);
     await tester.pumpWidget(card());
     await tester.tap(find.text('اتصال'));
@@ -92,7 +92,7 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
-  testWidgets('without a usable number both buttons are off and the card says why', (tester) async {
+  testWidgets('TC-WIDGET-045 without a usable number both buttons are off and the card says why', (tester) async {
     for (final bad in [null, '', '0123']) {
       final phone = FakeLauncher();
       UrlLauncherPlatform.instance = phone;

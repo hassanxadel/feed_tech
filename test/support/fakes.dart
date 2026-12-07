@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'package:feedtech/app/di.dart';
+import 'package:feedtech/core/theme/app_theme.dart';
 import 'package:feedtech/features/catalog/domain/product.dart';
 import 'package:feedtech/features/deals/domain/deal.dart';
 import 'package:feedtech/features/deals/domain/deal_rules.dart';
 import 'package:feedtech/features/market/domain/ad.dart';
 import 'package:feedtech/features/market/domain/ad_search.dart';
+import 'package:feedtech/features/market/domain/market_rules.dart';
 import 'package:feedtech/features/home/domain/promo_banner.dart';
 import 'package:feedtech/features/notifications/domain/app_notification.dart';
 import 'package:feedtech/features/prices/domain/prices.dart';
@@ -21,6 +23,8 @@ class FakeAds implements AdRepository {
   final renewed = <(Ad, int?, int?)>[];
   final answered = <(PriceRequest, int)>[];
   var live = <Ad>[];
+  bool offline = false;
+  Duration delay = Duration.zero; // a slow connection
 
   @override
   Future<String> publish(AdInput input, {String? editId}) async {
@@ -35,11 +39,15 @@ class FakeAds implements AdRepository {
   Future<void> answerPrice(PriceRequest request, int price) async => answered.add((request, price));
 
   @override
-  Future<List<Ad>> liveNow({String? materialId}) async =>
-      [for (final a in live) if (materialId == null || a.materialId == materialId) a];
+  Future<List<Ad>> liveNow({String? materialId}) async {
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
+    if (offline) throw StateError('offline');
+    return [for (final a in live) if (materialId == null || a.materialId == materialId) a];
+  }
 
   @override
-  Stream<List<Ad>> watchLive({String? materialId, int? limit}) => Stream.value(live);
+  Stream<List<Ad>> watchLive({String? materialId, int? limit}) =>
+      offline ? Stream.error(StateError('offline')) : Stream.fromFuture(liveNow(materialId: materialId));
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -92,8 +100,14 @@ class FakeDeals implements DealRepository {
 }
 
 class FakeAuth implements AuthRepository {
-  final signIns = <(String, String)>[];
+  final signIns = <(String, String)>[], accounts = <(String, String)>[];
   AuthFailure? failWith;
+
+  @override
+  Future<void> createAccount(String e164, String pin) async {
+    if (failWith != null) throw failWith!;
+    accounts.add((e164, pin));
+  }
 
   @override
   Future<void> signIn(String e164, String pin) async {
@@ -156,7 +170,7 @@ class Unused implements CatalogRepository, NotificationRepository {
     deals: f.deals,
     notifications: unused,
     push: FakePush(),
-    prices: _NoPrices(),
+    prices: FakePrices(),
     banners: _NoBanners(),
   );
   Catalog.all = const [
@@ -166,7 +180,12 @@ class Unused implements CatalogRepository, NotificationRepository {
   return f;
 }
 
-class _NoPrices implements PriceRepository {
+class FakePrices implements PriceRepository {
+  var days = <String, Map<String, int>>{};
+  @override
+  Stream<Map<String, Map<String, int>>> watchDays() => Stream.value(days);
+  @override
+  void saveToday(Map<String, Stats> today) {}
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -178,8 +197,9 @@ class _NoBanners implements BannerRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// A screen inside the app's Arabic, right-to-left frame.
+/// A screen inside the app's Arabic, right-to-left frame, with its theme.
 Widget inApp(Widget screen) => MaterialApp(
+      theme: buildTheme(),
       locale: const Locale('ar'),
       supportedLocales: const [Locale('ar')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -204,8 +224,9 @@ Ad testAd({
   String area = 'السادات',
   String gov = 'المنوفية',
   bool active = true,
+  DateTime? at, // the moment [age] counts back from; screens look at the real clock: DateTime.now()
 }) {
-  final published = now.subtract(age);
+  final published = (at ?? now).subtract(age);
   return Ad(
     id: id,
     sellerId: sellerId,

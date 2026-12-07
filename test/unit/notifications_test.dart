@@ -11,7 +11,7 @@ import '../support/fakes.dart';
 void main() {
   setUp(useFakes);
 
-  test('every type another phone sends has words, with its figures', () {
+  test('TC-UNIT-062 every type another phone sends has words, with its figures', () {
     for (final t in [
       'offer', 'counter', 'accept', 'decline', 'cancel', 'price-request', 'price-reply', //
       'order-new', 'order-confirmed', 'order-delivered', 'order-cancelled',
@@ -26,14 +26,14 @@ void main() {
     expect(notificationText('verified').$1, isNotEmpty);
   });
 
-  test('each type belongs to a switch the user can turn off', () {
+  test('TC-UNIT-063 each type belongs to a switch the user can turn off', () {
     for (final t in ['request', 'cancel', 'price-reply', 'order-new', 'expiry', 'search', 'verified', 'revoked']) {
       expect(pushTopics, contains(topicOf(t)), reason: t);
     }
     expect([topicOf('accept'), topicOf('order-cancelled'), topicOf('papers')], ['offers', 'orders', 'account']);
   });
 
-  test('requests: only open ones, from others, for what I sell', () {
+  test('TC-UNIT-064 requests: only open ones, from others, for what I sell', () {
     BuyRequest r(String id, {String buyer = 'b', String material = 'yellow_corn', bool open = true, String company = 'النور'}) =>
         BuyRequest(id: id, buyerId: buyer, company: company, materialId: material, qty: 50, budget: 24000,
             deliveryDate: now, payment: 'cash', createdAt: now, open: open);
@@ -44,7 +44,7 @@ void main() {
     expect(got.last.text.length, lessThanOrEqualTo(500)); // the limit in firestore.rules
   });
 
-  test('saved searches: ads published after the search was saved, not my own', () {
+  test('TC-UNIT-065 saved searches: ads published after the search was saved, not my own', () {
     final saved = [SavedSearch(id: 's', filters: const AdFilters(materialId: 'yellow_corn', maxPrice: 25000), createdAt: now.subtract(const Duration(hours: 3)))];
     final got = searchReminders([
       testAd(id: 'fits', price: 24000, age: const Duration(hours: 1)),
@@ -55,7 +55,7 @@ void main() {
     expect(got.map((x) => x.target), ['fits']);
   });
 
-  test('expiry: the last 4 hours only, and again after a renewal', () {
+  test('TC-UNIT-066 expiry: the last 4 hours only, and again after a renewal', () {
     List<Reminder> at(Duration age) => expiryReminders([testAd(id: 'a', age: age)], now);
     expect(at(const Duration(hours: 10)), isEmpty);
     expect(at(const Duration(hours: 25)), isEmpty); // already gone

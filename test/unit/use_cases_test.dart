@@ -39,12 +39,12 @@ void main() {
       );
 
   group('PublishAd', () {
-    test('saves a valid ad, also with a hidden price', () async {
+    test('TC-UNIT-051 saves a valid ad, also with a hidden price', () async {
       expect(await PublishAd(ads)(adInput()), 'ad1');
       expect(await PublishAd(ads)(adInput(price: null), editId: 'x'), 'x');
       expect(ads.published, hasLength(2));
     });
-    test('blocks bad input before anything is saved', () {
+    test('TC-UNIT-052 blocks bad input before anything is saved', () {
       expect(() => PublishAd(ads)(adInput(qty: 0)), rejects('من فضلك أدخل الكمية بالطن'));
       expect(() => PublishAd(ads)(adInput(minOrder: 200)), throwsA(isA<ValidationError>()));
       expect(() => PublishAd(ads)(adInput(price: 5)), throwsA(isA<ValidationError>()));
@@ -54,7 +54,7 @@ void main() {
     });
   });
 
-  test('RenewAd checks a new price or quantity only when given', () async {
+  test('TC-UNIT-053 RenewAd checks a new price or quantity only when given', () async {
     final ad = testAd();
     await RenewAd(ads)(ad);
     await RenewAd(ads)(ad, price: 24000, qty: 50);
@@ -62,7 +62,7 @@ void main() {
     expect(ads.renewed.map((r) => (r.$2, r.$3)), [(null, null), (24000, 50)]);
   });
 
-  test('AnswerPrice answers a price request once', () async {
+  test('TC-UNIT-054 AnswerPrice answers a price request once', () async {
     PriceRequest pr({bool answered = false}) => PriceRequest(
         id: 'p', adId: 'a', sellerId: 'seller', buyerId: 'buyer', buyerCompany: 'b', sellerCompany: 's',
         materialId: 'yellow_corn', answered: answered, askedAt: now);
@@ -77,14 +77,14 @@ void main() {
         materialId: 'yellow_corn', origin: null, qty: 70, specs: '', packaging: 'bulk', budget: budget,
         deliveryDate: day ?? soon, payment: 'transfer', notes: '', area: 'السادات', gov: 'المنوفية');
 
-    test('returns the id and how many sellers were told', () async {
+    test('TC-UNIT-055 returns the id and how many sellers were told', () async {
       expect(await PublishRequest(requests)(input()), ('req1', 3));
     });
-    test('still succeeds when counting sellers fails', () async {
+    test('TC-UNIT-056 still succeeds when counting sellers fails', () async {
       requests.sellersFail = true;
       expect(await PublishRequest(requests)(input()), ('req1', 0));
     });
-    test('a delivery day in the past is refused', () {
+    test('TC-UNIT-057 a delivery day in the past is refused', () {
       expect(() => PublishRequest(requests)(input(day: DateTime(2020))), throwsA(isA<ValidationError>()));
       expect(requests.published, isEmpty);
     });
@@ -95,12 +95,12 @@ void main() {
         buyerId: buyer, sellerId: 'seller', buyerCompany: 'b', sellerCompany: 's', materialId: 'yellow_corn',
         specs: '', price: price, qty: 50, deliveryDate: soon, payment: 'cash', place: 'السادات');
 
-    test('StartDeal refuses a deal with yourself', () async {
+    test('TC-UNIT-058 StartDeal refuses a deal with yourself', () async {
       expect(await StartDeal(deals)(dealInput()), 'deal1');
       expect(() => StartDeal(deals)(dealInput(buyer: 'seller')), rejects('لا يمكنك التفاوض مع نفسك'));
     });
 
-    test('only the side that received the last price may answer it', () async {
+    test('TC-UNIT-059 only the side that received the last price may answer it', () async {
       final d = testDeal(lastBy: 'seller');
       await RespondToDeal(deals, 'buyer')(d, DealAction.accept);
       expect(() => RespondToDeal(deals, 'seller')(d, DealAction.accept), throwsA(isA<ValidationError>()));
@@ -111,7 +111,7 @@ void main() {
       expect(deals.responses.map((r) => r.$2), [DealAction.accept, DealAction.cancel]);
     });
 
-    test('PlaceOrder: the buyer of an agreed deal, once', () async {
+    test('TC-UNIT-060 PlaceOrder: the buyer of an agreed deal, once', () async {
       final agreed = testDeal(status: DealStatus.agreed);
       expect(await PlaceOrder(deals, 'buyer')(agreed, payment: 'cash', deliveryDate: soon, place: 'السادات'), 'order1');
       expect(() => PlaceOrder(deals, 'seller')(agreed, payment: 'cash', deliveryDate: soon, place: 'x'),
@@ -122,7 +122,7 @@ void main() {
           rejects('اكتب مكان التسليم'));
     });
 
-    test('MoveOrder follows the order steps', () async {
+    test('TC-UNIT-061 MoveOrder follows the order steps', () async {
       Order order(String status) => Order(
           id: 'o', negotiationId: 'd', buyerId: 'buyer', sellerId: 'seller', buyerCompany: 'b', sellerCompany: 's',
           materialId: 'yellow_corn', qty: 50, price: 25000, total: 1250000, payment: 'cash', deliveryDate: soon,
