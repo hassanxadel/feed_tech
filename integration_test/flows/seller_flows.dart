@@ -50,7 +50,7 @@ void sellerFlows() {
     expect(a['active'], true);
     final photos = a['photos'] as List;
     expect(photos, hasLength(1));
-    expect((await emu.get('photos/${photos.single}'))?['owner'], seller.uid);
+    expect((await emu.get('photos/${(photos.single as String).split('.').first}'))?['owner'], seller.uid);
     final life = (a['expiresAt'] as DateTime).difference(a['publishedAt'] as DateTime);
     expect(life.inMinutes, closeTo(24 * 60, 1), reason: 'an ad lasts 24 hours');
     final history = await emu.where('priceHistory', 'adId', path.split('/').last);

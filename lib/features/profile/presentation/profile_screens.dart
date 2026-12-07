@@ -444,7 +444,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
                 final b = await pickAvatar(context);
                 if (b == null || !context.mounted) return;
                 String? id;
-                if (await attempt(context, () async => id = await savePhoto(b))) set('logo', id);
+                if (await attempt(context, () async => id = await savePhoto(b, logo: true))) set('logo', id);
               },
               child: Padding(
                 padding: const EdgeInsets.all(8),

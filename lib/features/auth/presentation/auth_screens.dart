@@ -274,7 +274,7 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
     setState(() => _busy = true);
     var papersFailed = false;
     final ok = await attempt(context, () async {
-      final logo = _photo == null ? null : await savePhoto(_photo!);
+      final logo = _photo == null ? null : await savePhoto(_photo!, logo: true);
       // The papers go first, so the new profile can say they were sent. If they fail, the account is
       // still created and the papers can be sent again from the profile.
       var sent = false;

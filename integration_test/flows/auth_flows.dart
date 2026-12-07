@@ -47,7 +47,7 @@ void authFlows() {
     expect(profile['role'], 'buy');
     expect((profile['area'], profile['gov']), ('السادات', 'المنوفية'));
     expect(profile['logo'], isA<String>(), reason: 'the profile photo is saved');
-    expect((await emu.get('photos/${profile['logo']}'))?['owner'], uid);
+    expect((await emu.get('photos/${(profile['logo'] as String).split('.').first}'))?['owner'], uid);
     expect((await emu.get('users/$uid/private/contact'))?['phone'], toE164(phone));
 
     // Signed out, the same phone and PIN open the same account from the sign-in screen.

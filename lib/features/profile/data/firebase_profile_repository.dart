@@ -15,6 +15,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 
 import 'package:feedtech/core/data/drafts.dart';
 import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/core/data/photo_store.dart';
 import 'package:feedtech/core/env/feature_flags.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
@@ -121,9 +122,12 @@ class FirebaseProfileRepository implements ProfileRepository {
       });
 
   @override
-  Future<void> removeFromGallery(String photoId) => _me.update({
-        'gallery': FieldValue.arrayRemove([photoId])
-      });
+  Future<void> removeFromGallery(String photoId) async {
+    await _me.update({
+      'gallery': FieldValue.arrayRemove([photoId])
+    });
+    deletePhotos([photoId]);
+  }
 
   @override
   Stream<Review?> watchReview() => liveOne(_review(authUid), (d) {

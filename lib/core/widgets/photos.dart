@@ -1,10 +1,11 @@
 // Taking or choosing a photo, and showing one.
 
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -14,18 +15,19 @@ import 'package:feedtech/core/data/photo_store.dart';
 import 'package:feedtech/core/constants/app_constants.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
 
-/// Lets the user take or choose a photo, resized and compressed (≤ 500 KB). Returns its bytes.
-Future<Uint8List?> pickPhoto(BuildContext context, {double maxSide = 1000}) async {
+/// Lets the user take or choose a photo, resized and compressed to [maxBytes]. Returns its bytes.
+Future<Uint8List?> pickPhoto(BuildContext context, {double maxSide = 1000, int maxBytes = maxPhotoBytes}) async {
   final source = await actionSheet<ImageSource>(context, title: 'من أين الصورة؟', actions: const [
     (ImageSource.camera, 'التقط صورة بالكاميرا', Symbols.photo_camera_rounded),
     (ImageSource.gallery, 'اختر من الصور', Symbols.photo_library_rounded),
   ]);
   if (source == null || !context.mounted) return null;
-  return takePhoto(context, source, maxSide: maxSide);
+  return takePhoto(context, source, maxSide: maxSide, maxBytes: maxBytes);
 }
 
-/// A photo from the camera or the gallery, resized and compressed (≤ 500 KB). Returns its JPEG bytes.
-Future<Uint8List?> takePhoto(BuildContext context, ImageSource source, {double maxSide = 1000}) async {
+/// A photo from the camera or the gallery, resized and compressed to [maxBytes]. Returns its bytes.
+Future<Uint8List?> takePhoto(BuildContext context, ImageSource source,
+    {double maxSide = 1000, int maxBytes = 500 * 1024}) async {
   XFile? x;
   try {
     x = await ImagePicker().pickImage(source: source, maxWidth: maxSide, maxHeight: maxSide, imageQuality: 70);
@@ -38,12 +40,23 @@ Future<Uint8List?> takePhoto(BuildContext context, ImageSource source, {double m
   }
   if (x == null) return null;
   final bytes = await x.readAsBytes();
-  if (!context.mounted) return null;
-  if (bytes.length > 500 * 1024) {
-    showProblem(context, 'الصورة كبيرة جداً. جرّب صورة أخرى.');
-    return null;
-  }
-  return bytes;
+  // A close-up of grain is full of detail and a screenshot is not a JPEG: both can come out too big.
+  final fits = bytes.length <= maxBytes ? bytes : await compute(shrinkPhoto, (bytes, maxBytes));
+  if (fits == null && context.mounted) showProblem(context, 'تعذّر فتح هذه الصورة. جرّب صورة أخرى.');
+  return fits;
+}
+
+/// (bytes, max) → a JPEG of at most max bytes, as large as that allows; null when it cannot be read.
+Uint8List? shrinkPhoto((Uint8List, int) job) {
+  final (bytes, max) = job;
+  try {
+    final photo = img.bakeOrientation(img.decodeImage(bytes)!);
+    for (var scale = 1.0; scale > 0.2; scale *= 0.8) {
+      final out = img.encodeJpg(scale == 1 ? photo : img.copyResize(photo, width: (photo.width * scale).round()), quality: 60);
+      if (out.length <= max) return out;
+    }
+  } catch (_) {} // not a picture
+  return null;
 }
 
 /// The middle square of a photo, [size]×[size] PNG: profile photos are shown as circles.
@@ -60,7 +73,7 @@ Future<Uint8List> cropSquare(Uint8List bytes, {int size = 256}) async {
 
 /// A logo or personal photo: picked, cropped to the middle square and made small. Returns its bytes.
 Future<Uint8List?> pickAvatar(BuildContext context) async {
-  final b = await pickPhoto(context, maxSide: 800);
+  final b = await pickPhoto(context, maxSide: 800, maxBytes: 500 * 1024); // cropSquare makes it small
   if (b == null) return null;
   try {
     return await cropSquare(b);
@@ -70,7 +83,7 @@ Future<Uint8List?> pickAvatar(BuildContext context) async {
   }
 }
 
-/// Picks a photo and saves it to the shared `photos` collection; returns its id.
+/// Picks a photo and saves it to the shared `photos` collection; returns what to keep (see photo_store.dart).
 Future<String?> addPhoto(BuildContext context) async {
   final bytes = await pickPhoto(context);
   if (bytes == null || !context.mounted) return null;

@@ -505,8 +505,9 @@ class _MyAdActions extends StatelessWidget {
             onPressed: () async {
               final yes =
                   await confirm(context, 'هل تريد حذف هذا الإعلان نهائياً؟ لا يمكن التراجع عن الحذف.', yes: 'نعم، احذفه');
-              if (!yes || !context.mounted) return;
-              if (await attempt(context, () => deps.ads.delete(ad)) && context.mounted) showDone(context, 'تم حذف الإعلان');
+              if (!yes || !context.mounted || !await attempt(context, () => deps.ads.delete(ad))) return;
+              Drafts.clear('ad:${ad.id}'); // an edit of it that was never saved keeps its photos
+              if (context.mounted) showDone(context, 'تم حذف الإعلان');
             },
             icon: Symbols.delete_rounded,
             label: 'حذف',

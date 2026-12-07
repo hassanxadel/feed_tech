@@ -3,6 +3,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/core/data/photo_store.dart';
 import 'package:feedtech/features/market/domain/ad.dart';
 import 'package:feedtech/features/market/domain/market_rules.dart';
 import 'package:feedtech/features/notifications/data/notify.dart';
@@ -116,6 +117,7 @@ class FirebaseAdRepository implements AdRepository {
   @override
   Future<String> publish(AdInput v, {String? editId}) async {
     final ref = editId == null ? _ads.doc() : _ads.doc(editId);
+    final before = editId == null ? const <String>[] : strings((await ref.get()).data()?['photos']);
     final data = {
       'sellerId': authUid,
       'company': Me.company,
@@ -145,6 +147,7 @@ class FirebaseAdRepository implements AdRepository {
       'materials': FieldValue.arrayUnion([v.materialId])
     });
     await b.commit();
+    deletePhotos(before.where((p) => !v.photos.contains(p)));
     return ref.id;
   }
 
@@ -164,7 +167,10 @@ class FirebaseAdRepository implements AdRepository {
   }
 
   @override
-  Future<void> delete(Ad ad) => _ads.doc(ad.id).delete(); // its price history stays for the charts
+  Future<void> delete(Ad ad) async {
+    await _ads.doc(ad.id).delete(); // its price history stays for the charts
+    deletePhotos(ad.photos);
+  }
 
   // ── Hidden prices: a buyer asks, the seller answers privately ───────────────
 

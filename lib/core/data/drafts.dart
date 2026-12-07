@@ -35,6 +35,12 @@ class Drafts {
     }
   }
 
+  /// Everything in the saved drafts, as text.
+  static Future<String> all() async {
+    final p = await SharedPreferences.getInstance();
+    return [for (final k in p.getKeys()) if (k.startsWith('draft:')) p.getString(k)].join(' ');
+  }
+
   /// On sign-out and account deletion, so the next person on this phone starts clean.
   static Future<void> clearAll() async {
     try {
