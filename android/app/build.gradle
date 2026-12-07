@@ -23,7 +23,7 @@ if (keyPropertiesFile.exists()) {
 
 android {
     namespace = "com.feedtech.app"
-    compileSdk = 35
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -38,7 +38,7 @@ android {
     defaultConfig {
         applicationId = "com.feedtech.app"
         minSdk = 23 // Firebase Auth needs Android 6.0+
-        targetSdk = 35
+        targetSdk = 36 // Google Play asks new apps for Android 16
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         // Integration tests run as Android instrumentation tests (adb shell am instrument), see test_automation/.

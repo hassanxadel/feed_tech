@@ -51,6 +51,8 @@ Future<void> main() async {
       return true;
     };
     await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    // Android 15 and later always draw behind the system bars; older phones do the same, so every phone looks alike.
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
   deps = Deps.firebase();
   runApp(const FeedTechApp());

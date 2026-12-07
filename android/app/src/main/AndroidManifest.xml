@@ -3,7 +3,9 @@
          or storage permission is needed; POST_NOTIFICATIONS comes from firebase_messaging. -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <!-- enableOnBackInvokedCallback=false: the back button works on Android 16 as on older phones. -->
     <application
+        android:enableOnBackInvokedCallback="false"
         android:label="@string/app_name"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
