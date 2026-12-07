@@ -151,9 +151,10 @@ async function flutterTests(t, type, out) {
 async function buildApks(t, out) {
   say('\nBuilding the app and test APKs (the first time takes several minutes)…');
   const log = join(out, 'build.log');
-  const pub = await run(t.flutter, ['pub', 'get'], { log });
+  // In a fresh clone this also makes android/gradlew, which is not in Git.
+  const ready = await run(t.flutter, ['build', 'apk', '--config-only', '--debug', '--flavor', 'dev'], { log });
   const gradle = join(base, 'android', win ? 'gradlew.bat' : 'gradlew');
-  const r = pub.code ? pub : await run(win ? gradle : 'bash', [...(win ? [] : [gradle]), 'app:assembleDevDebug', 'app:assembleDevDebugAndroidTest',
+  const r = ready.code ? ready : await run(win ? gradle : 'bash', [...(win ? [] : [gradle]), 'app:assembleDevDebug', 'app:assembleDevDebugAndroidTest',
     `-Ptarget=${join(base, 'integration_test', 'app_test.dart')}`, '--console=plain', '--no-daemon'], { cwd: join(base, 'android'), log });
   if (r.code || !apks.every(existsSync)) throw new Stop(`The APKs could not be built. See ${log}\n${r.text.slice(-1500)}`);
 }
