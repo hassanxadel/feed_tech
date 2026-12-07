@@ -10,7 +10,7 @@ import 'package:feedtech/core/theme/app_theme.dart';
 import 'package:feedtech/core/utils/formatters.dart';
 
 export 'package:feedtech/core/theme/app_theme.dart' show C;
-export 'package:feedtech/core/utils/formatters.dart' show fmt, pct;
+export 'package:feedtech/core/utils/formatters.dart' show count, fmt, pct, requestsN;
 
 TextTheme tt(BuildContext c) => Theme.of(c).textTheme;
 
@@ -158,7 +158,7 @@ class AdminPage extends StatelessWidget {
             IconButton(
                 tooltip: 'رجوع',
                 onPressed: () => Navigator.of(context).maybePop(),
-                icon: const Icon(Symbols.arrow_forward_rounded)),
+                icon: const Icon(Symbols.arrow_back_rounded)),
             const SizedBox(width: 4),
           ],
           Expanded(

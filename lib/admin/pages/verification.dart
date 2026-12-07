@@ -148,7 +148,7 @@ class _QueuePageState extends State<QueuePage> {
           return AdminPage(
             title: 'طلبات التوثيق',
             subtitle:
-                rows.isEmpty ? 'لا توجد طلبات تنتظر المراجعة' : '${fmt(rows.length)} طلب ينتظر المراجعة، الأقدم أولاً',
+                rows.isEmpty ? 'لا توجد طلبات تنتظر المراجعة' : '${count(rows.length, requestsN)} بانتظار المراجعة، الأقدم أولاً',
             children: [
               Box(
                 padding: const EdgeInsets.symmetric(vertical: 8),
