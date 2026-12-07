@@ -46,6 +46,9 @@ class AdFilters {
         visiblePriceOnly ? true : null,
       ].where((x) => x != null).length;
 
+  static bool rangeOk(int? min, int? max) => min == null || max == null || min <= max;
+  bool get rangesOk => rangeOk(minPrice, maxPrice) && rangeOk(minQty, maxQty);
+
   /// True when only Firestore's own filters apply, so the market can load page by page.
   bool get pageable => count == 0 && sort == AdSort.newest;
 

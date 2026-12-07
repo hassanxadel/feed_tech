@@ -252,7 +252,12 @@ Future<AdFilters?> showFilterSheet(BuildContext context, AdFilters start) {
     title: 'فلترة العروض',
     builder: (c) => StatefulBuilder(builder: (c, set) => _FilterBody(f: f, onChange: (x) => set(() => f = x))),
     action: (c) => Row(children: [
-      Expanded(child: FilledButton(key: const Key('filter-apply'), onPressed: () => Navigator.pop(c, f), child: const Text('تطبيق'))),
+      Expanded(
+          child: FilledButton(
+              key: const Key('filter-apply'),
+              // A range that ends below its start matches nothing: the sheet stays open with the error under it.
+              onPressed: () => f.rangesOk ? Navigator.pop(c, f) : Haptic.warn(),
+              child: const Text('تطبيق'))),
       const SizedBox(width: 10),
       Expanded(
           child: OutlinedButton(
@@ -279,13 +284,14 @@ class _FilterBody extends StatelessWidget {
           title: 'المكان',
           value: f.gov == null && f.area == null ? 'كل الأماكن' : placeLabel(f.area, f.gov),
           onTap: () async {
-            final g = await pickOption<String?>(context, 'المحافظة', [
-              const Opt(null, 'كل المحافظات'),
+            // '' = all of them: null means the list was closed without choosing, which changes nothing.
+            final g = await pickOption<String>(context, 'المحافظة', [
+              const Opt('', 'كل المحافظات'),
               if (Me.gov.isNotEmpty) Opt(Me.gov, Me.gov, sub: 'محافظتك'),
               for (final g in egyptPlaces.keys)
                 if (g != Me.gov) Opt(g, g),
-            ], f.gov);
-            onChange(f.copyWith(gov: g, area: null));
+            ], f.gov ?? '');
+            if (g != null) onChange(f.copyWith(gov: g.isEmpty ? null : g, area: null));
           },
         ),
         if (f.gov != null)
@@ -384,13 +390,21 @@ class _Range extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final error = min != null && max != null && min! > max! ? 'الحد الأدنى أكبر من الحد الأعلى' : null;
+    final error = AdFilters.rangeOk(min, max) ? null : 'الحد الأدنى أكبر من الحد الأعلى';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(title, style: tt(context).titleMedium),
       const SizedBox(height: 8),
       Section(children: [
-        SwitchTile(title: 'من', value: min != null, onChanged: (v) => onChange(v ? (max ?? start) : null, max)),
-        SwitchTile(title: 'إلى', value: max != null, onChanged: (v) => onChange(min, v ? (min ?? start) + step * 4 : null)),
+        SwitchTile(
+            key: Key('range-$unit-min'),
+            title: 'من',
+            value: min != null,
+            onChanged: (v) => onChange(v ? (max ?? start) : null, max)),
+        SwitchTile(
+            key: Key('range-$unit-max'),
+            title: 'إلى',
+            value: max != null,
+            onChanged: (v) => onChange(min, v ? (min ?? start) + step * 4 : null)),
       ]),
       if (min != null) ...[
         Text('من', style: tt(context).labelMedium),

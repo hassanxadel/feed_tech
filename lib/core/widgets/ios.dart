@@ -424,8 +424,10 @@ Future<bool> iosConfirm(BuildContext context, String question,
     false;
 
 /// An iOS date wheel in a bottom popup with "تم". Returns the chosen day or null.
+/// An [initial] outside the range (a day saved long ago) starts at [first]; the wheel itself refuses to open on it.
 Future<DateTime?> pickDay(BuildContext context, {required DateTime initial, required DateTime first, required DateTime last}) {
-  var picked = initial;
+  final start = initial.isBefore(first) || initial.isAfter(last) ? first : initial;
+  var picked = start;
   return showCupertinoModalPopup<DateTime>(
     context: context,
     builder: (c) => Container(
@@ -446,7 +448,7 @@ Future<DateTime?> pickDay(BuildContext context, {required DateTime initial, requ
           Expanded(
             child: CupertinoDatePicker(
               mode: CupertinoDatePickerMode.date,
-              initialDateTime: initial,
+              initialDateTime: start,
               minimumDate: first,
               maximumDate: last,
               itemExtent: 44,

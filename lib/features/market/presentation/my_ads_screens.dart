@@ -26,8 +26,14 @@ import 'package:feedtech/features/notifications/presentation/notifications_scree
 import 'package:feedtech/features/profile/domain/me.dart';
 
 /// Today's average price of a product from live ads (used to pre-fill price steppers).
-Future<int?> marketAverage(String materialId) async =>
-    statsByProduct(await deps.ads.liveNow(materialId: materialId), DateTime.now())[materialId]?.avg;
+/// Only a hint: when it cannot be read it is null, and the form goes on without it.
+Future<int?> marketAverage(String materialId) async {
+  try {
+    return statsByProduct(await deps.ads.liveNow(materialId: materialId), DateTime.now())[materialId]?.avg;
+  } catch (_) {
+    return null;
+  }
+}
 
 /// An example for the free-text specifications, by product family.
 String specsExample(Commodity? c) => switch (c?.icon) {
@@ -117,7 +123,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
     if (fail(problem)) return;
     if (_now == 'product') {
       _avg = await marketAverage(_c!.id);
-      if (!mounted) return;
+      if (!mounted || _now != 'product') return; // a second tap while waiting must not skip a step
       if (v['price'] == null) set('price', _avg ?? 20000);
     }
     if (step < _steps.length) return go(step + 1);
@@ -302,7 +308,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
                     l.contains(p.key) ? l.remove(p.key) : l.add(p.key);
                     set('payments', l);
                   },
-                ).asRow(),
+                ).asRow(key: ValueKey('pay-${p.key}')),
             ]),
           ]),
         'place' => Column(children: [

@@ -93,6 +93,7 @@ class _RequestFlowState extends State<RequestFlow> with DraftForm {
   Future<void> _next() async {
     final problem = switch (_now) {
       'product' => _c == null ? 'اختر المنتج أولاً' : null,
+      'origin' => null, // any origin is a fine answer; without this line the whole request was checked here
       'qty' => Validate.tons(v['qty'] as int),
       'specs' => Validate.text(v['specs'] as String, max: Limits.specs),
       'packaging' => v['packaging'] == null ? 'اختر طريقة التعبئة والتسليم' : null,
@@ -105,7 +106,7 @@ class _RequestFlowState extends State<RequestFlow> with DraftForm {
     if (fail(problem)) return;
     if (_now == 'product') {
       _avg = await marketAverage(_c!.id);
-      if (!mounted) return;
+      if (!mounted || _now != 'product') return; // a second tap while waiting must not skip a step
       if (v['budget'] == null) set('budget', _avg ?? 20000);
     }
     if (step < _steps.length) return go(step + 1);
