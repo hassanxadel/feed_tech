@@ -87,4 +87,9 @@ dependencies {
     coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"
     androidTestImplementation "androidx.test:runner:1.5.2"
     androidTestImplementation "androidx.test:rules:1.5.0"
+    // Flutter's integration_test plugin brings 1.2.0 into the app itself; the app and its test APK must agree.
+    constraints {
+        debugImplementation "androidx.test:runner:1.5.2"
+        debugImplementation "androidx.test:rules:1.5.0"
+    }
 }

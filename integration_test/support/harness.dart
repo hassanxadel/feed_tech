@@ -14,8 +14,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
+import 'package:integration_test/common.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:test_api/src/backend/invoker.dart'; // ignore: implementation_imports, the only way to a test's outcome
 
 import 'package:feedtech/app/di.dart';
 import 'package:feedtech/core/data/drafts.dart';
@@ -37,32 +39,49 @@ final _rand = math.Random();
 final _created = <String>{};
 var _failed = false;
 
-/// Call first in every integration test file's main().
-void setUpHarness() {
-  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+/// Call first in main(): results and failures of every kind of test reach run_tests from the phone.
+void setUpDevice() {
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  final results = binding.results;
   _watchFailures();
+  // Flutter's test keyboard, as on a computer. The phone's own does not know what a test typed, and now and then
+  // writes a field's old text back over it.
+  setUp(binding.testTextInput.register);
+  tearDown(() async {
+    await _leaveScreenUp();
+    // Flutter reports only the bodies of widget tests to Android; this adds plain tests and failed clean-ups.
+    final test = Invoker.current!.liveTest;
+    final name = test.test.name.replaceFirst(RegExp('^.*?(?=TC-)'), ''); // without its groups
+    if (test.errors.isNotEmpty && results[name] is! Failure) results[name] = Failure(name, test.errors.join('\n'));
+    results[name] ??= 'success';
+  });
+}
+
+/// Call first in the group of workflow tests: the real app on the Firebase emulators.
+void setUpHarness() {
   setUpAll(_startFirebase);
+  tearDownAll(() => FeatureFlags.papers = false); // as in the app, for the widget tests that follow
   setUp(() async {
     _created.clear();
-    _failed = false;
     await FirebaseAuth.instance.signOut();
     await (await SharedPreferences.getInstance()).clear(); // drafts and "last search" from earlier tests
     ImagePickerPlatform.instance = FakePhotoPicker();
   });
   tearDown(() async {
-    // A failed test leaves its screen up for a moment, so run_tests can take a screenshot (adb screencap).
-    if (_failed) await Future<void>.delayed(const Duration(seconds: 5));
+    await _leaveScreenUp();
     await FirebaseAuth.instance.signOut();
     await emu.deleteUsers(_created);
   });
 }
 
-var _hooked = false;
+/// A failed test leaves its screen up for a moment, so run_tests can take a screenshot (adb screencap).
+Future<void> _leaveScreenUp() async {
+  if (_failed) await Future<void>.delayed(const Duration(seconds: 5));
+  _failed = false;
+}
 
 /// Marks a failed test in the phone's log (FEEDTECH_TEST_FAILED), which run_tests watches for.
 void _watchFailures() {
-  if (_hooked) return;
-  _hooked = true;
   final report = reportTestException;
   reportTestException = (details, description) {
     _failed = true;
@@ -100,7 +119,7 @@ Future<void> _startFirebase() async {
         '`adb reverse tcp:$firestorePort tcp:$firestorePort` (and for $authPort, $storagePort), or use test_automation/run_tests.');
   }
   if (await emu.get('materials/yellow_corn') == null) {
-    throw StateError('The emulators have no catalogue. Start them with the seed data: --import test_automation/emulator_seed');
+    throw StateError('The emulators have no catalogue. Use test_automation/run_tests, or run `node tool/seed.mjs --emulator`.');
   }
   deps = Deps.firebase();
   FeatureFlags.papers = true; // the emulators have Storage, so the papers stay tested while they are off in the app
