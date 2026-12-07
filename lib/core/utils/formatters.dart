@@ -61,8 +61,8 @@ String ago(DateTime t) {
 }
 
 /// Time left before an ad expires: "باقي 5 ساعات", "باقي 40 دقيقة".
-String timeLeft(DateTime until) {
-  final m = until.difference(DateTime.now()).inMinutes;
+String timeLeft(DateTime until, [DateTime? now]) {
+  final m = until.difference(now ?? DateTime.now()).inMinutes;
   if (m < 60) return 'باقي ${_minutes(m < 1 ? 1 : m)}';
   return 'باقي ${_hours(m ~/ 60)}';
 }

@@ -1,5 +1,5 @@
-// The last market search (on this phone) and saved searches (users/{uid}/searches, read by the
-// Cloud Function that tells the buyer about a new ad that fits).
+// The last market search (on this phone) and saved searches (users/{uid}/searches, read again by whoever tells
+// the buyer about a new ad that fits: their own phone, or the Cloud Functions on Blaze).
 
 import 'dart:convert';
 

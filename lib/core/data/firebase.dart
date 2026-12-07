@@ -1,6 +1,8 @@
 // Firestore handle and helpers for the data layer only. Screens never import this file: they go
 // through the repositories in lib/app/di.dart.
 
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -31,3 +33,10 @@ Stream<List<T>> liveList<T>(Query<Json> q, T Function(QDoc) map) =>
 /// One document mapped to an entity (null when it does not exist), kept live.
 Stream<T?> liveOne<T>(DocumentReference<Json> ref, T Function(Doc) map) =>
     ref.snapshots().map((d) => d.exists ? map(d) : null);
+
+/// [FeatureFlags.appNotifies], live. A project without the document (or whose rules do not know it) counts as off.
+Stream<bool> watchAppNotifies() => db
+    .doc('config/app')
+    .snapshots()
+    .map((d) => d.data()?['notifications'] == 'app')
+    .transform(StreamTransformer.fromHandlers(handleError: (_, __, sink) => sink.add(false)));

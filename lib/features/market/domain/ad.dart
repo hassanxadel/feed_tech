@@ -26,7 +26,8 @@ class Ad {
     this.photos = const [],
     this.notes = '',
     this.active = true,
-  });
+    DateTime? createdAt,
+  }) : createdAt = createdAt ?? publishedAt;
   final String id, sellerId, company, materialId, area, gov, specs, notes;
   final String? sellerLogo, origin;
   final String? packaging; // bulk | bagged | delivered; null on ads older than the packaging choice
@@ -34,7 +35,8 @@ class Ad {
   final int qty, minOrder, deliveryDays;
   final int? price; // null when the seller sends the price on request ("السعر عند الطلب")
   final List<String> payments, photos;
-  final DateTime publishedAt, expiresAt;
+  final DateTime publishedAt, expiresAt; // publishedAt moves with every renewal, createdAt does not
+  final DateTime createdAt;
 
   bool get hidePrice => price == null;
   bool isLiveAt(DateTime now) => active && expiresAt.isAfter(now);
@@ -107,6 +109,9 @@ abstract class AdRepository {
   Future<List<Ad>> liveNow({String? materialId});
   Stream<List<Ad>> watchBySeller(String sellerId);
   Stream<Ad?> watch(String id);
+
+  /// Ads first published after [since], newest first.
+  Stream<List<Ad>> watchSince(DateTime since);
 
   /// Publishes a new ad, or saves an edited one ([editId]); both start a fresh 24 hours. Returns the id.
   Future<String> publish(AdInput input, {String? editId});

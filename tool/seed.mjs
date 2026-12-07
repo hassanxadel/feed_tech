@@ -632,6 +632,9 @@ try {
     // Real users only: never demo companies, test accounts or made-up prices.
     console.log('2/4 Writing the catalogue and home banners…');
     catalogue();
+    // The free plan has no Cloud Functions, so the app writes the notifications. Change it to 'functions' after
+    // deploying them (docs/PRODUCTION.md); running this again keeps that.
+    if (!(await getDoc(doc(db, 'config/app'))).exists()) put('config/app', { notifications: 'app' });
     put('_seed/ping', null);
     await commitAll(ops);
     console.log(`3/4 ${products.length} products and 3 banners written`);

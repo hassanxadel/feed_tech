@@ -77,7 +77,10 @@ abstract class RequestRepository {
   Stream<List<BuyRequest>> watchMine();
   Stream<BuyRequest?> watch(String id);
 
-  /// Publishes the request. The server tells the sellers of that product (Cloud Function).
+  /// Requests published after [since], newest first.
+  Stream<List<BuyRequest>> watchSince(DateTime since);
+
+  /// Publishes the request. The sellers of that product are told (features/notifications/domain/reminders.dart).
   Future<String> publish(RequestInput input);
   Future<void> close(BuyRequest request);
 

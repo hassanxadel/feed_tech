@@ -13,4 +13,9 @@ abstract final class FeatureFlags {
 
   /// Adding and disabling staff from the dashboard. Needs Cloud Functions; while off, use tool/admins.mjs.
   static bool staffFunctions = false;
+
+  /// Who writes the notifications: the app (free plan) or the Cloud Functions (Blaze). Not set here: it is read
+  /// live from the Firestore document config/app, `notifications: 'app'` or `'functions'`, so it changes for
+  /// every installed app at once and nothing is sent twice. Without the document it stays off.
+  static bool appNotifies = false;
 }

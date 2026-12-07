@@ -1,0 +1,27 @@
+<!-- The white ear of grain of the app icon (tool/make_icons.py). Android uses only its shape. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="#FFFFFF" android:pathData="M11.3,6h1.4v16h-1.4z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M10.4,4.4a1.6,2.8 0 1,0 3.2,0a1.6,2.8 0 1,0 -3.2,0z"/>
+    <group android:rotation="-38" android:pivotX="8.3" android:pivotY="16.4">
+        <path android:fillColor="#FFFFFF" android:pathData="M6.7,16.4a1.6,2.8 0 1,0 3.2,0a1.6,2.8 0 1,0 -3.2,0z"/>
+    </group>
+    <group android:rotation="38" android:pivotX="15.7" android:pivotY="16.4">
+        <path android:fillColor="#FFFFFF" android:pathData="M14.1,16.4a1.6,2.8 0 1,0 3.2,0a1.6,2.8 0 1,0 -3.2,0z"/>
+    </group>
+    <group android:rotation="-38" android:pivotX="8.3" android:pivotY="12">
+        <path android:fillColor="#FFFFFF" android:pathData="M6.7,12a1.6,2.8 0 1,0 3.2,0a1.6,2.8 0 1,0 -3.2,0z"/>
+    </group>
+    <group android:rotation="38" android:pivotX="15.7" android:pivotY="12">
+        <path android:fillColor="#FFFFFF" android:pathData="M14.1,12a1.6,2.8 0 1,0 3.2,0a1.6,2.8 0 1,0 -3.2,0z"/>
+    </group>
+    <group android:rotation="-38" android:pivotX="8.3" android:pivotY="7.6">
+        <path android:fillColor="#FFFFFF" android:pathData="M6.7,7.6a1.6,2.8 0 1,0 3.2,0a1.6,2.8 0 1,0 -3.2,0z"/>
+    </group>
+    <group android:rotation="38" android:pivotX="15.7" android:pivotY="7.6">
+        <path android:fillColor="#FFFFFF" android:pathData="M14.1,7.6a1.6,2.8 0 1,0 3.2,0a1.6,2.8 0 1,0 -3.2,0z"/>
+    </group>
+</vector>

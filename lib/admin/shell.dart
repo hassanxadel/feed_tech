@@ -394,6 +394,7 @@ class _ShellState extends State<_Shell> {
   var _lastActive = DateTime.now();
   Timer? _idle;
   StreamSubscription<Doc>? _me;
+  final _switch = watchAppNotifies().listen((on) => FeatureFlags.appNotifies = on);
 
   @override
   void initState() {
@@ -428,6 +429,7 @@ class _ShellState extends State<_Shell> {
     _idle?.cancel();
     _me?.cancel();
     _waitingSub?.cancel();
+    _switch.cancel();
     super.dispose();
   }
 

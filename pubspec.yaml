@@ -46,6 +46,8 @@ dependencies:
   shared_preferences: ^2.5.3
   url_launcher: ^6.3.1
   firebase_messaging: ^16.2.0
+  # 19.5.0 is the newest for Flutter 3.24; 19.6 and later need a newer Flutter.
+  flutter_local_notifications: 19.5.0
   material_symbols_icons: ^4.2960.0
   firebase_crashlytics: ^5.2.0
   firebase_app_check: ^0.4.3

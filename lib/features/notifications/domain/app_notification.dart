@@ -1,5 +1,7 @@
-// In-app notifications. Cloud Functions create them when the data changes (functions/notify.js);
-// the app only reads them and marks them read.
+// In-app notifications. On the free plan the phone that changes the data writes them in the same batch
+// (data/notify.dart); on Blaze the Cloud Functions create them (functions/notify.js).
+
+import 'package:feedtech/features/notifications/domain/reminders.dart';
 
 class AppNotification {
   const AppNotification({
@@ -18,7 +20,7 @@ class AppNotification {
 }
 
 /// Kinds of phone notifications a business can switch off (Profile → التنبيهات). In-app notifications
-/// are always kept. The Cloud Functions use the same keys (functions/notify.js, TOPIC_OF).
+/// are always kept. The Cloud Functions use the same keys (topicOf in functions/index.js).
 const pushTopics = <String, (String, String)>{
   'requests': ('طلبات شراء جديدة', 'عندما يطلب مشترٍ منتجاً تبيعه'),
   'offers': ('العروض والتفاوض', 'عرض جديد، رد بسعر جديد، قبول أو رفض'),
@@ -26,8 +28,19 @@ const pushTopics = <String, (String, String)>{
   'orders': ('الطلبيات', 'طلبية جديدة وكل تغيير في حالتها'),
   'ads': ('انتهاء الإعلانات', 'قبل انتهاء إعلانك بساعات لتجدده'),
   'searches': ('البحث المحفوظ', 'إعلان جديد يناسب بحثاً حفظته'),
-  'account': ('الحساب', 'نتيجة التوثيق وموعد انتهاء الاشتراك'),
+  'account': ('الحساب', 'توثيق الحساب وما يخص حسابك'),
 };
+
+/// The [pushTopics] key of a notification type.
+String topicOf(String type) => switch (type) {
+      'request' => 'requests',
+      'offer' || 'counter' || 'accept' || 'decline' || 'cancel' => 'offers',
+      'price-request' || 'price-reply' => 'prices',
+      _ when type.startsWith('order') => 'orders',
+      'expiry' => 'ads',
+      'search' => 'searches',
+      _ => 'account',
+    };
 
 abstract class NotificationRepository {
   /// Newest first.
@@ -38,9 +51,16 @@ abstract class NotificationRepository {
   /// Topics whose phone notifications are off.
   Stream<Set<String>> watchMuted();
   Future<void> setMuted(String topic, bool muted);
+
+  /// Whether this app writes the notifications ([FeatureFlags.appNotifies]).
+  Stream<bool> watchAppNotifies();
+
+  /// Writes a reminder to the signed-in business, unless it already has it.
+  Future<void> remind(Reminder r);
 }
 
-/// Phone notifications on this device (Firebase Cloud Messaging).
+/// Phone notifications on this device: pushed by the Cloud Functions (Firebase Cloud Messaging), or shown by
+/// the app itself while it still runs.
 abstract class PushService {
   Future<bool> allowed();
 
@@ -48,7 +68,10 @@ abstract class PushService {
   Future<String?> enable();
 
   /// After sign-in: keeps this phone's token current; [onOpen] runs when a notification is tapped.
-  Future<void> start({required void Function(String kind, String target) onOpen});
+  Future<void> start({required void Function(String kind, String target, String id) onOpen});
+
+  /// Shows [n] in the phone's notification list.
+  Future<void> show(AppNotification n);
   void stop();
 
   /// Before sign-out: this phone stops receiving the signed-out account's notifications.

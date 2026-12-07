@@ -1,11 +1,11 @@
-// Ads, price history and price requests in Firestore. Notifications about them are created by the
-// Cloud Functions (functions/notify.js), never by the phone.
+// Ads, price history and price requests in Firestore.
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'package:feedtech/core/data/firebase.dart';
 import 'package:feedtech/features/market/domain/ad.dart';
 import 'package:feedtech/features/market/domain/market_rules.dart';
+import 'package:feedtech/features/notifications/data/notify.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 
 Ad adFromDoc(Doc d) {
@@ -34,6 +34,7 @@ Ad adFromDoc(Doc d) {
     publishedAt: published,
     // Ads saved before expiry existed expire 24 hours after their last price.
     expiresAt: a['expiresAt'] != null ? timeOf(a['expiresAt']) : timeOf(a['priceAt']).add(adLife),
+    createdAt: timeOrNull(a['createdAt']),
   );
 }
 
@@ -88,6 +89,10 @@ class FirebaseAdRepository implements AdRepository {
 
   @override
   Stream<Ad?> watch(String id) => liveOne(_ads.doc(id), adFromDoc);
+
+  @override
+  Stream<List<Ad>> watchSince(DateTime since) => liveList(
+      _ads.where('createdAt', isGreaterThan: Timestamp.fromDate(since)).orderBy('createdAt', descending: true).limit(100), adFromDoc);
 
   /// Time fields that (re)start an ad's 24 hours in the market.
   Json _freshTimes() => {
@@ -176,7 +181,10 @@ class FirebaseAdRepository implements AdRepository {
       liveList(db.collection('priceRequests').where('parties', arrayContains: authUid), _priceRequest);
 
   @override
-  Future<void> askPrice(Ad ad) => _request('${ad.id}_$authUid').set({
+  Future<void> askPrice(Ad ad) {
+    final id = '${ad.id}_$authUid';
+    final b = db.batch()
+      ..set(_request(id), {
         'adId': ad.id,
         'sellerId': ad.sellerId,
         'buyerId': authUid,
@@ -187,8 +195,25 @@ class FirebaseAdRepository implements AdRepository {
         'status': 'asked',
         'askedAt': FieldValue.serverTimestamp(),
       });
+    addNotification(b, '${id}_asked',
+        to: ad.sellerId,
+        type: 'price-request',
+        kind: 'priceRequest',
+        target: id,
+        figures: {'company': Me.company, 'materialId': ad.materialId});
+    return b.commit();
+  }
 
   @override
-  Future<void> answerPrice(PriceRequest r, int price) =>
-      _request(r.id).update({'price': price, 'status': 'answered', 'answeredAt': FieldValue.serverTimestamp()});
+  Future<void> answerPrice(PriceRequest r, int price) {
+    final b = db.batch()
+      ..update(_request(r.id), {'price': price, 'status': 'answered', 'answeredAt': FieldValue.serverTimestamp()});
+    addNotification(b, '${r.id}_answered',
+        to: r.buyerId,
+        type: 'price-reply',
+        kind: 'ad',
+        target: r.adId,
+        figures: {'company': r.sellerCompany, 'materialId': r.materialId, 'price': price});
+    return b.commit();
+  }
 }

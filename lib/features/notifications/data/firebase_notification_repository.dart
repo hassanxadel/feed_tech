@@ -1,10 +1,14 @@
-// In-app notifications (written by the Cloud Functions) and the per-topic push switches, kept with the
-// device tokens in the private document users/{uid}/private/push.
+// In-app notifications (written by the app on the free plan, by the Cloud Functions on Blaze) and the per-topic
+// push switches, kept with the device tokens in the private document users/{uid}/private/push.
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/core/data/firebase.dart' as app show watchAppNotifies;
+import 'package:feedtech/features/catalog/domain/product.dart';
 import 'package:feedtech/features/notifications/domain/app_notification.dart';
+import 'package:feedtech/features/notifications/domain/notification_text.dart';
+import 'package:feedtech/features/notifications/domain/reminders.dart';
 
 class FirebaseNotificationRepository implements NotificationRepository {
   final _all = db.collection('notifications');
@@ -15,11 +19,22 @@ class FirebaseNotificationRepository implements NotificationRepository {
         _all.where('to', isEqualTo: authUid).orderBy('at', descending: true).limit(100),
         (d) {
           final n = d.data();
+          final type = strOf(n['type']);
+          // One from another phone has figures instead of words.
+          final (title, text) = n['title'] is String
+              ? (strOf(n['title']), strOf(n['text']))
+              : notificationText(type,
+                  company: strOf(n['company']),
+                  product: Catalog.nameOf(strOf(n['materialId'])),
+                  price: intOf(n['price']),
+                  qty: intOf(n['qty']),
+                  toBuyer: n['toBuyer'] == true,
+                  reason: strOf(n['reason']));
           return AppNotification(
             id: d.id,
-            type: strOf(n['type']),
-            title: strOf(n['title']),
-            text: strOf(n['text']),
+            type: type,
+            title: title,
+            text: text,
             kind: strOf(n['kind']),
             target: strOf(n['target']),
             read: n['read'] == true,
@@ -50,4 +65,27 @@ class FirebaseNotificationRepository implements NotificationRepository {
   Future<void> setMuted(String topic, bool muted) => _push.set({
         'muted': muted ? FieldValue.arrayUnion([topic]) : FieldValue.arrayRemove([topic]),
       }, SetOptions(merge: true));
+
+  @override
+  Stream<bool> watchAppNotifies() => app.watchAppNotifies();
+
+  /// Its id keeps it single. In a transaction, because another phone of this account may write it right now.
+  @override
+  Future<void> remind(Reminder r) {
+    final ref = _all.doc('${authUid}_${r.type}_${r.key}');
+    return db.runTransaction((tx) async {
+      if ((await tx.get(ref)).exists) return;
+      tx.set(ref, {
+        'to': authUid,
+        'from': authUid,
+        'type': r.type,
+        'kind': r.kind,
+        'target': r.target,
+        'title': r.title,
+        'text': r.text,
+        'read': false,
+        'at': FieldValue.serverTimestamp(),
+      });
+    });
+  }
 }

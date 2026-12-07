@@ -15,8 +15,8 @@ class Activity extends ChangeNotifier {
   Activity(this.uid, {this.onNew});
   final String uid;
 
-  /// Called for each notification that arrives while the app is open (not for older ones).
-  final void Function(AppNotification)? onNew;
+  /// Called with the notifications that arrive while the app runs (not with older ones), newest first.
+  final void Function(List<AppNotification>)? onNew;
 
   var deals = <Deal>[];
   var orders = <Order>[];
@@ -43,7 +43,7 @@ class Activity extends ChangeNotifier {
     _seen = {for (final n in l) n.id};
     if (seen == null) return; // the first load: these were already there
     final fresh = l.where((n) => !n.read && !seen.contains(n.id)).toList();
-    if (fresh.isNotEmpty) onNew?.call(fresh.first);
+    if (fresh.isNotEmpty) onNew?.call(fresh);
   }
 
   /// Things that need this business's decision.

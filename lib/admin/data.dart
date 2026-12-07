@@ -11,12 +11,13 @@ import 'package:feedtech/admin/stats.dart';
 import 'package:feedtech/features/catalog/domain/product.dart';
 import 'package:feedtech/core/data/firebase.dart';
 import 'package:feedtech/features/catalog/data/firebase_catalog_repository.dart';
+import 'package:feedtech/features/notifications/data/notify.dart';
 import 'package:feedtech/features/profile/domain/business.dart' show papers, PapersStatus;
 import 'package:feedtech/core/constants/app_constants.dart';
 import 'package:feedtech/core/constants/egypt_places.dart';
 import 'package:feedtech/core/utils/phone.dart';
 
-export 'package:feedtech/core/data/firebase.dart' show db, Json, Doc, QDoc;
+export 'package:feedtech/core/data/firebase.dart' show db, Json, Doc, QDoc, watchAppNotifies;
 export 'package:feedtech/core/utils/phone.dart' show localPhone;
 export 'package:feedtech/features/profile/domain/business.dart' show papers, PapersStatus;
 
@@ -116,7 +117,7 @@ Future<Map<String, String>> loadPhones() async {
   return {for (final d in s.docs) d.reference.parent.parent!.id: (d.data()['phone'] ?? '') as String};
 }
 
-/// Verify, reject, or remove the badge. The business is notified by the server (functions/notify.js).
+/// Verify, reject, or remove the badge. The business is told in the same batch, or by the Cloud Functions on Blaze.
 /// The badge goes on the public profile; the decision and its reason stay in the private moderation/{uid}.
 Future<void> decidePapers(String uid, String name, {required String action, String reason = ''}) {
   final approve = action == 'verify';
@@ -131,6 +132,12 @@ Future<void> decidePapers(String uid, String name, {required String action, Stri
         'adminLog': log,
       },
       SetOptions(merge: true));
+  addNotification(b, '${uid}_$log',
+      to: uid,
+      type: const {'verify': 'verified', 'reject': 'papers', 'revoke': 'revoked'}[action]!,
+      kind: 'verification',
+      target: uid,
+      figures: {if (!approve) 'reason': reason.trim()});
   return b.commit();
 }
 

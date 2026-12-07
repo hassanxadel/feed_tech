@@ -1,10 +1,14 @@
 // Signed out → phone sign-in. Signed in → profile (sign-up if new) → the tabs. Users stay signed in.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'package:feedtech/app/activity.dart';
 import 'package:feedtech/app/di.dart';
 import 'package:feedtech/app/main_shell.dart';
+import 'package:feedtech/app/self_reminders.dart';
+import 'package:feedtech/core/env/feature_flags.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/ios.dart';
 import 'package:feedtech/features/auth/presentation/auth_screens.dart';
@@ -47,8 +51,11 @@ class _ProfileGateState extends State<ProfileGate> {
 
   late Future<void> _catalog = _load();
   late final Stream<Business?> _profile = deps.profiles.watch(widget.uid);
-  late final Activity _activity = Activity(widget.uid, onNew: _banner)..start();
+  late final Activity _activity = Activity(widget.uid, onNew: _arrived)..start();
+  late final StreamSubscription<bool> _switch;
+  final _reminders = SelfReminders();
   bool _pushStarted = false;
+  bool _active = false; // signed up and not suspended
 
   @override
   void initState() {
@@ -56,32 +63,51 @@ class _ProfileGateState extends State<ProfileGate> {
     Me.uid = widget.uid;
     Me.phone = deps.auth.phone;
     shellTab.value = 0; // every sign-in starts on the home tab
+    _switch = deps.notifications.watchAppNotifies().listen((on) {
+      FeatureFlags.appNotifies = on;
+      _remind();
+    });
   }
 
   @override
   void dispose() {
+    _switch.cancel();
+    _reminders.stop();
     deps.push.stop();
     _activity.dispose();
     super.dispose();
   }
 
-  /// A notification that arrives while the app is open slides down from the top.
-  void _banner(AppNotification n) {
-    final screen = screenFor(n.kind, n.target);
-    showTopBanner(n.title.isEmpty ? 'فيد تك' : n.title, n.text, onTap: () {
-      final c = appNavigator.currentContext;
-      if (c != null) open(c, screen ?? const NotificationsScreen());
-    });
+  void _remind() => _active && FeatureFlags.appNotifies ? _reminders.start() : _reminders.stop();
+
+  /// In front, the newest notification slides down from the top. Behind other apps, the phone's own list shows
+  /// each one (on Blaze the Cloud Functions push them there).
+  Future<void> _arrived(List<AppNotification> fresh) async {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == null || state == AppLifecycleState.resumed || state == AppLifecycleState.inactive) {
+      final n = fresh.first;
+      return showTopBanner(n.title.isEmpty ? 'فيد تك' : n.title, n.text, onTap: () => _open(n.kind, n.target, n.id));
+    }
+    if (!FeatureFlags.appNotifies) return;
+    final muted = await deps.notifications.watchMuted().first.catchError((Object _) => <String>{});
+    for (final n in fresh.take(5)) {
+      if (!muted.contains(topicOf(n.type))) await deps.push.show(n);
+    }
+  }
+
+  /// A tapped banner or phone notification.
+  void _open(String kind, String target, String id) {
+    final c = appNavigator.currentContext;
+    if (c == null) return;
+    if (id.isNotEmpty) deps.notifications.markRead(id).ignore();
+    open(c, screenFor(kind, target) ?? const NotificationsScreen());
   }
 
   /// Once per sign-in, after the profile is loaded: phone notifications on this device.
   void _startPush() {
     if (_pushStarted) return;
     _pushStarted = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) => deps.push.start(onOpen: (kind, target) {
-          final c = appNavigator.currentContext;
-          if (c != null) open(c, screenFor(kind, target) ?? const NotificationsScreen());
-        }));
+    WidgetsBinding.instance.addPostFrameCallback((_) => deps.push.start(onOpen: _open));
   }
 
   @override
@@ -98,6 +124,8 @@ class _ProfileGateState extends State<ProfileGate> {
               final me = s.data;
               if (me == null) return deps.profiles.deleting ? const Scaffold(body: LoadingView()) : const SignUpScreen();
               Me.profile = me;
+              _active = !me.suspended;
+              _remind();
               if (me.suspended) {
                 // Close any screen opened on top, so a suspension stops the account right away.
                 WidgetsBinding.instance.addPostFrameCallback((_) => appNavigator.currentState?.popUntil((r) => r.isFirst));

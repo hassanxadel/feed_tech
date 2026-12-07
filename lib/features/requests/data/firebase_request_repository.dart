@@ -1,4 +1,4 @@
-// Buyer requests in Firestore. The sellers of the product are told by a Cloud Function.
+// Buyer requests in Firestore.
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -42,6 +42,11 @@ class FirebaseRequestRepository implements RequestRepository {
 
   @override
   Stream<BuyRequest?> watch(String id) => liveOne(_requests.doc(id), requestFromDoc);
+
+  @override
+  Stream<List<BuyRequest>> watchSince(DateTime since) => liveList(
+      _requests.where('createdAt', isGreaterThan: Timestamp.fromDate(since)).orderBy('createdAt', descending: true).limit(100),
+      requestFromDoc);
 
   @override
   Future<String> publish(RequestInput v) async {
