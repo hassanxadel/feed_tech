@@ -4,9 +4,14 @@ rules_version = '2';
 // can open them. Product and profile photos are still stored compressed in Firestore (/photos).
 service firebase.storage {
   match /b/{bucket}/o {
+    // As isAdmin() in firestore.rules: a disabled staff account loses access at once.
+    function isStaff() {
+      return request.auth.token.get('role', '') in ['owner', 'manager']
+        && firestore.get(/databases/(default)/documents/admins/$(request.auth.uid)).data.get('disabled', false) != true;
+    }
     match /verification/{uid}/{name} {
       allow read: if request.auth != null
-        && (request.auth.uid == uid || request.auth.token.get('role', '') in ['owner', 'manager']);
+        && (request.auth.uid == uid || isStaff());
       allow create, update: if request.auth != null && request.auth.uid == uid && name in ['register', 'taxCard']
         // Same limits as Validate.file in lib/core/utils/validators.dart (Limits.maxPaperBytes, paperTypes).
         && request.resource.size > 0 && request.resource.size <= 5 * 1024 * 1024

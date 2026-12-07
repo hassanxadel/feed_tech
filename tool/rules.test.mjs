@@ -26,6 +26,7 @@ const env = await initializeTestEnvironment({
 const as = (uid, claims = {}) => env.authenticatedContext(uid, { firebase: { sign_in_provider: 'password' }, ...claims });
 // An app user as the app signs them in: phone 01000000901 → login name 201000000901@phone.feedtech.app.
 const phoneUser = as(U1, { email: '201000000901@phone.feedtech.app' }).firestore();
+const phoneSeller = as(U2, { email: '201000000902@phone.feedtech.app' }).firestore();
 const hour = 3600e3;
 /** A valid ad as the app writes it, with [over] replacing fields. */
 const ad = (sellerId, over = {}) => ({
@@ -82,7 +83,7 @@ after(async () => {
     const mine = (d) => d.id.includes(run) || JSON.stringify(d.data()).includes(run);
     const subs = { users: ['private', 'searches'], negotiations: ['steps'], orders: ['contacts'] };
     for (const col of ['users', 'moderation', 'admins', 'activity', 'subscriptions', 'ads', 'requests', 'notifications',
-      'priceHistory', 'priceRequests', 'negotiations', 'orders']) {
+      'priceHistory', 'priceRequests', 'negotiations', 'orders', 'photos', 'prices']) {
       for (const d of (await getDocs(collection(db, col))).docs.filter(mine)) {
         for (const sub of subs[col] ?? []) {
           for (const s of (await getDocs(collection(db, `${col}/${d.id}/${sub}`))).docs) await deleteDoc(s.ref);
@@ -276,8 +277,7 @@ describe('the server checks every form like the app does', () => {
 
 // The same writes as lib/features/*/data/firebase_*_repository.dart, so a rule change cannot break the app.
 describe("the app's own writes pass", () => {
-  const buyer = phoneUser, seller = as(U2, { email: '201000000902@phone.feedtech.app' }).firestore();
-  const soon = Timestamp.fromMillis(Date.now() + 48 * hour);
+  const buyer = phoneUser, seller = phoneSeller;
   test('sign-up: the profile and the private phone together', async () => {
     const U3 = id('new');
     const c = as(U3, { email: '201000000903@phone.feedtech.app' }).firestore();
@@ -307,44 +307,173 @@ describe("the app's own writes pass", () => {
     await assertFails(updateDoc(doc(seller, pr), { price: 10, status: 'answered', answeredAt: serverTimestamp() }));
     await assertSucceeds(updateDoc(doc(seller, pr), { price: 24500, status: 'answered', answeredAt: serverTimestamp() }));
   });
-  test('offer, counter-offer, accept, order, confirm, deliver', async () => {
-    const d = doc(collection(seller, 'negotiations'));
-    const step = (db, by, kind, price, qty) => [doc(collection(db, `negotiations/${d.id}/steps`)),
-      { by, kind, price, qty, at: serverTimestamp() }];
-    const start = writeBatch(seller);
-    start.set(d, { buyerId: U1, sellerId: U2, parties: [U1, U2], buyerCompany: 'one', sellerCompany: 'two',
-      materialId: 'yellow_corn', specs: '', price: 25000, qty: 50, deliveryDate: soon, payment: 'cash', place: 'السادات',
-      note: '', requestId: 'r', status: 'negotiating', lastBy: U2, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-    start.set(...step(seller, U2, 'offer', 25000, 50));
-    await assertSucceeds(start.commit());
-    const respond = (db, by, status, kind, extra = {}) => {
-      const b = writeBatch(db);
-      b.update(doc(db, d.path), { status, updatedAt: serverTimestamp(), ...extra });
-      b.set(...step(db, by, kind, extra.price ?? 24500, extra.qty ?? 50));
-      return b.commit();
-    };
-    await assertFails(respond(seller, U2, 'agreed', 'accept')); // nobody accepts their own offer
-    await assertSucceeds(respond(buyer, U1, 'negotiating', 'counter', { price: 24500, qty: 50, lastBy: U1 }));
-    await assertSucceeds(respond(seller, U2, 'agreed', 'accept'));
-    const o = doc(collection(buyer, 'orders'));
-    const place = writeBatch(buyer);
-    place.set(o, { negotiationId: d.id, buyerId: U1, sellerId: U2, parties: [U1, U2], buyerCompany: 'one', sellerCompany: 'two',
-      materialId: 'yellow_corn', specs: '', qty: 50, price: 24500, total: 1225000, payment: 'cash', deliveryDate: soon,
-      place: 'السادات', status: 'new', createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
-    place.update(doc(buyer, d.path), { orderId: o.id, updatedAt: serverTimestamp() });
-    place.set(doc(buyer, `orders/${o.id}/contacts/${U1}`), { phone: '+201000000901' });
-    await assertSucceeds(place.commit());
-    const move = (db, by, status, phone) => {
-      const b = writeBatch(db);
-      b.update(doc(db, o.path), { status, updatedBy: by, updatedAt: serverTimestamp() });
-      if (phone) b.set(doc(db, `orders/${o.id}/contacts/${by}`), { phone });
-      return b.commit();
-    };
-    await assertFails(move(buyer, U1, 'confirmed')); // only the seller confirms
-    await assertFails(updateDoc(doc(seller, o.path), { status: 'confirmed', updatedAt: serverTimestamp() })); // says who
-    await assertSucceeds(move(seller, U2, 'confirmed', '+201000000902'));
-    await assertSucceeds(move(buyer, U1, 'delivered'));
+  test('offer, counter-offer, accept, order, confirm, deliver (the Cloud Functions notify)', async () => {
+    const d = await openDeal(seller, U2, { notify: false });
+    await assertFails(respond(seller, U2, d, 'accept', { notify: false })); // nobody accepts their own offer
+    await assertSucceeds(respond(buyer, U1, d, 'counter', { price: 24500, notify: false }));
+    await assertSucceeds(respond(seller, U2, d, 'accept', { notify: false }));
+    const o = doc(collection(buyer, 'orders')).id;
+    await assertSucceeds(placeOrder(buyer, d, o, { notify: false }));
+    await assertFails(move(buyer, U1, o, 'confirmed', { notify: false })); // only the seller confirms
+    await assertFails(updateDoc(doc(seller, `orders/${o}`), { status: 'confirmed', updatedAt: serverTimestamp() })); // says who
+    await assertSucceeds(move(seller, U2, o, 'confirmed', { notify: false, phone: '+201000000902' }));
+    await assertSucceeds(move(buyer, U1, o, 'delivered', { notify: false }));
   });
+});
+
+// ── Deals as the app writes them, with the notification for the other side unless `notify` is false ──
+const stranger = as(id('stranger'), { email: '201000000904@phone.feedtech.app' }).firestore();
+const soonDay = () => Timestamp.fromMillis(Date.now() + 48 * hour);
+const state = {}; // the last price and quantity of each deal, by its id
+const note = (from, to, type, kind, target, extra) =>
+  ({ to, from, type, kind, target, read: false, at: serverTimestamp(), ...extra });
+const other = (uid) => (uid === U1 ? U2 : U1);
+const figures = (from, { price, qty }, over = {}) =>
+  ({ company: from === U1 ? 'one' : 'two', materialId: 'yellow_corn', price, qty, toBuyer: from === U2, ...over });
+
+/** An open request of U1 or an ad of U2, written past the rules. Returns its id. */
+async function publish(col, data) {
+  const key = id(`${col}${Math.random().toString(36).slice(2, 8)}`);
+  await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), `${col}/${key}`), data));
+  return key;
+}
+/** The first offer: U2 answers a request of U1, or U1 an ad of U2 ([from]). `over` changes the negotiation. */
+function offerBatch(db, by, key, from, { notify = true, over = {} } = {}) {
+  const d = doc(db, `negotiations/${key}`);
+  const b = writeBatch(db);
+  const step = doc(collection(db, `${d.path}/steps`));
+  state[key] = { price: 25000, qty: 50 };
+  b.set(d, { buyerId: U1, sellerId: U2, parties: [U1, U2], buyerCompany: 'one', sellerCompany: 'two', materialId: 'yellow_corn',
+    specs: '', ...state[key], deliveryDate: soonDay(), payment: 'cash', place: 'السادات', note: '', ...from,
+    status: 'negotiating', lastBy: by, ...(notify ? { lastStep: step.id } : {}), createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(), ...over });
+  b.set(step, { by, kind: 'offer', ...state[key], note: '', at: serverTimestamp() });
+  if (notify) b.set(doc(db, `notifications/${key}_${step.id}`), note(by, other(by), 'offer', 'negotiation', key, figures(by, state[key])));
+  return b.commit();
+}
+async function openDeal(db, by, opts) {
+  const key = doc(collection(db, 'negotiations')).id;
+  const from = by === U2 ? { requestId: await publish('requests', buyRequest(U1)) } : { adId: await publish('ads', ad(U2)) };
+  await assertSucceeds(offerBatch(db, by, key, from, opts));
+  return key;
+}
+const STATUS = { counter: 'negotiating', accept: 'agreed', decline: 'declined', cancel: 'cancelled' };
+async function respond(db, by, key, kind, { price, notify = true, noteOver = {}, noteId, stepOver = {} } = {}) {
+  const now = price ? { ...state[key], price } : state[key];
+  const b = writeBatch(db);
+  const step = doc(collection(db, `negotiations/${key}/steps`));
+  b.update(doc(db, `negotiations/${key}`), { status: STATUS[kind], updatedAt: serverTimestamp(),
+    ...(notify ? { lastStep: step.id } : {}), ...(kind === 'counter' ? { ...now, lastBy: by } : {}) });
+  b.set(step, { by, kind, ...now, at: serverTimestamp(), ...stepOver });
+  if (notify) {
+    b.set(doc(db, `notifications/${noteId ?? `${key}_${step.id}`}`),
+      { ...note(by, other(by), kind, 'negotiation', key, figures(by, now)), ...noteOver });
+  }
+  await b.commit();
+  state[key] = now;
+}
+function placeOrder(db, key, orderId, { notify = true, over = {}, link = true } = {}) {
+  const b = writeBatch(db);
+  const { price, qty } = state[key];
+  b.set(doc(db, `orders/${orderId}`), { negotiationId: key, buyerId: U1, sellerId: U2, parties: [U1, U2], buyerCompany: 'one',
+    sellerCompany: 'two', materialId: 'yellow_corn', specs: '', qty, price, total: qty * price, payment: 'cash',
+    deliveryDate: soonDay(), place: 'السادات', status: 'new', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...over });
+  if (link) b.update(doc(db, `negotiations/${key}`), { orderId, updatedAt: serverTimestamp() });
+  b.set(doc(db, `orders/${orderId}/contacts/${U1}`), { phone: '+201000000901' });
+  if (notify) b.set(doc(db, `notifications/${orderId}_new`), note(U1, U2, 'order-new', 'order', orderId, figures(U1, state[key])));
+  return b.commit();
+}
+function move(db, by, orderId, status, { notify = true, phone } = {}) {
+  const b = writeBatch(db);
+  b.update(doc(db, `orders/${orderId}`), { status, updatedBy: by, updatedAt: serverTimestamp() });
+  if (phone) b.set(doc(db, `orders/${orderId}/contacts/${by}`), { phone });
+  if (notify) {
+    b.set(doc(db, `notifications/${orderId}_${status}`),
+      note(by, other(by), `order-${status}`, 'order', orderId, figures(by, { price: 24500, qty: 50 })));
+  }
+  return b.commit();
+}
+
+describe('a deal is exactly what both sides agreed to', () => {
+  const buyer = phoneUser, seller = phoneSeller;
+  const touch = (db, key, d) => updateDoc(doc(db, `negotiations/${key}`), { ...d, updatedAt: serverTimestamp() });
+  test('accepting cannot change the price or the quantity', async () => {
+    const d = await openDeal(seller, U2);
+    await assertFails(touch(buyer, d, { status: 'agreed', price: 100 }));
+    await assertFails(touch(buyer, d, { status: 'agreed', qty: 5000 }));
+    await assertSucceeds(touch(buyer, d, { status: 'agreed' }));
+  });
+  test('a new price comes from the side that answers, under its own name', async () => {
+    const d = await openDeal(seller, U2);
+    await assertFails(touch(buyer, d, { price: 100 })); // still "by" the seller
+    await assertFails(touch(seller, d, { price: 30000, lastBy: U2 })); // not the seller's turn
+    await assertFails(touch(seller, d, { status: 'agreed' }));
+    await assertSucceeds(touch(buyer, d, { price: 24500, qty: 50, lastBy: U1 }));
+  });
+  test('an offer needs an ad or an open request of the other side, and the real company name', async () => {
+    const key = () => id(`deal${Math.random().toString(36).slice(2, 8)}`);
+    const request = await publish('requests', buyRequest(U1)), myAd = await publish('ads', ad(U2));
+    const closed = await publish('requests', buyRequest(U1, { open: false }));
+    const otherRequest = await publish('requests', buyRequest(id('someone'), { company: id('x') }));
+    for (const notify of [true, false]) {
+      await assertFails(offerBatch(seller, U2, key(), {}, { notify })); // out of nowhere
+      await assertFails(offerBatch(seller, U2, key(), { requestId: id('none') }, { notify }));
+      await assertFails(offerBatch(seller, U2, key(), { requestId: closed }, { notify }));
+      await assertFails(offerBatch(seller, U2, key(), { requestId: otherRequest }, { notify })); // another buyer's request
+      await assertFails(offerBatch(seller, U2, key(), { adId: myAd }, { notify })); // their own ad, to a buyer they picked
+      await assertFails(offerBatch(seller, U2, key(), { requestId: request }, { notify, over: { materialId: 'wheat' } }));
+      await assertFails(offerBatch(seller, U2, key(), { requestId: request }, { notify, over: { sellerCompany: 'فيد تك' } }));
+      await assertSucceeds(offerBatch(seller, U2, key(), { requestId: request }, { notify }));
+      await assertSucceeds(offerBatch(buyer, U1, key(), { adId: myAd }, { notify }));
+    }
+  });
+  test('the history only records what happened', async () => {
+    const d = await openDeal(seller, U2);
+    const step = (over) => setDoc(doc(collection(buyer, `negotiations/${d}/steps`)),
+      { by: U1, kind: 'counter', price: 25000, qty: 50, at: serverTimestamp(), ...over });
+    await assertFails(step({})); // no change with it
+    await assertFails(step({ kind: 'accept' }));
+    await assertFails(respond(buyer, U1, d, 'decline', { stepOver: { kind: 'accept' }, notify: false }));
+    await assertFails(respond(buyer, U1, d, 'counter', { price: 24000, stepOver: { price: 20000 }, notify: false }));
+  });
+  test('one order per agreement', async () => {
+    const d = await openDeal(seller, U2);
+    await assertSucceeds(respond(buyer, U1, d, 'accept'));
+    await assertFails(placeOrder(buyer, d, id('order0'), { link: false }));
+    await assertFails(placeOrder(buyer, d, id('order0'), { over: { price: 100, total: 5000 } }));
+    await assertFails(touch(buyer, d, { orderId: 'x' }));
+    await assertSucceeds(placeOrder(buyer, d, id('order1')));
+    await assertFails(placeOrder(buyer, d, id('order2')));
+  });
+});
+
+describe('daily averages: today only, in the price range', () => {
+  const P = `prices/${id('corn')}`, today = new Date(Date.now() + 2 * hour).toISOString().slice(0, 10);
+  before(() => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), P), { days: { '2026-12-01': 24000 } })));
+  test('past days never change', async () => {
+    await assertFails(updateDoc(doc(user, P), { 'days.2026-12-01': 1 }));
+    await assertFails(updateDoc(doc(user, P), { 'days.2026-12-01': 23000 }));
+    await assertFails(updateDoc(doc(user, P), { days: {} }));
+    await assertFails(updateDoc(doc(user, P), { [`days.${today}`]: 1 }));
+  });
+  test("the app saves today's", async () => {
+    await assertSucceeds(setDoc(doc(user, P), { days: { [today]: 24100 } }, { merge: true }));
+    await assertSucceeds(setDoc(doc(user, `prices/${id('new')}`), { days: { [today]: 24100 } }, { merge: true }));
+  });
+});
+
+test('only a phone login counts as a phone number', async () => {
+  const gmail = as(U1, { email: '201000000901@gmail.com' }).firestore();
+  const lookalike = as(U1, { email: '201000000901@phone.feedtech.app.evil.com' }).firestore();
+  await assertFails(setDoc(doc(gmail, `users/${U1}/private/contact`), { phone: '+201000000901' }));
+  await assertFails(setDoc(doc(lookalike, `users/${U1}/private/contact`), { phone: '+201000000901' }));
+});
+
+test('Storage: a disabled manager cannot open papers with an old sign-in', async () => {
+  const paper = (uid, role) => getBytes(ref(as(uid, { role }).storage(), `verification/${U2}/register`));
+  await assertFails(paper(OFF, 'manager'));
+  await assertFails(paper(FAKE, 'owner')); // no staff profile
+  await assertSucceeds(paper(MGR, 'manager'));
 });
 
 test('a deleted order or negotiation reads as missing, not as an error', async () => {
@@ -352,18 +481,192 @@ test('a deleted order or negotiation reads as missing, not as an error', async (
   assert.equal((await assertSucceeds(getDoc(doc(user, `negotiations/${id('gone')}`)))).exists(), false);
 });
 
-describe('notifications come only from the server', () => {
-  const N = id('note');
-  before(() => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), `notifications/${N}`),
-    { to: U1, type: 'offer', title: 'عرض جديد', text: id('n'), kind: 'negotiation', target: 'x', read: false, at: Timestamp.now() })));
-  test('no app user can create one, for anyone', async () => {
-    await assertFails(setDoc(doc(collection(user, 'notifications')),
-      { to: U2, from: U1, type: 'offer', text: 'x', kind: '', target: '', read: false, at: serverTimestamp() }));
+describe('notifications written by phones (Spark plan)', () => {
+  const buyer = phoneUser, seller = phoneSeller;
+  const put = (db, key, n) => setDoc(doc(db, `notifications/${key}`), n);
+
+  test('every move of a deal and an order tells the other side, in both directions', async () => {
+    const d = await openDeal(buyer, U1); // the buyer offers on an ad
+    await assertSucceeds(respond(seller, U2, d, 'counter', { price: 24800 }));
+    await assertSucceeds(respond(buyer, U1, d, 'counter', { price: 24500 }));
+    await assertSucceeds(respond(seller, U2, d, 'accept'));
+    const o = id('orderN');
+    await assertSucceeds(placeOrder(buyer, d, o));
+    await assertSucceeds(move(seller, U2, o, 'confirmed', { phone: '+201000000902' }));
+    await assertSucceeds(move(buyer, U1, o, 'delivered'));
+    await assertSucceeds(respond(buyer, U1, await openDeal(seller, U2), 'decline'));
+    await assertSucceeds(respond(seller, U2, await openDeal(seller, U2), 'cancel'));
+    // The other side sees them, with the app's own query.
+    const mine = await getDocs(query(collection(seller, 'notifications'), where('to', '==', U2), orderBy('at', 'desc')));
+    const types = new Set(mine.docs.map((x) => x.get('type')));
+    for (const t of ['offer', 'counter', 'order-new', 'order-delivered', 'decline']) assert.ok(types.has(t), t);
   });
-  test('the owner marks it read, changes nothing else, and others cannot see it', async () => {
+  test('only with the change itself: not alone, not later, not twice', async () => {
+    const d = await openDeal(seller, U2);
+    const n = note(U2, U1, 'offer', 'negotiation', d, figures(U2, state[d]));
+    await assertFails(put(seller, `${d}_x`, n));
+    await assertFails(put(seller, id('any'), n));
+    const { lastStep } = (await getDoc(doc(seller, `negotiations/${d}`))).data();
+    await env.withSecurityRulesDisabled((c) => deleteDoc(doc(c.firestore(), `notifications/${d}_${lastStep}`)));
+    await assertFails(put(seller, `${d}_${lastStep}`, n)); // the step is old by now
+    // Two notifications for one step.
+    const b = writeBatch(buyer);
+    const step = doc(collection(buyer, `negotiations/${d}/steps`)), fig = figures(U1, { price: 24000, qty: 50 });
+    b.update(doc(buyer, `negotiations/${d}`), { price: 24000, qty: 50, lastBy: U1, lastStep: step.id, updatedAt: serverTimestamp() });
+    b.set(step, { by: U1, kind: 'counter', price: 24000, qty: 50, at: serverTimestamp() });
+    b.set(doc(buyer, `notifications/${d}_${step.id}`), note(U1, U2, 'counter', 'negotiation', d, fig));
+    b.set(doc(buyer, `notifications/${d}_${step.id}2`), note(U1, U2, 'counter', 'negotiation', d, fig));
+    await assertFails(b.commit());
+  });
+  test('only to the other side, in their own name, with the real figures and no free text', async () => {
+    const d = await openDeal(seller, U2);
+    const counter = (noteOver, more) => respond(buyer, U1, d, 'counter', { price: 24000, noteOver, ...more });
+    await assertFails(counter({ to: id('stranger') }));
+    await assertFails(counter({ to: U1 }));
+    await assertFails(counter({ from: U2 }));
+    await assertFails(counter({ type: 'accept' }));
+    await assertFails(counter({ type: 'verified' }));
+    await assertFails(counter({ type: 'subscription' }));
+    await assertFails(counter({ kind: 'order' }));
+    await assertFails(counter({ price: 100 }));
+    await assertFails(counter({ qty: 1 }));
+    await assertFails(counter({ company: 'فيد تك' }));
+    await assertFails(counter({ materialId: 'wheat' }));
+    await assertFails(counter({ toBuyer: true }));
+    await assertFails(counter({ read: true }));
+    await assertFails(counter({ at: Timestamp.fromMillis(Date.now() + hour) }));
+    await assertFails(counter({ title: 'مبروك', text: 'ادفع على هذا الرقم' }));
+    await assertFails(counter({}, { noteId: id('own-id') }));
+    await assertSucceeds(counter({}));
+  });
+  test('a stranger can tell nobody anything', async () => {
+    const d = await openDeal(seller, U2), S = id('stranger');
+    await assertFails(put(stranger, `${d}_x`, note(S, U1, 'offer', 'negotiation', d, figures(U2, state[d]))));
+    await assertFails(put(stranger, id('s1'), { ...note(S, U1, 'request', 'request', 'r'), title: 'x', text: 'x' }));
+    await assertFails(put(stranger, id('s2'), note(S, U1, 'offer', '', '', { text: 'x' })));
+    await assertFails(put(stranger, `${U1}_z`, note(S, U1, 'verified', 'verification', U1)));
+  });
+  test('hidden prices: asking tells the seller, the one answer tells the buyer', async () => {
+    const a = await publish('ads', ad(U2, { hidePrice: true, price: null })), key = `${a}_${U1}`;
+    const ask = (noteOver = {}, over = {}) => {
+      const b = writeBatch(buyer);
+      b.set(doc(buyer, `priceRequests/${key}`), { adId: a, sellerId: U2, buyerId: U1, parties: [U1, U2], buyerCompany: 'one',
+        sellerCompany: 'two', materialId: 'yellow_corn', status: 'asked', askedAt: serverTimestamp(), ...over });
+      b.set(doc(buyer, `notifications/${key}_asked`),
+        { ...note(U1, U2, 'price-request', 'priceRequest', key, { company: 'one', materialId: 'yellow_corn' }), ...noteOver });
+      return b.commit();
+    };
+    await assertFails(ask({ to: id('stranger') }));
+    await assertFails(ask({ text: 'x' }));
+    await assertFails(ask({ company: 'فيد تك' }, { buyerCompany: 'فيد تك' }));
+    await assertSucceeds(ask());
+    const answer = (noteOver = {}) => {
+      const b = writeBatch(seller);
+      b.update(doc(seller, `priceRequests/${key}`), { price: 24500, status: 'answered', answeredAt: serverTimestamp() });
+      b.set(doc(seller, `notifications/${key}_answered`),
+        { ...note(U2, U1, 'price-reply', 'ad', a, { company: 'two', materialId: 'yellow_corn', price: 24500 }), ...noteOver });
+      return b.commit();
+    };
+    await assertFails(answer({ price: 1 }));
+    await assertSucceeds(answer());
+    await assertFails(updateDoc(doc(seller, `priceRequests/${key}`), { price: 30000, status: 'answered', answeredAt: serverTimestamp() }));
+  });
+  test('reminders: each business writes its own, once', async () => {
+    const self = (type, kind, target, over = {}) => ({ ...note(U1, U1, type, kind, target, { title: 'عنوان', text: 'نص' }), ...over });
+    const R = id('req'), key = `${U1}_request_${R}`;
+    assert.equal((await assertSucceeds(getDoc(doc(user, `notifications/${key}`)))).exists(), false); // not written yet
+    await assertSucceeds(put(user, key, self('request', 'request', R)));
+    await assertFails(put(user, key, self('request', 'request', R))); // a second time changes nothing
+    await assertSucceeds(put(user, `${U1}_search_${R}`, self('search', 'ad', R)));
+    await assertSucceeds(put(user, `${U1}_expiry_${R}_${Date.now()}`, self('expiry', 'myAds', R)));
+    await assertFails(put(user, `${U2}_request_${R}`, self('request', 'request', R, { to: U2 })));
+    await assertFails(put(user, id('free'), self('request', 'request', R)));
+    await assertFails(put(user, `${U1}_verified_${R}`, self('verified', 'verification', U1)));
+    await assertFails(put(user, `${U1}_request_big`, self('request', 'request', 'big', { text: 'x'.repeat(501) })));
+    await assertFails(put(suspended, `${SUS}_request_${R}`, self('request', 'request', R, { to: SUS, from: SUS })));
+  });
+  test('staff decisions tell the business, with the reason on file', async () => {
+    const TYPE = { verify: 'verified', reject: 'papers', revoke: 'revoked' };
+    const decide = (db, by, role, action, reason, noteOver = {}) => logged(db, by, role, 'verification', action, U2, (b, log) => {
+      b.update(doc(db, `users/${U2}`), { verified: action === 'verify', adminLog: log });
+      b.set(doc(db, `moderation/${U2}`), { papers: action === 'verify' ? 'approved' : 'rejected',
+        papersReason: reason ?? deleteField(), adminLog: log }, { merge: true });
+      b.set(doc(db, `notifications/${U2}_${log}`),
+        { ...note(by, U2, TYPE[action], 'verification', U2, reason ? { reason } : {}), ...noteOver });
+    });
+    await assertSucceeds(decide(manager, MGR, 'manager', 'verify'));
+    await assertFails(decide(manager, MGR, 'manager', 'revoke', 'غير صحيحة', { reason: 'آخر' }));
+    await assertFails(decide(manager, MGR, 'manager', 'revoke', 'غير صحيحة', { type: 'verified' }));
+    await assertFails(decide(manager, MGR, 'manager', 'revoke', 'غير صحيحة', { to: U1 }));
+    await assertSucceeds(decide(manager, MGR, 'manager', 'revoke', 'غير صحيحة'));
+    await assertSucceeds(decide(owner, OWNER, 'owner', 'verify'));
+    await assertFails(decide(offManager, OFF, 'manager', 'revoke', 'x'));
+  });
+  test('the reader marks it read and changes nothing else; others cannot see it', async () => {
+    const N = id('note');
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), `notifications/${N}`), // as a Cloud Function writes it
+      { to: U1, type: 'offer', title: 'عرض جديد', text: id('n'), kind: 'negotiation', target: 'x', read: false, at: Timestamp.now() }));
     await assertFails(getDoc(doc(pending, `notifications/${N}`)));
+    await assertFails(getDocs(collection(pending, 'notifications')));
     await assertFails(updateDoc(doc(user, `notifications/${N}`), { text: 'changed' }));
     await assertSucceeds(updateDoc(doc(user, `notifications/${N}`), { read: true }));
+  });
+});
+
+describe('photos cannot fill the free 1 GiB', () => {
+  const photo = (over = {}) => ({ owner: U1, data: 'x'.repeat(1000), at: serverTimestamp(), ...over });
+  const put = (db, key, p) => setDoc(doc(db, `photos/${key}`), p);
+  test('at most 220 KB each, in 40 places and one logo per account', async () => {
+    await assertSucceeds(put(user, `${U1}_0`, photo({ data: 'x'.repeat(300000) })));
+    await assertFails(put(user, `${U1}_1`, photo({ data: 'x'.repeat(300001) })));
+    await assertSucceeds(put(user, `${U1}_39`, photo()));
+    await assertFails(put(user, `${U1}_40`, photo()));
+    await assertFails(put(user, `${U1}_01`, photo()));
+    await assertFails(put(user, id('random'), photo()));
+    await assertSucceeds(put(user, `${U1}_logo`, photo()));
+    await assertSucceeds(put(user, `${U1}_logo`, photo({ data: 'new' }))); // replaced in place
+    await assertFails(put(user, `${U1}_2`, photo({ extra: 1 })));
+  });
+  test("nobody writes or deletes another account's photos", async () => {
+    await assertFails(put(pending, `${U1}_5`, photo({ owner: U2 })));
+    await assertFails(put(pending, `${U1}_0`, photo({ owner: U2 })));
+    await assertFails(put(user, `${U1}_6`, photo({ owner: U2 })));
+    await assertFails(deleteDoc(doc(pending, `photos/${U1}_0`)));
+    await assertFails(put(suspended, `${SUS}_0`, photo({ owner: SUS })));
+    await assertSucceeds(getDoc(doc(pending, `photos/${U1}_0`)));
+    await assertSucceeds(deleteDoc(doc(user, `photos/${U1}_0`)));
+    await assertSucceeds(deleteDoc(doc(user, `photos/${U1}_7`))); // already gone
+  });
+});
+
+describe('switched-off features (papers, subscriptions) and the notification switch', () => {
+  test('everyone signed in reads config/app, nobody changes it from an app', async () => {
+    await assertSucceeds(getDoc(doc(user, 'config/app')));
+    await assertFails(setDoc(doc(user, 'config/app'), { notifications: 'functions' }));
+    await assertFails(setDoc(doc(owner, 'config/app'), { notifications: 'functions' }));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'config/app')));
+  });
+  test('a business without papers or a subscription can do everything', async () => {
+    const N = id('plain'), db = as(N, { email: '201000000905@phone.feedtech.app' }).firestore();
+    const b = writeBatch(db);
+    b.set(doc(db, `users/${N}`), { company: 'شركة بلا أوراق', name: 'علي', area: 'السادات', gov: 'المنوفية', kind: 'trader',
+      role: 'both', years: 0, about: '', materials: [], logo: null, gallery: [], createdAt: serverTimestamp() });
+    b.set(doc(db, `users/${N}/private/contact`), { phone: '+201000000905' });
+    await assertSucceeds(b.commit());
+    assert.equal((await assertSucceeds(getDoc(doc(db, `moderation/${N}`)))).exists(), false);
+    await assertSucceeds(setDoc(doc(db, `ads/${id('plainad')}`), ad(N, { company: 'شركة بلا أوراق' })));
+    await assertSucceeds(setDoc(doc(db, `requests/${id('plainreq')}`), buyRequest(N, { company: 'شركة بلا أوراق' })));
+  });
+  test('saved searches have a fixed shape and size', async () => {
+    const same = { origin: null, packaging: null, gov: null, area: null, minPrice: null, maxPrice: 30000, minQty: null, maxQty: null,
+      verifiedOnly: false, visiblePriceOnly: true };
+    const save = (over = {}, f = {}) => setDoc(doc(collection(user, `users/${U1}/searches`)), { owner: U1, product: '', words: ['ذره'],
+      ...same, filters: { query: 'ذرة', materialId: null, sort: 'price', ...same, ...f }, createdAt: serverTimestamp(), ...over });
+    await assertSucceeds(save());
+    await assertFails(save({ words: ['x'.repeat(301)] }));
+    await assertFails(save({}, { query: 'x'.repeat(301) }));
+    await assertFails(save({}, { junk: 'x' }));
+    await assertFails(save({ minPrice: 'x'.repeat(1000) }));
   });
 });
 
