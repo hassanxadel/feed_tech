@@ -1,46 +1,66 @@
 # Going live: production Firebase, store builds, store forms
 
-| | Test (`feedtech-fabe2`) | Production (you create it) |
+| | Test (`feedtech-fabe2`) | Production (`feedtech-prod`) |
 |---|---|---|
 | Data | dummy data, test accounts | real users only |
-| Dart options | `lib/firebase_options.dart` | `lib/firebase_options_prod.dart` (placeholder until step 2) |
+| App on the web | https://feedtech-fabe2.web.app | https://feedtech-prod.web.app |
+| Dashboard | https://feedtech-admin-test.web.app | https://feedtech-prod-admin.web.app |
+| Dart options | `lib/firebase_options.dart` | `lib/firebase_options_prod.dart` |
 | Android | `--flavor dev` (app "فيد تك تجربة", `com.feedtech.app.dev`) | `--flavor prod` (`com.feedtech.app`) |
 | iOS / web | default | `--dart-define=ENV=prod` |
 
-## 1. Create the production project (once)
-1. console.firebase.google.com → Add project → ID e.g. `feedtech-prod`. Google Analytics: off (not used).
-   If the ID is different, change `https://feedtech-prod.web.app` in `lib/core/env/app_env.dart`
-   (privacy/terms links and banner photos come from that site).
-2. Authentication → Sign-in method → **Email/Password** on (phone + PIN becomes an email-style login; no emails are sent).
-3. Firestore → Create database → production mode → same location as the test project (cannot be changed later).
-4. Upgrade to **Blaze** and set a budget alert (push notifications need Cloud Functions).
+Always pass `--project` to the Firebase CLI: the two projects share one folder and no project is the default.
 
-## 2. Connect the app
+## Running on Spark
+Both projects are on Firebase's free Spark plan. It has no Cloud Functions and no Cloud Storage, so:
+
+| | On Spark (now) | On Blaze |
+|---|---|---|
+| Notifications | The phone that makes a change writes the other side's notification; the security rules check it. Each phone writes its own reminders. They show in the app, and on the phone while the app still runs in the background | Cloud Functions write them and push them to closed apps too |
+| Photos | In Firestore, at most 220 KB each and 40 per account | The same, or moved to Storage |
+| Verification papers | `FeatureFlags.papers` is off: sign-up ends at the photo. Staff give and remove the "موثّق" badge from a business's page | Uploaded to Storage and reviewed in the dashboard |
+| Subscriptions | `FeatureFlags.subscriptions` is off; nothing in the app is limited | Recorded in the dashboard, with a reminder before one ends |
+| Staff accounts | `FeatureFlags.staffFunctions` is off: use `tool/admins.mjs` ([ADMIN.md](ADMIN.md)) | Managed in the dashboard |
+
+The flags are in `lib/core/env/feature_flags.dart`. After moving a project to Blaze:
+1. Firebase console → Storage → Get started, then `firebase deploy --only storage,functions --project <project>`.
+2. In Firestore, set `notifications` in the document `config/app` to `functions`. Every installed app follows at once, and
+   nothing is sent twice.
+3. Turn the flags on and publish new builds.
+
+## 1. The production project
+`feedtech-prod` exists, with Firestore and Email/Password sign-in (phone + PIN becomes an e-mail style login; no e-mails
+are sent). Keep every other sign-in method off. Privacy and terms links and banner photos come from its site
+(`lib/core/env/app_env.dart`).
+
+## 2. The app's connection
+Already done. To repeat it, for example for another project:
 ```
 dart pub global activate flutterfire_cli
-flutterfire configure --project=<prod-id> --out=lib/firebase_options_prod.dart --platforms=android,ios,web --android-package-name=com.feedtech.app --ios-bundle-id=com.feedtech.app --android-out=android/app/src/prod/google-services.json --ios-out=ios/prod/GoogleService-Info.plist
+flutterfire configure --project=feedtech-prod --out=lib/firebase_options_prod.dart --platforms=android,ios,web --android-package-name=com.feedtech.app --ios-bundle-id=com.feedtech.app --android-out=android/app/src/prod/google-services.json --ios-out=ios/prod/GoogleService-Info.plist
 ```
-Then run `git diff`: only the two new files and `lib/firebase_options_prod.dart` should change. If `firebase.json`
+Then run `git diff`: only those two files and `lib/firebase_options_prod.dart` should change. If `firebase.json`
 or `lib/firebase_options.dart` changed, restore them with `git checkout -- <file>`.
 
-## 3. Rules, website, catalogue
+## 3. Rules, websites, catalogue
 ```
 flutter build web --release --pwa-strategy=none --dart-define=ENV=prod
-firebase deploy --only hosting,firestore:rules,firestore:indexes --project <prod-id>
+flutter build web --release --pwa-strategy=none --dart-define=ENV=prod -t lib/admin/main.dart -o build/admin
+firebase deploy --only hosting,firestore:rules,firestore:indexes --project feedtech-prod
 ```
-The site hosts `privacy.html`, `terms.html` and the banner photos that the phone apps open.
+The app's site hosts `privacy.html`, `terms.html` and the banner photos that the phone apps open.
 
 Catalogue (the app needs the 20 products): Authentication → Sign-in method → **Anonymous** on for a minute, then
 ```
 cd tool && npm install && node seed.mjs --prod
 ```
-then turn Anonymous off again. It writes only the products and the 3 home banners, never demo data.
+then turn Anonymous off again. It writes the products, the 3 home banners and `config/app` (who writes notifications),
+never demo data.
 
-Admin dashboard and staff accounts: docs/ADMIN.md, step 7 (the `feedtech-admin` site, accounts created with
-`tool/admins.mjs --prod`).
+Staff accounts for the dashboard: [ADMIN.md](ADMIN.md), step 3, with `--prod`.
 
-## 4. Push notifications
-- Functions: `cd functions && npm install && cd .. && firebase deploy --only functions --project <prod-id>`.
+## 4. Push notifications (Blaze)
+- Functions: `cd functions && npm install && cd .. && firebase deploy --only functions --project feedtech-prod`.
 - iPhone: developer.apple.com → Keys → + → Apple Push Notifications service → download the `.p8` (a secret: keep it
   out of the repository). Firebase → Project settings → Cloud Messaging → Apple app → upload it with Key ID and Team ID.
   Do the same in the test project to test push on an iPhone.
@@ -90,4 +110,4 @@ Nothing is used for tracking or advertising, and nothing is sold. Firebase acts 
 - App info and performance: Crash logs, Diagnostics. App functionality.
 - Device or other IDs: push token. App functionality.
 - Encrypted in transit: yes. Users can delete their account: yes, in the app (حسابي ← حذف الحساب).
-  Deletion link: `https://<prod-id>.web.app/privacy.html#delete`.
+  Deletion link: `https://feedtech-prod.web.app/privacy.html#delete`.

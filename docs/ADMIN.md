@@ -5,8 +5,8 @@ users never see it, and the database refuses its data to them.
 
 | | Test project | Production |
 |---|---|---|
-| Dashboard | https://feedtech-admin-test.web.app | `feedtech-admin` site (step 7) |
-| Customer app | https://feedtech-fabe2.web.app | store apps + `feedtech-prod` site |
+| Dashboard | https://feedtech-admin-test.web.app | https://feedtech-prod-admin.web.app |
+| Customer app | https://feedtech-fabe2.web.app | store apps + https://feedtech-prod.web.app |
 
 Code: `lib/admin/` (entry `lib/admin/main.dart`, pages in `lib/admin/pages/`). Numbers: `lib/admin/stats.dart`,
 unit-tested in `test/unit/admin_stats_test.dart`. Rules: `firestore.rules`, `storage.rules`, tested in `tool/rules.test.mjs`.
@@ -31,14 +31,15 @@ with its `activity` entry; the rules refuse the change without it, and nobody ca
 There is no sign-up page. Sessions end when the browser window closes, or after 30 minutes without activity.
 
 ## 1. What works on the free (Spark) plan, and what needs Blaze
-Works now: the dashboard, sign-in, all numbers, the verification queue and decisions, subscriptions, suspension,
-the fee, the activity log.
+Works now: the dashboard, sign-in, all numbers, the accounts, giving and removing the "موثّق" badge, suspension, the
+activity log.
 
-Needs the **Blaze** plan (pay as you go; this traffic stays within the free quotas):
-- **Cloud Storage**: businesses upload their papers (السجل التجاري، البطاقة الضريبية) there. On Spark, uploading
-  fails with a clear message, sign-up still works, and the dashboard shows "تعذّر فتح المستند".
-- **Cloud Functions**: adding or disabling the head manager and temporary passwords from the dashboard (the
-  script in step 3 does the same without them), and phone push notifications.
+Built but switched off until **Blaze** (`lib/core/env/feature_flags.dart`; [PRODUCTION.md](PRODUCTION.md), "Running on
+Spark", says how to turn them on):
+- **Verification papers** (السجل التجاري، البطاقة الضريبية): uploaded to Cloud Storage and reviewed in طلبات التوثيق.
+- **Subscriptions**: المشتركون, the monthly fee and the revenue numbers.
+- **Staff accounts from the dashboard**: adding or disabling the head manager and temporary passwords are Cloud
+  Functions. The script in step 3 does the same without them.
 
 ## 2. After upgrading to Blaze (once per project)
 1. Firebase console → **Storage** → Get started → production mode → location `europe-west1` (or the closest).
@@ -90,7 +91,7 @@ A forgotten owner password: `node admins.mjs reset --email <owner e-mail>` with 
 - **Lock the console**: only the owner should be an Owner/Editor of the Firebase project itself.
 
 ## 5. App Check for the dashboard
-In the reCAPTCHA v3 key used by the web app, add `feedtech-admin-test.web.app` (and later `feedtech-admin.web.app`)
+In the reCAPTCHA v3 key used by the web app, add `feedtech-admin-test.web.app` and `feedtech-prod-admin.web.app`
 to its domains, then build with `--dart-define=RECAPTCHA_KEY=<site key>` (step 6).
 
 ## 6. Build and deploy the dashboard
@@ -101,15 +102,13 @@ firebase deploy --only hosting:admin --project feedtech-fabe2
 The customer app is the `app` target (`firebase deploy --only hosting:app`). Both targets are in `.firebaserc`.
 
 ## 7. Production
+The sites and their targets exist (`.firebaserc`).
 ```
-firebase hosting:sites:create feedtech-admin --project <prod-id>
-firebase target:apply hosting app <prod-id> --project <prod-id>
-firebase target:apply hosting admin feedtech-admin --project <prod-id>
 flutter build web --release --pwa-strategy=none --dart-define=ENV=prod -t lib/admin/main.dart -o build/admin
-firebase deploy --only hosting:admin,firestore:rules,firestore:indexes,storage,functions --project <prod-id>
+firebase deploy --only hosting:admin,firestore:rules,firestore:indexes --project feedtech-prod
 ```
-Then step 3 with a key of the production project and `node admins.mjs create --prod …`. Add the production
-domains to `storage.cors.json` if the site name differs, and repeat step 2.3 for the production bucket.
+Then step 3 with a key of the production project and `node admins.mjs create --prod …`. After moving to Blaze, deploy
+`storage,functions` too and repeat step 2.3 for the production bucket ([PRODUCTION.md](PRODUCTION.md), "Running on Spark").
 
 ## How the numbers are counted
 - **Active subscribers**: businesses with a subscription running now (not cancelled).
