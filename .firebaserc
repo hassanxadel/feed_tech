@@ -10,6 +10,16 @@
           "feedtech-admin-test"
         ]
       }
+    },
+    "feedtech-prod": {
+      "hosting": {
+        "app": [
+          "feedtech-prod"
+        ],
+        "admin": [
+          "feedtech-prod-admin"
+        ]
+      }
     }
   },
   "etags": {}
