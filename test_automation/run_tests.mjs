@@ -221,10 +221,12 @@ function preparePhone(d) {
 
   for (const apk of apks) {
     let r = d.adb(['install', '-r', '-t', apk]);
-    if (/INSTALL_FAILED_(UPDATE_INCOMPATIBLE|VERSION_DOWNGRADE)/.test(r.stdout + r.stderr)) {
-      d.adb(['uninstall', apk === apks[0] ? APP : `${APP}.test`]); // signed on another computer, or newer; its data is cleared anyway
+    if (/INSTALL_FAILED_(UPDATE_INCOMPATIBLE|VERSION_DOWNGRADE|INSUFFICIENT_STORAGE)/.test(r.stdout + r.stderr)) {
+      // Signed on another computer, newer, or no room for two copies. Its data is cleared anyway.
+      d.adb(['uninstall', apk === apks[0] ? APP : `${APP}.test`]);
       r = d.adb(['install', '-r', '-t', apk]);
-    } else if (r.status && !r.stderr.includes('INSTALL_')) {
+    }
+    if (r.status && !r.stderr.includes('INSTALL_')) {
       // No reason from Android: sending the app broke off, which a busy computer can cause. Copy it first, then install.
       r = d.adb(['install', '--no-streaming', '-r', '-t', apk]);
     }
