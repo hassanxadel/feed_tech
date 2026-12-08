@@ -24,9 +24,9 @@ const env = await initializeTestEnvironment({
   storage: { host: '127.0.0.1', port: 9199, rules: readFileSync('../storage.rules', 'utf8') },
 });
 const as = (uid, claims = {}) => env.authenticatedContext(uid, { firebase: { sign_in_provider: 'password' }, ...claims });
-// An app user as the app signs them in: phone 01000000901 → login name 201000000901@phone.feedtech.app.
-const phoneUser = as(U1, { email: '201000000901@phone.feedtech.app' }).firestore();
-const phoneSeller = as(U2, { email: '201000000902@phone.feedtech.app' }).firestore();
+// An app user as the app signs them in: phone 01000000901 → login name 201000000901@phone.feedtech.invalid.
+const phoneUser = as(U1, { email: '201000000901@phone.feedtech.invalid' }).firestore();
+const phoneSeller = as(U2, { email: '201000000902@phone.feedtech.invalid' }).firestore();
 const hour = 3600e3;
 /** A valid ad as the app writes it, with [over] replacing fields. */
 const ad = (sellerId, over = {}) => ({
@@ -280,7 +280,7 @@ describe("the app's own writes pass", () => {
   const buyer = phoneUser, seller = phoneSeller;
   test('sign-up: the profile and the private phone together', async () => {
     const U3 = id('new');
-    const c = as(U3, { email: '201000000903@phone.feedtech.app' }).firestore();
+    const c = as(U3, { email: '201000000903@phone.feedtech.invalid' }).firestore();
     const b = writeBatch(c);
     b.set(doc(c, `users/${U3}`), { company: 'مصنع جديد', name: 'محمد', area: 'السادات', gov: 'المنوفية', kind: 'factory',
       role: 'buy', years: 0, about: '', materials: [], logo: null, gallery: [], createdAt: serverTimestamp() });
@@ -322,7 +322,7 @@ describe("the app's own writes pass", () => {
 });
 
 // ── Deals as the app writes them, with the notification for the other side unless `notify` is false ──
-const stranger = as(id('stranger'), { email: '201000000904@phone.feedtech.app' }).firestore();
+const stranger = as(id('stranger'), { email: '201000000904@phone.feedtech.invalid' }).firestore();
 const soonDay = () => Timestamp.fromMillis(Date.now() + 48 * hour);
 const state = {}; // the last price and quantity of each deal, by its id
 const note = (from, to, type, kind, target, extra) =>
@@ -464,9 +464,12 @@ describe('daily averages: today only, in the price range', () => {
 
 test('only a phone login counts as a phone number', async () => {
   const gmail = as(U1, { email: '201000000901@gmail.com' }).firestore();
-  const lookalike = as(U1, { email: '201000000901@phone.feedtech.app.evil.com' }).firestore();
+  const lookalike = as(U1, { email: '201000000901@phone.feedtech.invalid.evil.com' }).firestore();
   await assertFails(setDoc(doc(gmail, `users/${U1}/private/contact`), { phone: '+201000000901' }));
   await assertFails(setDoc(doc(lookalike, `users/${U1}/private/contact`), { phone: '+201000000901' }));
+  // The first ending. The domain belongs to someone else, who could receive a password reset there.
+  const first = as(U1, { email: '201000000901@phone.feedtech.app' }).firestore();
+  await assertFails(setDoc(doc(first, `users/${U1}/private/contact`), { phone: '+201000000901' }));
 });
 
 test('Storage: a disabled manager cannot open papers with an old sign-in', async () => {
@@ -647,7 +650,7 @@ describe('switched-off features (papers, subscriptions) and the notification swi
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'config/app')));
   });
   test('a business without papers or a subscription can do everything', async () => {
-    const N = id('plain'), db = as(N, { email: '201000000905@phone.feedtech.app' }).firestore();
+    const N = id('plain'), db = as(N, { email: '201000000905@phone.feedtech.invalid' }).firestore();
     const b = writeBatch(db);
     b.set(doc(db, `users/${N}`), { company: 'شركة بلا أوراق', name: 'علي', area: 'السادات', gov: 'المنوفية', kind: 'trader',
       role: 'both', years: 0, about: '', materials: [], logo: null, gallery: [], createdAt: serverTimestamp() });

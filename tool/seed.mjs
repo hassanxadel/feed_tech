@@ -38,7 +38,7 @@ const PROD = process.argv.includes('--prod');
 const BUYER_PHONE = '+201000000001';
 const SELLER_PHONE = '+201000000002';
 const TEST_PIN = '123456';
-const loginName = (e164) => `${e164.slice(1)}@phone.feedtech.app`;
+const loginName = (e164) => `${e164.slice(1)}@phone.feedtech.invalid`;
 // Dashboard accounts on the local emulators only (never the live project). The owner skips the first-login
 // password change; the manager gets it, to test that screen.
 const EMU_STAFF = [

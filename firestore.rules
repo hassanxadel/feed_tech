@@ -38,9 +38,9 @@ service cloud.firestore {
       return request.resource.data.keys().hasOnly(all) && request.resource.data.keys().hasAll(required);
     }
     function updateKeys(all) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(all); }
-    // The signed-in phone (+20…), from the hidden login name 20…@phone.feedtech.app (no other e-mail counts).
+    // The signed-in phone (+20…), from the hidden login name 20…@phone.feedtech.invalid (no other e-mail counts).
     function isMyPhone(phone) {
-      return request.auth.token.email.matches('[0-9]+@phone[.]feedtech[.]app')
+      return request.auth.token.email.matches('[0-9]+@phone[.]feedtech[.]invalid')
         && phone == '+' + request.auth.token.email.split('@')[0];
     }
 

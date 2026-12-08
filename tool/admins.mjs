@@ -11,6 +11,7 @@
 //   node admins.mjs reset   --email manager@example.com    a new temporary password; signed out everywhere
 //   node admins.mjs disable --email manager@example.com    (enable to undo)
 //   node admins.mjs list
+//   node admins.mjs move-logins      app users (not staff) whose hidden login name has the old ending get the new one
 //
 // --project <id>  default: the test project (lib/firebase_options.dart); --prod: lib/firebase_options_prod.dart
 // --emulator      the local emulators (no key needed). Only there: --password <p> sets a known test password and
@@ -45,6 +46,7 @@ initializeApp({ projectId: project, ...(EMU ? {} : { credential: applicationDefa
 const auth = getAuth();
 const db = getFirestore();
 
+const LOGIN = '@phone.feedtech.invalid', OLD_LOGIN = '@phone.feedtech.app'; // app users: lib/…/firebase_profile_repository.dart
 const roles = { owner: 'صاحب التطبيق (كل الصلاحيات)', manager: 'المدير العام (الأرقام والتوثيق)' };
 const rc = join(root, '.firebaserc');
 const site = existsSync(rc) ? JSON.parse(readFileSync(rc, 'utf8')).targets?.[project]?.hosting?.admin?.[0] : undefined;
@@ -85,7 +87,7 @@ switch (cmd) {
     const email = (opt('email') ?? '').trim().toLowerCase();
     const name = (opt('name') ?? '').trim();
     if (!roles[role]) fail('Pass --role owner or --role manager.');
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.endsWith('@phone.feedtech.app')) fail('Pass a real --email address.');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.endsWith(LOGIN)) fail('Pass a real --email address.');
     if (name.length < 2 || name.length > 60) fail('Pass --name (2 to 60 characters).');
     if (!EMU && (flag('password') || flag('keep-password'))) fail('--password and --keep-password are for the emulator only.');
     const password = opt('password') ?? tempPassword();
@@ -140,7 +142,29 @@ switch (cmd) {
     }
     break;
   }
+  case 'move-logins': {
+    // Same account, PIN and data. Everyone moved signs in again, with the same phone and PIN.
+    let moved = 0, failed = 0, page;
+    do {
+      const r = await auth.listUsers(1000, page);
+      for (const u of r.users.filter((x) => x.email?.endsWith(OLD_LOGIN))) {
+        const phone = u.email.slice(0, -OLD_LOGIN.length);
+        try {
+          await auth.updateUser(u.uid, { email: phone + LOGIN });
+          moved++;
+          console.log(`✓ +${phone}`);
+        } catch (e) {
+          failed++;
+          console.error(`✗ +${phone}: ${e.code === 'auth/email-already-exists' ? 'has signed up again with a new account; left as it is' : e.message}`);
+        }
+      }
+      page = r.pageToken;
+    } while (page);
+    console.log(`\n${moved} moved, ${failed} not moved. Project: ${project}${EMU ? ' (emulator)' : ''}\n`);
+    if (failed) process.exit(1);
+    break;
+  }
   default:
-    fail('Usage: node admins.mjs create|reset|disable|enable|list ... (see the top of tool/admins.mjs)');
+    fail('Usage: node admins.mjs create|reset|disable|enable|list|move-logins ... (see the top of tool/admins.mjs)');
 }
 process.exit(0);

@@ -29,8 +29,9 @@ The flags are in `lib/core/env/feature_flags.dart`. After moving a project to Bl
 3. Turn the flags on and publish new builds.
 
 ## 1. The production project
-`feedtech-prod` exists, with Firestore and Email/Password sign-in (phone + PIN becomes an e-mail style login; no e-mails
-are sent). Keep every other sign-in method off. Privacy and terms links and banner photos come from its site
+`feedtech-prod` exists, with Firestore and Email/Password sign-in (phone + PIN becomes a hidden login name like
+`201000000001@phone.feedtech.invalid`; nobody can own a `.invalid` domain, so no password reset can reach a stranger).
+Keep every other sign-in method off. Privacy and terms links and banner photos come from its site
 (`lib/core/env/app_env.dart`).
 
 ## 2. The app's connection

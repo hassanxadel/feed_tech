@@ -91,7 +91,7 @@ exports.staffCreate = onCall(async (req) => {
   const me = await owner(req);
   const email = String(req.data?.email ?? '').trim().toLowerCase();
   const name = String(req.data?.name ?? '').trim();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.endsWith('@phone.feedtech.app')) {
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.endsWith('@phone.feedtech.invalid')) {
     throw new HttpsError('invalid-argument', 'email');
   }
   if (name.length < 2 || name.length > 60) throw new HttpsError('invalid-argument', 'name');

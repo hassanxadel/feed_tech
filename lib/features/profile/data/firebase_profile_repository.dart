@@ -20,7 +20,8 @@ import 'package:feedtech/core/env/feature_flags.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 
-String loginName(String e164) => '${e164.substring(1)}@phone.feedtech.app';
+/// Nobody can own a `.invalid` domain (RFC 2606), so a password reset for this name can reach no one.
+String loginName(String e164) => '${e164.substring(1)}@phone.feedtech.invalid';
 
 class FirebaseAuthRepository implements AuthRepository {
   final _auth = FirebaseAuth.instance;

@@ -80,6 +80,9 @@ never send it by chat or e-mail, and delete it when you are done.
 
 Later, without the key (Blaze): the owner manages the head manager in **المشرفون** (add, disable, temporary
 password). With the key: `node admins.mjs reset|disable|enable --email …` and `node admins.mjs list`.
+Accounts made before December 8, 2026 have login names that end in `@phone.feedtech.app`, a domain that is not ours. Deploy
+the rules and the app first, then run `node admins.mjs move-logins` once per project (`--prod` for production). The
+accounts keep their PIN and data, and sign in again.
 A forgotten owner password: `node admins.mjs reset --email <owner e-mail>` with a new key.
 
 ## 4. Stronger sign-in (recommended)
