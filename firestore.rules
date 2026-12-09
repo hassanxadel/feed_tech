@@ -43,6 +43,10 @@ service cloud.firestore {
       return request.auth.token.email.matches('[0-9]+@phone[.]feedtech[.]invalid')
         && phone == '+' + request.auth.token.email.split('@')[0];
     }
+    // The number in my contact record: my sign-in phone, the only one the rules let me store there.
+    function isMyContact(phone) {
+      return phone == get(/databases/$(database)/documents/users/$(me())/private/contact).data.phone;
+    }
 
     // ── FeedTech staff (admin dashboard, lib/admin) ─────────────────────────────────────────────
     // The role is a custom claim on the sign-in, set only by tool/admins.mjs or the staff Cloud Functions
@@ -429,10 +433,11 @@ service cloud.firestore {
         || (resource.data.status == 'confirmed' && request.resource.data.status == 'delivered')
         || (resource.data.status in ['new', 'confirmed'] && request.resource.data.status == 'cancelled'));
 
-      // Each side's phone (its own sign-in phone), readable by the other side only once the seller has confirmed.
+      // Each side's phone (from its own contact record), readable by the other side only once the seller has confirmed.
       match /contacts/{uid} {
         allow create, update: if signedIn() && me() == uid && isParty(orderAfter(id))
-          && request.resource.data.keys().hasOnly(['phone']) && isMyPhone(request.resource.data.phone);
+          && request.resource.data.keys().hasOnly(['phone'])
+          && (isMyPhone(request.resource.data.phone) || isMyContact(request.resource.data.phone));
         allow delete: if signedIn() && me() == uid; // account deletion
         allow read: if signedIn() && isParty(order(id))
           && order(id).status in ['confirmed', 'delivered'];

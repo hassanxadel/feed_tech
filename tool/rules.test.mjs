@@ -394,6 +394,25 @@ function move(db, by, orderId, status, { notify = true, phone } = {}) {
   return b.commit();
 }
 
+test("an order's contact card takes the account's own contact record, and no other number", async () => {
+  const record = (phone) => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), `users/${U1}/private/contact`), { phone }));
+  const d = await openDeal(phoneSeller, U2);
+  await respond(phoneUser, U1, d, 'accept');
+  const o = id('orderC');
+  await placeOrder(phoneUser, d, o);
+  const card = (phone) => setDoc(doc(phoneUser, `orders/${o}/contacts/${U1}`), { phone });
+  await record('+201325727681'); // demo accounts (tool/seed-demo-prod.mjs): only the Admin SDK can store another number
+  try {
+    await assertSucceeds(card('+201325727681'));
+    await assertSucceeds(card('+201000000901')); // the sign-in phone, as older app versions send it
+    await assertFails(card('+201099999999'));
+    await assertFails(card('+201000000902')); // the other side's
+  } finally {
+    await record('+201000000901');
+  }
+  await assertFails(card('+201325727681'));
+});
+
 describe('a deal is exactly what both sides agreed to', () => {
   const buyer = phoneUser, seller = phoneSeller;
   const touch = (db, key, d) => updateDoc(doc(db, `negotiations/${key}`), { ...d, updatedAt: serverTimestamp() });

@@ -157,9 +157,13 @@ class FirebaseDealRepository implements DealRepository {
     await b.commit();
   }
 
+  /// The number the other side gets: the one in this account's contact record, saved at sign-up.
+  Future<String> _myContact() async =>
+      (await db.doc('users/$authUid/private/contact').get()).data()?['phone'] as String? ?? Me.phone;
+
   @override
   Future<String> placeOrder(Deal d, {required String payment, required DateTime deliveryDate, required String place}) async {
-    final ref = _orders.doc();
+    final ref = _orders.doc(), phone = await _myContact();
     final b = db.batch()
       ..set(ref, {
         'negotiationId': d.id,
@@ -182,7 +186,7 @@ class FirebaseDealRepository implements DealRepository {
       })
       ..update(_deals.doc(d.id), {'orderId': ref.id, 'updatedAt': FieldValue.serverTimestamp()})
       // Each side's phone is shown to the other only after the seller confirms (see firestore.rules).
-      ..set(ref.collection('contacts').doc(authUid), {'phone': Me.phone});
+      ..set(ref.collection('contacts').doc(authUid), {'phone': phone});
     _tell(b, '${ref.id}_new', 'order-new', 'order', ref.id,
         buyer: (d.buyerId, d.buyerCompany), seller: (d.sellerId, d.sellerCompany), materialId: d.materialId, price: d.price, qty: d.qty);
     await b.commit();
@@ -201,7 +205,7 @@ class FirebaseDealRepository implements DealRepository {
     final ref = _orders.doc(o.id);
     // updatedBy: who moved it, for the other side's notification.
     final b = db.batch()..update(ref, {'status': to, 'updatedBy': authUid, 'updatedAt': FieldValue.serverTimestamp()});
-    if (to == 'confirmed') b.set(ref.collection('contacts').doc(authUid), {'phone': Me.phone});
+    if (to == 'confirmed') b.set(ref.collection('contacts').doc(authUid), {'phone': await _myContact()});
     _tell(b, '${o.id}_$to', 'order-$to', 'order', o.id,
         buyer: (o.buyerId, o.buyerCompany), seller: (o.sellerId, o.sellerCompany), materialId: o.materialId, price: o.price, qty: o.qty);
     await b.commit();
