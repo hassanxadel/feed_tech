@@ -21,7 +21,6 @@ import 'package:feedtech/admin/pages/verification.dart';
 import 'package:feedtech/admin/stats.dart';
 import 'package:feedtech/admin/ui.dart';
 import 'package:feedtech/core/widgets/app_logo.dart';
-import 'package:feedtech/core/env/app_env.dart' show AppEnv;
 import 'package:feedtech/core/env/feature_flags.dart';
 
 class AdminApp extends StatelessWidget {
@@ -184,7 +183,6 @@ class _SignInState extends State<_SignIn> {
         const SizedBox(height: 12),
         Text('لوحة تحكم فيد تك', style: tt(context).headlineSmall, textAlign: TextAlign.center),
         Text('للإدارة فقط', style: tt(context).bodySmall, textAlign: TextAlign.center),
-        if (!AppEnv.isProd) ...[const SizedBox(height: 8), const Center(child: Tag.gold('بيئة الاختبار'))],
         const SizedBox(height: 20),
         ValueListenableBuilder(
           valueListenable: _notice,
@@ -537,11 +535,6 @@ class _Sidebar extends StatelessWidget {
                     ),
               ]),
             ),
-            if (!AppEnv.isProd)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Tag.gold('بيئة الاختبار: بيانات تجريبية', icon: Symbols.science_rounded),
-              ),
           ]),
         ),
       );

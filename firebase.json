@@ -58,18 +58,18 @@
     "platforms": {
       "android": {
         "default": {
-          "projectId": "feedtech-fabe2",
-          "appId": "1:1093508744862:android:a9d475af073f08b9e4dd8f",
-          "fileOutput": "android/app/src/dev/google-services.json"
+          "projectId": "feedtech-prod",
+          "appId": "1:46602944359:android:82d501c1ae7483fa90f9c2",
+          "fileOutput": "android/app/google-services.json"
         }
       },
       "dart": {
         "lib/firebase_options.dart": {
-          "projectId": "feedtech-fabe2",
+          "projectId": "feedtech-prod",
           "configurations": {
-            "android": "1:1093508744862:android:a9d475af073f08b9e4dd8f",
-            "ios": "1:1093508744862:ios:de07497c05f4023be4dd8f",
-            "web": "1:1093508744862:web:1ad84d37ddc2b7a5e4dd8f"
+            "android": "1:46602944359:android:82d501c1ae7483fa90f9c2",
+            "ios": "1:46602944359:ios:608be144368913f690f9c2",
+            "web": "1:46602944359:web:963581c76a58e01190f9c2"
           }
         }
       }

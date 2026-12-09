@@ -13,8 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
-import 'package:feedtech/firebase_options.dart' as test;
-import 'package:feedtech/firebase_options_prod.dart' as prod;
+import 'package:feedtech/firebase_options.dart';
 import 'package:feedtech/app/auth_gate.dart';
 import 'package:feedtech/app/di.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
@@ -30,8 +29,7 @@ const _recaptchaKey = String.fromEnvironment('RECAPTCHA_KEY');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-      options: AppEnv.isProd ? prod.DefaultFirebaseOptions.currentPlatform : test.DefaultFirebaseOptions.currentPlatform);
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   if (_emulator) {
     await FirebaseAuth.instance.useAuthEmulator('localhost', 9099);
     // Keep no saved sign-in: a release web build checks a saved one while starting, before the emulator is

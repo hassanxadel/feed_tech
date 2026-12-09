@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { forPeople, fromFlutter, fromInstrumentation, junit, summary, tally } from './report.mjs';
 
-const APP = 'com.feedtech.app.dev', PROJECT = 'feedtech-fabe2'; // the test app and its Firebase project
+const APP = 'com.feedtech.app', PROJECT = 'feedtech-prod'; // the app, and its project id on the local emulators
 const RUNNER = `${APP}.test/androidx.test.runner.AndroidJUnitRunner`;
 const PERMISSIONS = ['CAMERA', 'READ_MEDIA_IMAGES', 'READ_EXTERNAL_STORAGE', 'POST_NOTIFICATIONS'];
 const ANIMATIONS = ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'];
@@ -33,8 +33,8 @@ const casesDoc = inProject ? join(base, 'docs', 'TEST_CASES.md') : join(base, 'T
 const documented = (type) => [...new Set(readFileSync(casesDoc, 'utf8')
   .match(new RegExp(`TC-${{ unit: 'UNIT', widget: 'WIDGET', integration: 'INT' }[type]}-\\d+`, 'g')))].sort();
 const apks = inProject
-  ? ['build/app/outputs/apk/dev/debug/app-dev-debug.apk', 'build/app/outputs/apk/androidTest/dev/debug/app-dev-debug-androidTest.apk'].map((p) => join(base, p))
-  : ['app-dev-debug.apk', 'app-dev-debug-androidTest.apk'].map((p) => join(base, 'apk', p));
+  ? ['build/app/outputs/apk/debug/app-debug.apk', 'build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk'].map((p) => join(base, p))
+  : ['app-debug.apk', 'app-debug-androidTest.apk'].map((p) => join(base, 'apk', p));
 
 class Stop extends Error {} // a problem to show as one clear sentence, without a stack trace
 const say = (text = '') => console.log(text);
@@ -152,9 +152,9 @@ async function buildApks(t, out) {
   say('\nBuilding the app and test APKs (the first time takes several minutes)…');
   const log = join(out, 'build.log');
   // In a fresh clone this also makes android/gradlew, which is not in Git.
-  const ready = await run(t.flutter, ['build', 'apk', '--config-only', '--debug', '--flavor', 'dev'], { log });
+  const ready = await run(t.flutter, ['build', 'apk', '--config-only', '--debug'], { log });
   const gradle = join(base, 'android', win ? 'gradlew.bat' : 'gradlew');
-  const r = ready.code ? ready : await run(win ? gradle : 'bash', [...(win ? [] : [gradle]), 'app:assembleDevDebug', 'app:assembleDevDebugAndroidTest',
+  const r = ready.code ? ready : await run(win ? gradle : 'bash', [...(win ? [] : [gradle]), 'app:assembleDebug', 'app:assembleDebugAndroidTest',
     `-Ptarget=${join(base, 'integration_test', 'app_test.dart')}`, '--console=plain', '--no-daemon'], { cwd: join(base, 'android'), log });
   if (r.code || !apks.every(existsSync)) throw new Stop(`The APKs could not be built. See ${log}\n${r.text.slice(-1500)}`);
 }

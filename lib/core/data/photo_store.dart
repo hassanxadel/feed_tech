@@ -32,7 +32,7 @@ Future<String> savePhoto(Uint8List bytes, {bool logo = false}) async {
     await _photo(id).set(data);
   } on FirebaseException catch (e) {
     if (e.code != 'permission-denied') rethrow;
-    // The test project's older rules cannot replace a photo, only delete and create it.
+    // Rules deployed before photo updates were allowed can only delete and create it.
     await _photo(id).delete();
     await _photo(id).set(data);
   }

@@ -11,18 +11,14 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 
 import 'package:feedtech/admin/shell.dart';
-import 'package:feedtech/firebase_options.dart' as test;
-import 'package:feedtech/firebase_options_prod.dart' as prod;
-import 'package:feedtech/core/env/app_env.dart' show AppEnv;
+import 'package:feedtech/firebase_options.dart';
 
 const _emulator = bool.fromEnvironment('EMULATOR');
 const _recaptchaKey = String.fromEnvironment('RECAPTCHA_KEY');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-      options:
-          AppEnv.isProd ? prod.DefaultFirebaseOptions.currentPlatform : test.DefaultFirebaseOptions.currentPlatform);
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   if (_emulator) {
     await FirebaseAuth.instance.useAuthEmulator('localhost', 9099);
     FirebaseFirestore.instance.useFirestoreEmulator('localhost', 8085);

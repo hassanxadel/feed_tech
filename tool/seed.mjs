@@ -4,15 +4,12 @@
 // subscriptions, businesses waiting for verification (with sample papers on the Storage emulator), past
 // decisions in the activity log, and the monthly fee (settings/app).
 //
-//   cd tool && npm install && node seed.mjs              (the live project)
-//   cd tool && node seed.mjs --emulator                 (local emulators: firebase emulators:start)
-//   cd tool && node seed.mjs --prod                     (PRODUCTION: only the catalogue and home banners,
+//   cd tool && npm install && node seed.mjs --emulator  (local emulators: firebase emulators:start)
+//   cd tool && node seed.mjs                            (PRODUCTION: only the catalogue and home banners,
 //                                                        no demo data; see docs/PRODUCTION.md)
 //
-// Live project: first create both test accounts in the app (phone 01000000001 = buyer, 01000000002 =
-// seller, PIN 123456) and finish sign-up. The emulator run creates them itself.
-//
-// Emulator only: also creates two dashboard accounts (tool/admins.mjs), test passwords below (EMU_STAFF).
+// Emulator: also creates both test accounts (phone 01000000001 = buyer, 01000000002 = seller, PIN 123456)
+// and two dashboard accounts (tool/admins.mjs), test passwords below (EMU_STAFF).
 //
 // Only demo data is replaced (the seller_/buyer_/member_ companies and the two test accounts, and everything
 // between them, plus subscriptions and log entries written by this script). Real users' profiles, ads, requests and deals are kept and moved to the new product ids.
@@ -34,7 +31,7 @@ import { DAY, P, dayKey, dayStart, daysAhead, govOf, hoursAgo, now, pick, places
 
 const here = dirname(fileURLToPath(import.meta.url));
 const EMU = process.argv.includes('--emulator');
-const PROD = process.argv.includes('--prod');
+const PROD = !EMU; // demo data only ever goes to the local emulators
 const BUYER_PHONE = '+201000000001';
 const SELLER_PHONE = '+201000000002';
 const TEST_PIN = '123456';
@@ -47,11 +44,10 @@ const EMU_STAFF = [
 ];
 const FEE = 1800; // the monthly subscription fee (EGP) until the owner changes it in the dashboard
 
-// ── Firebase (web config read from lib/firebase_options.dart, or firebase_options_prod.dart) ──
-if (PROD && EMU) throw new Error('Use --prod or --emulator, not both.');
-const opts = readFileSync(join(root, PROD ? 'lib/firebase_options_prod.dart' : 'lib/firebase_options.dart'), 'utf8');
+// ── Firebase (web config read from lib/firebase_options.dart) ──
+const opts = readFileSync(join(root, 'lib/firebase_options.dart'), 'utf8');
 if (!opts.includes('FirebaseOptions web')) {
-  throw new Error('lib/firebase_options_prod.dart is still the placeholder. Run flutterfire configure first (docs/PRODUCTION.md).');
+  throw new Error('lib/firebase_options.dart has no web config. Run flutterfire configure first (docs/PRODUCTION.md).');
 }
 const web = opts.slice(opts.indexOf('FirebaseOptions web'));
 const val = (k) => web.match(new RegExp(`${k}: '([^']+)'`))[1];
@@ -528,32 +524,20 @@ async function uploadPapers() {
   return papersOnFile.length;
 }
 
-/** The two test accounts' uids: created on the emulator, or found by the phone saved at sign-up. */
+/** The two test accounts' uids, created on the emulator. */
 async function testAccounts() {
-  if (EMU) {
-    const uid = async (phone) => {
-      try { return (await createUserWithEmailAndPassword(auth, loginName(phone), TEST_PIN)).user.uid; } catch {
-        return (await signInWithEmailAndPassword(auth, loginName(phone), TEST_PIN)).user.uid;
-      }
-    };
-    const found = { [BUYER_PHONE]: await uid(BUYER_PHONE), [SELLER_PHONE]: await uid(SELLER_PHONE) };
-    await signOut(auth);
-    return found;
-  }
-  const found = {};
-  for (const u of (await getDocs(collection(db, 'users'))).docs) {
-    const phone = (await getDoc(doc(db, `users/${u.id}/private/contact`))).data()?.phone;
-    if (phone === BUYER_PHONE || phone === SELLER_PHONE) found[phone] = u.id;
-  }
-  for (const phone of [BUYER_PHONE, SELLER_PHONE]) {
-    if (!found[phone]) throw new Error(`No account for ${phone} yet. Create it in the app (PIN ${TEST_PIN}) and finish sign-up, then run again.`);
-  }
+  const uid = async (phone) => {
+    try { return (await createUserWithEmailAndPassword(auth, loginName(phone), TEST_PIN)).user.uid; } catch {
+      return (await signInWithEmailAndPassword(auth, loginName(phone), TEST_PIN)).user.uid;
+    }
+  };
+  const found = { [BUYER_PHONE]: await uid(BUYER_PHONE), [SELLER_PHONE]: await uid(SELLER_PHONE) };
+  await signOut(auth);
   return found;
 }
 
 // ── Run ─────────────────────────────────────────────────────────────────────
-console.log(EMU ? 'Seeding the local emulators'
-  : PROD ? `PRODUCTION project ${PROJECT}: catalogue and banners only` : `Seeding the LIVE test project ${PROJECT}`);
+console.log(EMU ? 'Seeding the local emulators' : `PRODUCTION project ${PROJECT}: catalogue and banners only`);
 const accounts = EMU ? await testAccounts() : null;
 const seeder = (await signInAnonymously(auth)).user.uid;
 console.log('1/4 Opening a temporary write window for this script…');
@@ -592,7 +576,7 @@ try {
     await commitAll(ops);
     console.log(`3/4 ${products.length} products and 3 banners written`);
   } else {
-    const found = accounts ?? await testAccounts();
+    const found = accounts;
     const demo = new Set([found[BUYER_PHONE], found[SELLER_PHONE], ...sellers.map((s) => s.id), ...buyers.map((b) => b.id)]);
     console.log('2/4 Removing old demo data, keeping real users…');
     await cleanUp(demo);
@@ -603,8 +587,7 @@ try {
     await commitAll(ops);
     console.log(`   ${products.length} products, ${stats.ads} ads, ${stats.history} price updates, ${sellers.length} sellers, ${buyers.length} factories, `
       + `${members.length} other businesses + 2 test accounts, ${stats.pastOrders} past orders, ${stats.subs} subscriptions`);
-    if (EMU) console.log(`   sample papers for ${await uploadPapers()} businesses on the Storage emulator`);
-    else console.log('   (papers: no files on the live project; Storage needs the Blaze plan, see docs/ADMIN.md)');
+    console.log(`   sample papers for ${await uploadPapers()} businesses on the Storage emulator`);
   }
 } finally {
   console.log('4/4 Restoring the real security rules…');

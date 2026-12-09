@@ -1,6 +1,6 @@
 // Security-rules tests: what an app user, the head manager, the owner, a disabled manager and a suspended
 // business can and cannot do when they call Firestore / Storage directly, and the server-side form checks.
-//   firebase emulators:start --only auth,firestore,storage --project feedtech-fabe2
+//   firebase emulators:start --only auth,firestore,storage --project feedtech-prod
 //   cd tool && npm run test:rules
 // Uses its own document ids and removes them afterwards, so it can run next to seeded emulator data.
 import assert from 'node:assert/strict';
@@ -19,7 +19,7 @@ const U1 = id('user'), U2 = id('pending'), SUS = id('suspended'), OWNER = id('ow
 const FAKE = id('fakeowner'); // has the claim but no staff profile
 
 const env = await initializeTestEnvironment({
-  projectId: 'feedtech-fabe2',
+  projectId: 'feedtech-prod',
   firestore: { host: '127.0.0.1', port: 8085, rules: readFileSync('../firestore.rules', 'utf8') },
   storage: { host: '127.0.0.1', port: 9199, rules: readFileSync('../storage.rules', 'utf8') },
 });

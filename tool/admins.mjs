@@ -13,7 +13,7 @@
 //   node admins.mjs list
 //   node admins.mjs move-logins      app users (not staff) whose hidden login name has the old ending get the new one
 //
-// --project <id>  default: the test project (lib/firebase_options.dart); --prod: lib/firebase_options_prod.dart
+// --project <id>  default: the project in lib/firebase_options.dart (production)
 // --emulator      the local emulators (no key needed). Only there: --password <p> sets a known test password and
 //                 --keep-password skips the first-login password change.
 import { randomInt } from 'node:crypto';
@@ -33,9 +33,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const EMU = flag('emulator');
 const project = opt('project')
-  ?? readFileSync(join(root, flag('prod') ? 'lib/firebase_options_prod.dart' : 'lib/firebase_options.dart'), 'utf8')
+  ?? readFileSync(join(root, 'lib/firebase_options.dart'), 'utf8')
     .match(/projectId: '([^']+)'/)?.[1];
-if (!project) fail('No project id. Pass --project <id> (or run flutterfire configure first for --prod).');
+if (!project) fail('No project id. Pass --project <id> (or run flutterfire configure first).');
 if (EMU) {
   process.env.FIREBASE_AUTH_EMULATOR_HOST ??= '127.0.0.1:9099';
   process.env.FIRESTORE_EMULATOR_HOST ??= '127.0.0.1:8085';

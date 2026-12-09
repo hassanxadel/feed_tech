@@ -1,16 +1,8 @@
 {
-  "projects": {},
+  "projects": {
+    "default": "feedtech-prod"
+  },
   "targets": {
-    "feedtech-fabe2": {
-      "hosting": {
-        "app": [
-          "feedtech-fabe2"
-        ],
-        "admin": [
-          "feedtech-admin-test"
-        ]
-      }
-    },
     "feedtech-prod": {
       "hosting": {
         "app": [

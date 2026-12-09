@@ -57,8 +57,9 @@ Each run makes a folder such as `test_results/2026-12-06_11-00/`:
 
 ## What the script does
 
-- It finds the phone, wakes it, switches animations off, installs the test app (`com.feedtech.app.dev`, next to the
-  real one), clears its data and grants its permissions. At the end it puts the phone's settings back.
+- It finds the phone, wakes it, switches animations off, installs a debug build of the app (`com.feedtech.app`),
+  clears its data and grants its permissions. At the end it puts the phone's settings back. On a phone that has the
+  store app, that build replaces it and its sign-in is lost: use an Android Studio emulator or a spare phone.
 - It starts its own Firebase emulators with the product list in `seed.json`, and stops them at the end. They use other
   ports than usual (`firebase.test.json`), so emulators you already have open are left alone. No live data is touched.
 - It runs the tests on the phone with `adb shell am instrument`. In the project, the unit and widget tests run on the

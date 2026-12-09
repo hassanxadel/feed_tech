@@ -6,7 +6,7 @@ import org.junit.Rule;
 import org.junit.runner.RunWith;
 
 // Runs the Dart integration tests (integration_test/app_test.dart) as Android instrumentation tests:
-//   adb shell am instrument -w -r com.feedtech.app.dev.test/androidx.test.runner.AndroidJUnitRunner
+//   adb shell am instrument -w -r com.feedtech.app.test/androidx.test.runner.AndroidJUnitRunner
 // Each Dart test is reported as one JUnit test. See test_automation/README.md.
 @RunWith(FlutterTestRunner.class)
 public class MainActivityTest {

@@ -4,8 +4,7 @@ import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
 
-/// The TEST Firebase project (feedtech-fabe2): Android `com.feedtech.app.dev`, iOS `com.feedtech.app`, web.
-/// Production uses lib/firebase_options_prod.dart (see docs/PRODUCTION.md).
+/// Default [FirebaseOptions] for use with your Firebase apps.
 ///
 /// Example:
 /// ```dart
@@ -48,29 +47,30 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'AIzaSyB7qHO9lClP1i3AFlzrHjgguG4imRo7HdY',
-    appId: '1:1093508744862:web:1ad84d37ddc2b7a5e4dd8f',
-    messagingSenderId: '1093508744862',
-    projectId: 'feedtech-fabe2',
-    authDomain: 'feedtech-fabe2.firebaseapp.com',
-    storageBucket: 'feedtech-fabe2.firebasestorage.app',
-    measurementId: 'G-WDNN4V1K0V',
+    apiKey: 'AIzaSyAhWHmqK-AyJzxhHFbrtWpWHY5KKg3QUns',
+    appId: '1:46602944359:web:963581c76a58e01190f9c2',
+    messagingSenderId: '46602944359',
+    projectId: 'feedtech-prod',
+    authDomain: 'feedtech-prod.firebaseapp.com',
+    storageBucket: 'feedtech-prod.firebasestorage.app',
+    measurementId: 'G-5QRQQ73LWB',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyBGIJcrBbi_lYKc6cq_A87OloTkR4IuDmY',
-    appId: '1:1093508744862:android:a9d475af073f08b9e4dd8f',
-    messagingSenderId: '1093508744862',
-    projectId: 'feedtech-fabe2',
-    storageBucket: 'feedtech-fabe2.firebasestorage.app',
+    apiKey: 'AIzaSyC3LwbQqxrjOpdwG5GKiVUXmPYkG5ag4tQ',
+    appId: '1:46602944359:android:82d501c1ae7483fa90f9c2',
+    messagingSenderId: '46602944359',
+    projectId: 'feedtech-prod',
+    storageBucket: 'feedtech-prod.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyB6O3k6JDNHMlbhZqm4iL_O3eLo4gOOyWM',
-    appId: '1:1093508744862:ios:de07497c05f4023be4dd8f',
-    messagingSenderId: '1093508744862',
-    projectId: 'feedtech-fabe2',
-    storageBucket: 'feedtech-fabe2.firebasestorage.app',
+    apiKey: 'AIzaSyBIlAd-2uj1AWBHLYXwxUQc2ZzOaKffWGk',
+    appId: '1:46602944359:ios:608be144368913f690f9c2',
+    messagingSenderId: '46602944359',
+    projectId: 'feedtech-prod',
+    storageBucket: 'feedtech-prod.firebasestorage.app',
+    iosClientId: '46602944359-0u53ekfr4nkd2sdc1beo8gniav9n9nop.apps.googleusercontent.com',
     iosBundleId: 'com.feedtech.app',
   );
 }

@@ -18,9 +18,9 @@ export const opt = (k) => { const i = args.indexOf(`--${k}`); return i < 0 ? und
 export const flag = (k) => args.includes(`--${k}`);
 export const fail = (msg) => { console.error(`\n✗ ${msg}\n`); process.exit(1); };
 
-// Only ever the production project: the test project has its own demo data (seed.mjs).
-const project = readFileSync(join(root, 'lib/firebase_options_prod.dart'), 'utf8').match(/projectId: '([^']+)'/)?.[1];
-if (!project) fail('No project id in lib/firebase_options_prod.dart.');
+// The production project, the one in lib/firebase_options.dart.
+const project = readFileSync(join(root, 'lib/firebase_options.dart'), 'utf8').match(/projectId: '([^']+)'/)?.[1];
+if (!project) fail('No project id in lib/firebase_options.dart.');
 const EMU = flag('emulator');
 if (EMU) {
   process.env.FIREBASE_AUTH_EMULATOR_HOST ??= '127.0.0.1:9099';

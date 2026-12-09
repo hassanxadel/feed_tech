@@ -44,21 +44,7 @@ android {
         versionName = flutter.versionName
         // Integration tests run as Android instrumentation tests (adb shell am instrument), see test_automation/.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    // dev → the test Firebase project (dummy data), installable next to the real app.
-    // prod → the production Firebase project (real users). Build with `--flavor prod`.
-    flavorDimensions = ["env"]
-    productFlavors {
-        dev {
-            dimension = "env"
-            applicationIdSuffix = ".dev"
-            resValue "string", "app_name", "فيد تك تجربة"
-        }
-        prod {
-            dimension = "env"
-            resValue "string", "app_name", "فيد تك"
-        }
+        resValue "string", "app_name", "فيد تك"
     }
 
     signingConfigs {

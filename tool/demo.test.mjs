@@ -3,7 +3,7 @@
 //   cd tool && npm run test:demo
 // 1. The app could have written every document itself: they are replayed through firestore.rules in the app's order.
 // 2. seed → seed again → cleanup removes the demo and nothing else.
-// It empties the emulator's feedtech-prod data first (the test project's emulator data is separate).
+// It empties the emulator's data first, so seed the emulators again afterwards (seed.mjs --emulator).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

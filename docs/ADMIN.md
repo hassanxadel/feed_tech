@@ -3,10 +3,10 @@
 A separate web app for the business owner and the head manager. It does not live inside the customer app: app
 users never see it, and the database refuses its data to them.
 
-| | Test project | Production |
-|---|---|---|
-| Dashboard | https://feedtech-admin-test.web.app | https://feedtech-prod-admin.web.app |
-| Customer app | https://feedtech-fabe2.web.app | store apps + https://feedtech-prod.web.app |
+| | |
+|---|---|
+| Dashboard | https://feedtech-prod-admin.web.app |
+| Customer app | store apps + https://feedtech-prod.web.app |
 
 Code: `lib/admin/` (entry `lib/admin/main.dart`, pages in `lib/admin/pages/`). Numbers: `lib/admin/stats.dart`,
 unit-tested in `test/unit/admin_stats_test.dart`. Rules: `firestore.rules`, `storage.rules`, tested in `tool/rules.test.mjs`.
@@ -41,16 +41,16 @@ Spark", says how to turn them on):
 - **Staff accounts from the dashboard**: adding or disabling the head manager and temporary passwords are Cloud
   Functions. The script in step 3 does the same without them.
 
-## 2. After upgrading to Blaze (once per project)
+## 2. After upgrading to Blaze
 1. Firebase console → **Storage** → Get started → production mode → location `europe-west1` (or the closest).
 2. Deploy the Storage rules and the functions:
    ```
-   firebase deploy --only storage,functions --project feedtech-fabe2
+   firebase deploy --only storage,functions --project feedtech-prod
    ```
 3. Let the dashboard show the photos (CORS). In Google Cloud Shell (console.cloud.google.com, the `>_` icon), upload
    `storage.cors.json` and run:
    ```
-   gcloud storage buckets update gs://feedtech-fabe2.firebasestorage.app --cors-file=storage.cors.json
+   gcloud storage buckets update gs://feedtech-prod.firebasestorage.app --cors-file=storage.cors.json
    ```
    Without it the dashboard still opens each paper with "فتح بالحجم الكامل".
 
@@ -81,7 +81,7 @@ never send it by chat or e-mail, and delete it when you are done.
 Later, without the key (Blaze): the owner manages the head manager in **المشرفون** (add, disable, temporary
 password). With the key: `node admins.mjs reset|disable|enable --email …` and `node admins.mjs list`.
 Accounts made before December 8, 2026 have login names that end in `@phone.feedtech.app`, a domain that is not ours. Deploy
-the rules and the app first, then run `node admins.mjs move-logins` once per project (`--prod` for production). The
+the rules and the app first, then run `node admins.mjs move-logins` once. The
 accounts keep their PIN and data, and sign in again.
 A forgotten owner password: `node admins.mjs reset --email <owner e-mail>` with a new key.
 
@@ -94,24 +94,16 @@ A forgotten owner password: `node admins.mjs reset --email <owner e-mail>` with 
 - **Lock the console**: only the owner should be an Owner/Editor of the Firebase project itself.
 
 ## 5. App Check for the dashboard
-In the reCAPTCHA v3 key used by the web app, add `feedtech-admin-test.web.app` and `feedtech-prod-admin.web.app`
+In the reCAPTCHA v3 key used by the web app, add `feedtech-prod-admin.web.app`
 to its domains, then build with `--dart-define=RECAPTCHA_KEY=<site key>` (step 6).
 
 ## 6. Build and deploy the dashboard
 ```
 flutter build web --release --pwa-strategy=none -t lib/admin/main.dart -o build/admin
-firebase deploy --only hosting:admin --project feedtech-fabe2
-```
-The customer app is the `app` target (`firebase deploy --only hosting:app`). Both targets are in `.firebaserc`.
-
-## 7. Production
-The sites and their targets exist (`.firebaserc`).
-```
-flutter build web --release --pwa-strategy=none --dart-define=ENV=prod -t lib/admin/main.dart -o build/admin
 firebase deploy --only hosting:admin,firestore:rules,firestore:indexes --project feedtech-prod
 ```
-Then step 3 with a key of the production project and `node admins.mjs create --prod …`. After moving to Blaze, deploy
-`storage,functions` too and repeat step 2.3 for the production bucket ([PRODUCTION.md](PRODUCTION.md), "Running on Spark").
+The customer app is the `app` target (`firebase deploy --only hosting:app`). Both targets are in `.firebaserc`.
+After moving to Blaze, deploy `storage,functions` too and repeat step 2.3 ([PRODUCTION.md](PRODUCTION.md), "Running on Spark").
 
 ## How the numbers are counted
 - **Active subscribers**: businesses with a subscription running now (not cancelled).
@@ -147,7 +139,7 @@ decision writes both documents and the log entry in one batch, and the rules che
 ## Testing locally (no live data)
 Needs JDK 21 (`$env:JAVA_HOME = "C:\Program Files\Java\jdk-21"`). The first command keeps running, so use a second terminal for the rest.
 ```
-firebase emulators:start --only auth,firestore,storage,functions --project feedtech-fabe2
+firebase emulators:start --only auth,firestore,storage,functions --project feedtech-prod
 cd tool
 npm install
 node seed.mjs --emulator

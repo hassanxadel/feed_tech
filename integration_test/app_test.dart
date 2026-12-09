@@ -2,7 +2,7 @@
 // them all; each test makes and deletes its own data, so they pass in any order and can be run again.
 //
 // The full workflows run against the Firebase emulators (never live data):
-//   flutter test integration_test/app_test.dart --flavor dev -d <device>
+//   flutter test integration_test/app_test.dart -d <device>
 //   or test_automation/run_tests.ps1 / run_tests.sh, which also start the emulators and collect the logs.
 //
 // The unit and widget tests normally run on the computer (flutter test). They are here too for the test package,

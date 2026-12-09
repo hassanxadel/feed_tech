@@ -8,7 +8,7 @@
 
 <p dir="rtl">سوق خامات الأعلاف في مكان واحد: أسعار اليوم، والعروض، والطلبيات.</p>
 
-[Live app](https://feedtech-prod.web.app) · [Demo with test data](https://feedtech-fabe2.web.app) · [Screenshots](#screenshots) · [Getting started](#getting-started) · [Deployment](#deployment)
+[Live app](https://feedtech-prod.web.app) · [Screenshots](#screenshots) · [Getting started](#getting-started) · [Deployment](#deployment)
 
 </div>
 
@@ -210,25 +210,17 @@ flutter pub get
 
 ### 3. Run the app
 
-Connected to the team's online **test** project:
+Connected to the live **production** project, with real users' data:
 
 ```
-flutter run --flavor dev
+flutter run
 ```
 
 ```
 flutter run -d chrome
 ```
 
-Test accounts, full of demo data:
-
-| | Phone | PIN |
-|---|---|---|
-| Buyer (a factory) | `01000000001` | `123456` |
-| Seller (a supplier, verified) | `01000000002` | `123456` |
-
-Demo ads leave the market after 24 hours like real ones, so on the online test project they may be gone. The local
-emulators always start with fresh ones.
+To try things out without touching real data, use the local emulators (next step).
 
 ### 4. Run it on the local Firebase emulators
 
@@ -238,7 +230,7 @@ Nothing online is read or changed. Start the emulators (with JDK 21 in `JAVA_HOM
 cd functions
 npm install
 cd ..
-firebase emulators:start --only auth,firestore,storage,functions --project feedtech-fabe2
+firebase emulators:start --only auth,firestore,storage,functions --project feedtech-prod
 ```
 
 In a second terminal, fill them with demo data:
@@ -253,16 +245,23 @@ cd ..
 Then start the app in an Android emulator or in Chrome:
 
 ```
-flutter run --flavor dev --dart-define=EMULATOR=true
+flutter run --dart-define=EMULATOR=true
 ```
 
 ```
 flutter run -d chrome --dart-define=EMULATOR=true
 ```
 
+Test accounts, full of demo data:
+
+| | Phone | PIN |
+|---|---|---|
+| Buyer (a factory) | `01000000001` | `123456` |
+| Seller (a supplier, verified) | `01000000002` | `123456` |
+
 ### 5. Use your own Firebase project
 
-The repository holds the connection files of the team's projects: `lib/firebase_options*.dart`, `google-services.json`
+The repository holds the connection files of the team's project: `lib/firebase_options.dart`, `google-services.json`
 and `GoogleService-Info.plist`. They contain public identifiers that every installed app carries, not passwords; the
 security rules protect the data.
 
@@ -273,7 +272,7 @@ To connect your own project:
 2. Write its connection files:
    ```
    dart pub global activate flutterfire_cli
-   flutterfire configure --project=YOUR_PROJECT --out=lib/firebase_options.dart --platforms=android,ios,web --android-package-name=com.feedtech.app.dev --ios-bundle-id=com.feedtech.app --android-out=android/app/src/dev/google-services.json --ios-out=ios/Runner/GoogleService-Info.plist
+   flutterfire configure --project=YOUR_PROJECT --out=lib/firebase_options.dart --platforms=android,ios,web --android-package-name=com.feedtech.app --ios-bundle-id=com.feedtech.app --android-out=android/app/google-services.json --ios-out=ios/Runner/GoogleService-Info.plist
    ```
 3. Publish the rules and indexes:
    ```
@@ -317,42 +316,39 @@ type, the phone's own log, `junit.xml` for CI servers, and a screenshot of the p
 
 ## Deployment
 
-| | Test | Production |
-|---|---|---|
-| Firebase project | `feedtech-fabe2` | `feedtech-prod` |
-| App | https://feedtech-fabe2.web.app | https://feedtech-prod.web.app |
-| Admin dashboard | https://feedtech-admin-test.web.app | https://feedtech-prod-admin.web.app |
-| Android | `--flavor dev` | `--flavor prod` |
-| iOS and web | default | `--dart-define=ENV=prod` |
+| | |
+|---|---|
+| Firebase project | `feedtech-prod` |
+| App | https://feedtech-prod.web.app |
+| Admin dashboard | https://feedtech-prod-admin.web.app |
 
 **Firebase Hosting, rules and indexes** (after `firebase login`):
 
 ```
-flutter build web --release --pwa-strategy=none --dart-define=ENV=prod
-flutter build web --release --pwa-strategy=none --dart-define=ENV=prod -t lib/admin/main.dart -o build/admin
+flutter build web --release --pwa-strategy=none
+flutter build web --release --pwa-strategy=none -t lib/admin/main.dart -o build/admin
 firebase deploy --only hosting,firestore:rules,firestore:indexes --project feedtech-prod
 ```
 
-Keep `--pwa-strategy=none`: Flutter's own service worker kept showing old versions after an update. The two projects
-share this folder, so always pass `--project`.
+Keep `--pwa-strategy=none`: Flutter's own service worker kept showing old versions after an update.
 
 **Android.** Create an upload key and `android/key.properties` once ([docs/PRODUCTION.md](docs/PRODUCTION.md), part 6),
 raise the version in `pubspec.yaml`, then build the file for Google Play:
 
 ```
-flutter build appbundle --flavor prod --release
+flutter build appbundle --release
 ```
 
-It is saved as `build/app/outputs/bundle/prodRelease/app-prod-release.aab`. Without `key.properties` the build is signed
+It is saved as `build/app/outputs/bundle/release/app-release.aab`. Without `key.properties` the build is signed
 with the debug key: fine for testing, refused by Google Play.
 
 **iOS** (on a Mac). Choose your team in Xcode once, as described in the same part, then:
 
 ```
-flutter build ipa --release --dart-define=ENV=prod
+flutter build ipa --release
 ```
 
-**Cloud Functions and Storage** need the Blaze plan: `firebase deploy --only storage,functions --project <project>`.
+**Cloud Functions and Storage** need the Blaze plan: `firebase deploy --only storage,functions --project feedtech-prod`.
 What else to change then: [docs/PRODUCTION.md](docs/PRODUCTION.md), "Running on Spark".
 
 ## Project structure

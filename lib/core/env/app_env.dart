@@ -1,20 +1,15 @@
-// App-wide services: which Firebase project to use, connectivity, crash reporting and public links.
+// App-wide services: connectivity, crash reporting and public links.
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 
-/// Test or production data. Android builds pick it from the flavor (`--flavor prod`); iOS and web
-/// builds from `--dart-define=ENV=prod`. Everything else (and debug runs) uses the test project.
 class AppEnv {
-  static bool get isProd => appFlavor == 'prod' || const String.fromEnvironment('ENV') == 'prod';
-
-  /// Where the privacy policy and terms are published (the Firebase Hosting site of the same project).
+  /// Where the privacy policy and terms are published (the project's Firebase Hosting site).
   static String get webUrl =>
       const String.fromEnvironment('WEB_URL').isNotEmpty
           ? const String.fromEnvironment('WEB_URL')
-          : (isProd ? 'https://feedtech-prod.web.app' : 'https://feedtech-fabe2.web.app');
+          : 'https://feedtech-prod.web.app';
   static Uri get privacyUrl => Uri.parse('$webUrl/privacy.html');
   static Uri get termsUrl => Uri.parse('$webUrl/terms.html');
 }

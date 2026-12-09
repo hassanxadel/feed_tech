@@ -1,18 +1,17 @@
 # Going live: production Firebase, store builds, store forms
 
-| | Test (`feedtech-fabe2`) | Production (`feedtech-prod`) |
-|---|---|---|
-| Data | dummy data, test accounts | real users, and until the launch the demo data of step 8 |
-| App on the web | https://feedtech-fabe2.web.app | https://feedtech-prod.web.app |
-| Dashboard | https://feedtech-admin-test.web.app | https://feedtech-prod-admin.web.app |
-| Dart options | `lib/firebase_options.dart` | `lib/firebase_options_prod.dart` |
-| Android | `--flavor dev` (app "فيد تك تجربة", `com.feedtech.app.dev`) | `--flavor prod` (`com.feedtech.app`) |
-| iOS / web | default | `--dart-define=ENV=prod` |
+| | Production (`feedtech-prod`) |
+|---|---|
+| Data | real users, and until the launch the demo data of step 8 |
+| App on the web | https://feedtech-prod.web.app |
+| Dashboard | https://feedtech-prod-admin.web.app |
+| Dart options | `lib/firebase_options.dart` |
+| Android / iOS | `com.feedtech.app` |
 
-Always pass `--project` to the Firebase CLI: the two projects share one folder and no project is the default.
+It is the Firebase CLI's default project (`.firebaserc`); the commands below still name it with `--project`.
 
 ## Running on Spark
-Both projects are on Firebase's free Spark plan. It has no Cloud Functions and no Cloud Storage, so:
+The project is on Firebase's free Spark plan. It has no Cloud Functions and no Cloud Storage, so:
 
 | | On Spark (now) | On Blaze |
 |---|---|---|
@@ -22,8 +21,8 @@ Both projects are on Firebase's free Spark plan. It has no Cloud Functions and n
 | Subscriptions | `FeatureFlags.subscriptions` is off; nothing in the app is limited | Recorded in the dashboard, with a reminder before one ends |
 | Staff accounts | `FeatureFlags.staffFunctions` is off: use `tool/admins.mjs` ([ADMIN.md](ADMIN.md)) | Managed in the dashboard |
 
-The flags are in `lib/core/env/feature_flags.dart`. After moving a project to Blaze:
-1. Firebase console → Storage → Get started, then `firebase deploy --only storage,functions --project <project>`.
+The flags are in `lib/core/env/feature_flags.dart`. After moving to Blaze:
+1. Firebase console → Storage → Get started, then `firebase deploy --only storage,functions --project feedtech-prod`.
 2. In Firestore, set `notifications` in the document `config/app` to `functions`. Every installed app follows at once, and
    nothing is sent twice.
 3. Turn the flags on and publish new builds.
@@ -38,15 +37,14 @@ Keep every other sign-in method off. Privacy and terms links and banner photos c
 Already done. To repeat it, for example for another project:
 ```
 dart pub global activate flutterfire_cli
-flutterfire configure --project=feedtech-prod --out=lib/firebase_options_prod.dart --platforms=android,ios,web --android-package-name=com.feedtech.app --ios-bundle-id=com.feedtech.app --android-out=android/app/src/prod/google-services.json --ios-out=ios/prod/GoogleService-Info.plist
+flutterfire configure --project=feedtech-prod --out=lib/firebase_options.dart --platforms=android,ios,web --android-package-name=com.feedtech.app --ios-bundle-id=com.feedtech.app --android-out=android/app/google-services.json --ios-out=ios/Runner/GoogleService-Info.plist
 ```
-Then run `git diff`: only those two files and `lib/firebase_options_prod.dart` should change. If `firebase.json`
-or `lib/firebase_options.dart` changed, restore them with `git checkout -- <file>`.
+Then run `git diff`: only those two files, `lib/firebase_options.dart` and `firebase.json` should change.
 
 ## 3. Rules, websites, catalogue
 ```
-flutter build web --release --pwa-strategy=none --dart-define=ENV=prod
-flutter build web --release --pwa-strategy=none --dart-define=ENV=prod -t lib/admin/main.dart -o build/admin
+flutter build web --release --pwa-strategy=none
+flutter build web --release --pwa-strategy=none -t lib/admin/main.dart -o build/admin
 firebase deploy --only hosting,firestore:rules,firestore:indexes --project feedtech-prod
 ```
 The app's site hosts `privacy.html`, `terms.html` and the banner photos that the phone apps open.
@@ -55,18 +53,17 @@ Catalogue (the app needs the 20 products): Authentication → Sign-in method →
 ```
 cd tool
 npm install
-node seed.mjs --prod
+node seed.mjs
 ```
 then turn Anonymous off again. It writes the products, the 3 home banners and `config/app` (who writes notifications),
 never demo data.
 
-Staff accounts for the dashboard: [ADMIN.md](ADMIN.md), step 3, with `--prod`.
+Staff accounts for the dashboard: [ADMIN.md](ADMIN.md), step 3.
 
 ## 4. Push notifications (Blaze)
 - Functions: `npm install` in `functions/`, then `firebase deploy --only functions --project feedtech-prod`.
 - iPhone: developer.apple.com → Keys → + → Apple Push Notifications service → download the `.p8` (a secret: keep it
   out of the repository). Firebase → Project settings → Cloud Messaging → Apple app → upload it with Key ID and Team ID.
-  Do the same in the test project to test push on an iPhone.
 - In the app: التنبيهات → "فعّل التنبيهات", then send an offer from another account.
 
 ## 5. App Check
@@ -83,17 +80,16 @@ keytool -genkeypair -v -keystore C:\Users\<you>\keys\feedtech-upload.jks -keyalg
 Create `android/key.properties` (git-ignored) as described at the top of `android/app/build.gradle`, and back up
 the `.jks` and its passwords in a password manager. Then:
 ```
-flutter build appbundle --flavor prod --release
+flutter build appbundle --release
 ```
-Upload `build/app/outputs/bundle/prodRelease/app-prod-release.aab` (keep Play App Signing on).
+Upload `build/app/outputs/bundle/release/app-release.aab` (keep Play App Signing on).
 Raise `version:` in `pubspec.yaml` (the `+N` part) for every upload.
 
 **iOS (needs a Mac with Xcode and CocoaPods)**
 1. `flutter pub get`, then `cd ios && pod install`.
-2. For the store build: `cp ios/prod/GoogleService-Info.plist ios/Runner/GoogleService-Info.plist`.
-3. `open ios/Runner.xcworkspace` → Runner → Signing & Capabilities: choose your Team; add **Push Notifications**
+2. `open ios/Runner.xcworkspace` → Runner → Signing & Capabilities: choose your Team; add **Push Notifications**
    and **App Attest**. Bundle ID is `com.feedtech.app`.
-4. `flutter build ipa --release --dart-define=ENV=prod`, then upload with the Transporter app
+3. `flutter build ipa --release`, then upload with the Transporter app
    (or Xcode → Product → Archive → Distribute App).
 
 ## 7. Store privacy forms
