@@ -30,9 +30,9 @@ import {
 import {
   Timestamp, collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, setDoc, writeBatch,
 } from 'firebase/firestore';
+import { DAY, P, dayKey, dayStart, daysAhead, govOf, hoursAgo, now, pick, places, products, r50, rand, root, trend } from './market.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const root = join(here, '..');
 const EMU = process.argv.includes('--emulator');
 const PROD = process.argv.includes('--prod');
 const BUYER_PHONE = '+201000000001';
@@ -83,25 +83,8 @@ async function useRules(content) {
     { cwd: root, stdio: 'inherit' });
 }
 
-// ── Places: read from the app's own list so there is one source ─────────────
-const placesSrc = readFileSync(join(root, 'lib/core/constants/egypt_places.dart'), 'utf8');
-const places = {};
-for (const m of placesSrc.matchAll(/'([^']+)':\s*\[([^\]]*)\]/g)) places[m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map((x) => x[1]);
-const govOf = (city) => places[city] ? city : (Object.entries(places).find(([, c]) => c.includes(city))?.[0] ?? '');
-
-// ── Deterministic randomness, dates ─────────────────────────────────────────
-let seed = 20261130;
-const rand = () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-const pick = (a) => a[Math.floor(rand() * a.length)];
-const now = new Date();
-const dayStart = (d) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - d);
-const daysAhead = (d) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + d);
-const hoursAgo = (h) => new Date(now.getTime() - h * 3600e3);
 const ts = (d) => Timestamp.fromDate(d);
-const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const r50 = (x) => Math.round(x / 50) * 50;
 const money = (x) => x.toLocaleString('en');
-const DAY = 24 * 3600e3;
 /** [d] plus [n] calendar months, keeping the day inside the month (as lib/admin/stats.dart). */
 const plusMonths = (d, n) => {
   const f = new Date(d.getFullYear(), d.getMonth() + n, 1);
@@ -109,45 +92,10 @@ const plusMonths = (d, n) => {
   return new Date(f.getFullYear(), f.getMonth(), Math.min(d.getDate(), last), d.getHours(), d.getMinutes());
 };
 
-// ── Catalogue: the product is the grade; prices are mid-November 2026 references per origin/type ──
-// packaging: how it is usually sold (صب أرضه = bulk, معبأ أرضه = bagged, معبأ واصل = delivered).
-const products = [
-  ['yellow_corn', 'ذرة صفراء', 'corn', { 'أرجنتيني': 14100, 'برازيلي': 14100, 'أوكراني': 13600, 'أمريكي': 13900 }, 'bulk'],
-  ['corn_flakes', 'كورن فليك', 'corn', { 'ذرة أرجنتيني': 15600 }, 'bulk'],
-  ['soybeans', 'بذرة الصويا', 'soy', { 'أمريكي': 26500 }, 'bulk'],
-  ['soybean_meal_44', 'كسب صويا 44%', 'meal', { 'محلي': 24200 }, 'bulk'],
-  ['soybean_meal_46', 'كسب صويا 46%', 'meal', { 'محلي': 25200 }, 'bulk'],
-  ['soybean_meal_47', 'كسب صويا 47%', 'meal', { 'مستورد': 25200 }, 'bulk'],
-  ['full_fat_soy', 'صويا فول فات', 'soy', { 'بذرة مستوردة': 27800, 'بذرة محلية': 27300 }, 'bagged'],
-  ['high_fat_soy_43', 'صويا هاي فات 43%', 'soy', { 'بذرة مستوردة': 26800, 'بذرة محلية': 26300 }, 'bagged'],
-  ['wheat_115', 'قمح 11.5%', 'wheat', { 'أوكراني': 16200, 'روسي': 16300 }, 'bulk'],
-  ['wheat_125', 'قمح 12.5%', 'wheat', { 'أوكراني': 16400, 'روسي': 16500 }, 'bulk'],
-  ['sunflower_meal_36', 'كسب عباد 36%', 'meal', { 'مستورد': 20000 }, 'bagged'],
-  ['ddgs', 'دي دي جي (DDGS)', 'meal', { 'أمريكي': 17500 }, 'bagged'],
-  ['bran', 'ردة', 'bran', { 'محلي': 13000 }, 'delivered'],
-  ['gluten', 'جلوتين', 'meal', { 'محلي': 42500, 'مستورد': 44000 }, 'bagged'],
-  ['flour', 'دقيق', 'flour', { '24': 19700, '27': 20100 }, 'delivered'],
-  ['soybean_oil', 'زيت صويا', 'oil', { 'خام': 76000, 'منزوع': 77000, 'مكرر': 82000 }, 'bulk'],
-  ['glutofeed', 'جلوتوفيد', 'meal', { 'محلي': 15200 }, 'bagged'],
-  ['olein_oil', 'زيت أولين', 'oil', { 'RBD': 70000 }, 'bulk'],
-  ['corn_oil', 'زيت ذرة', 'oil', { 'مكرر': 90000 }, 'bulk'],
-  ['sunflower_oil', 'زيت عباد', 'oil', { 'مكرر': 98000 }, 'bulk'],
-].map(([id, name, icon, refs, packaging], i) => ({ id, name, icon, refs, packaging, order: i + 1, origins: Object.keys(refs) }));
-const P = Object.fromEntries(products.map((p) => [p.id, p]));
-
 // Old product ids (before this catalogue) → new ones, for real users' data.
 const migrateId = (id, specs) => id === 'soybean_meal'
   ? ({ 44: 'soybean_meal_44', 48: 'soybean_meal_47' }[specs?.protein] ?? 'soybean_meal_46')
   : id;
-
-// Prices were ~2.5% higher a month ago and have eased since (the 14 Nov bulletin shows −200 on most).
-const trend = {};
-for (const p of products) {
-  const f = [];
-  f[29] = 1.025 + (rand() - 0.5) * 0.01;
-  for (let d = 28; d >= 0; d--) f[d] = f[d + 1] - 0.025 / 29 + (rand() - 0.5) * 0.006;
-  trend[p.id] = f.map((x) => x / f[0]);
-}
 
 // ── Companies ───────────────────────────────────────────────────────────────
 const owners = ['محمد السيد', 'أحمد عبد الرحمن', 'محمود فتحي', 'حسن إبراهيم', 'خالد منصور', 'مصطفى عادل', 'عمرو سعيد',

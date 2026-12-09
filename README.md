@@ -290,6 +290,7 @@ To connect your own project:
 | Code style | `flutter analyze` | Analyzer warnings |
 | Unit and widget tests | `flutter test` | Rules, calculations, forms and screens |
 | Security rules | `cd tool`, then `npm run test:rules` | Who may read and write what (the emulators of step 4 must be running) |
+| Demo data for production | `cd tool`, then `npm run test:demo` | Loading it twice and removing it, on the emulators ([docs/PRODUCTION.md](docs/PRODUCTION.md), step 8) |
 | Cloud Functions | `npm test --prefix functions` | Matching saved searches |
 | Everything on a phone | The scripts below | Unit, widget and full workflow tests |
 

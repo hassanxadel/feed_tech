@@ -2,7 +2,7 @@
 
 | | Test (`feedtech-fabe2`) | Production (`feedtech-prod`) |
 |---|---|---|
-| Data | dummy data, test accounts | real users only |
+| Data | dummy data, test accounts | real users, and until the launch the demo data of step 8 |
 | App on the web | https://feedtech-fabe2.web.app | https://feedtech-prod.web.app |
 | Dashboard | https://feedtech-admin-test.web.app | https://feedtech-prod-admin.web.app |
 | Dart options | `lib/firebase_options.dart` | `lib/firebase_options_prod.dart` |
@@ -114,3 +114,36 @@ Nothing is used for tracking or advertising, and nothing is sold. Firebase acts 
 - Device or other IDs: push token. App functionality.
 - Encrypted in transit: yes. Users can delete their account: yes, in the app (حسابي ← حذف الحساب).
   Deletion link: `https://feedtech-prod.web.app/privacy.html#delete`.
+
+## 8. Demo data, and removing it before launch
+To show the app to clients, `tool/seed-demo-prod.mjs` fills production with 10 invented businesses and about 370 documents
+(10 MB): ads with photos, 30 days of prices, requests, negotiations, orders and notifications. Every document has
+`isTestData: true`, and the logins are `demo01` to `demo10`, named "DEMO …". The contact number on all of them is
+01325727681, so a tap on Call or WhatsApp reaches no client.
+
+Both scripts need a service-account key: Firebase console → feedtech-prod → Project settings → Service accounts → Generate
+new private key. It is a **secret**: save it outside the project folder, and delete it in the console when you are done.
+In PowerShell:
+```
+$env:GOOGLE_APPLICATION_CREDENTIALS = "C:\keys\feedtech-prod-key.json"
+cd tool
+npm install
+node seed-demo-prod.mjs --pin <6-digit PIN>
+```
+It prints the 10 phone numbers. Choose a PIN strangers can't guess: this guide and the site are public.
+
+**On the morning of each demo** run `node seed-demo-prod.mjs` again, without `--pin`. Ads live for 24 hours, so this puts
+them back on the market, and it removes what the demo accounts did last time. Nothing is written twice.
+
+### Before launch
+```
+node cleanup-demo-data.mjs --dry-run
+node cleanup-demo-data.mjs
+```
+The first command only lists what would go; the second deletes it, and that cannot be undone. It removes every tagged
+document with its subcollections, what the demo accounts added in the app, their price averages and the 10 logins. The
+products, banners, staff and real users stay. Anything a real user shares with a demo account, such as an offer, is
+listed and kept. Use a new key file and delete it afterwards.
+
+Tested on the emulators with `npm run test:demo` in `tool/` (the command that starts them is at the top of
+`tool/demo.test.mjs`).

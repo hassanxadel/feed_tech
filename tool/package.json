@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "seed": "node seed.mjs",
-    "test:rules": "node --test rules.test.mjs"
+    "test:rules": "node --test rules.test.mjs",
+    "test:demo": "node --test demo.test.mjs"
   },
   "dependencies": {
     "firebase": "^11.0.0",

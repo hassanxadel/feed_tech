@@ -80,6 +80,7 @@ the two test accounts.
 | `node seed.mjs --emulator` | The local emulators. Also creates the test accounts and two dashboard accounts |
 | `node seed.mjs` | The online test project. Both test accounts must exist, and the Anonymous sign-in method must be on |
 | `node seed.mjs --prod` | Production: the catalogue, the banners and `config/app`, never demo data ([PRODUCTION.md](PRODUCTION.md)) |
+| `node seed-demo-prod.mjs` | Production, until the launch: 10 invented businesses to show the app with. `node cleanup-demo-data.mjs` removes them ([PRODUCTION.md](PRODUCTION.md), step 8) |
 
 It replaces only demo data and keeps real users' data. To write online it opens a temporary rule for its own sign-in, and
 always puts `firestore.rules` back.
