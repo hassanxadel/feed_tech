@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import 'package:feedtech/admin/data.dart' show staffDecisionProblem;
 import 'package:feedtech/core/theme/app_theme.dart';
 import 'package:feedtech/core/utils/formatters.dart';
 
@@ -659,9 +660,10 @@ Future<bool> act(BuildContext context, Future<void> Function() run, {required St
     if (context.mounted) {
       toast(
           context,
-          '$e'.contains('permission-denied')
-              ? 'ليست لديك صلاحية لهذا الإجراء.'
-              : 'لم يتم الحفظ. تأكد من الاتصال ثم حاول مرة أخرى.',
+          staffDecisionProblem(e) ??
+              ('$e'.contains('permission-denied')
+                  ? 'ليست لديك صلاحية لهذا الإجراء.'
+                  : 'لم يتم الحفظ. تأكد من الاتصال ثم حاول مرة أخرى.'),
           error: true);
     }
     return false;

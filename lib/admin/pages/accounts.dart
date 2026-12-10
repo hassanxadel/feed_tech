@@ -1,6 +1,7 @@
-// طلبات التفعيل: businesses waiting for staff to activate them (newest first), and every account by its state:
-// active, ending within 7 days (whom to contact about renewing), expired, suspended, refused. The account page
-// activates for 1, 3, 6 or 12 months or until a chosen day, extends, suspends, refuses, and keeps a staff note.
+// طلبات التفعيل: businesses waiting to pay ("في انتظار الدفع", those who pressed "دفعت" first), and every account by
+// its state: active, ending within 7 days (whom to remind), expired, suspended, refused. Activate, renew (+1 month)
+// and reject go through the backend (backend/src/admin.mjs), which records the payment and sends the WhatsApp
+// message; the owner still suspends and reactivates here, and anyone keeps a staff note.
 
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -16,8 +17,47 @@ Widget accountTag(AccountRec? a) => switch (a?.shown ?? 'pending') {
       final s => Tag.red(accountStatusNames[s] ?? s),
     };
 
+/// "دفعت" and when, or a dash.
+Widget paidTag(AccountRec a) =>
+    a.claimedAt == null ? const Text('—') : Tag.gold('دفعت ${dmy(a.claimedAt)}', icon: Symbols.payments_rounded);
+
+/// After the backend's answer: saved, and whether the WhatsApp message went out.
+Future<void> _decided(BuildContext context, Future<bool> Function() run, String done) async {
+  var whatsApp = true;
+  if (await act(context, () async => whatsApp = await run(), done: done) && !whatsApp && context.mounted) {
+    toast(context, 'تم الحفظ، لكن لم تصل رسالة واتساب. أبلغ صاحب الحساب بنفسك.', error: true);
+  }
+}
+
+/// Activate for the plan's months, with a payment record at the current price; or renew the same way.
+Future<void> decideActivate(BuildContext context, AccountRec a, String name) async {
+  final fee = await loadFee().catchError((Object _) => defaultFee);
+  final renew = a.shown == 'active' || a.shown == 'expired';
+  final until = plusMonths(a.renewFrom, 1);
+  if (!context.mounted ||
+      !await confirmDialog(context,
+          title: renew ? 'تجديد اشتراك $name شهراً؟' : 'تفعيل $name؟',
+          text: 'يصبح الحساب مفعّلاً حتى ${dmy(until)}، وتُسجّل دفعة ${egp(fee)}، '
+              'وتصل لصاحب الحساب رسالة واتساب وإشعار في التطبيق.',
+          yes: renew ? 'تجديد' : 'تفعيل')) {
+    return;
+  }
+  if (context.mounted) {
+    await _decided(context, () => staffDecide(renew ? 'renew' : 'activate', a.uid),
+        renew ? 'تم التجديد حتى ${dmy(until)}' : 'تم التفعيل حتى ${dmy(until)}');
+  }
+}
+
+/// Refuse with a reason (kept in the log); the business gets a polite WhatsApp message with the support contact.
+Future<void> decideReject(BuildContext context, AccountRec a, String name) async {
+  final reason = await reasonDialog(context,
+      title: 'رفض $name', yes: 'رفض', intro: 'السبب للسجل الداخلي فقط. تصل لصاحب الحساب رسالة واتساب مهذبة برقم خدمة العملاء.');
+  if (reason == null || !context.mounted) return;
+  await _decided(context, () => staffDecide('reject', a.uid, reason: reason), 'تم رفض الطلب');
+}
+
 enum _Filter {
-  pending('بانتظار التفعيل'),
+  pending('في انتظار الدفع'),
   active('مفعّل'),
   ending('ينتهي خلال 7 أيام'),
   expired('منتهي'),
@@ -66,14 +106,24 @@ class _AccountsPageState extends State<AccountsPage> {
           }
           if (!snap.hasData) return const LoadingBox();
           final all = snap.data!;
+          DateTime newest(_Row r) => r.account.createdAt ?? DateTime(0);
           final rows = all.where((r) => _filter.has(r.account)).toList()
-            ..sort((a, b) => _filter == _Filter.ending
-                ? a.account.expiresAt!.compareTo(b.account.expiresAt!) // soonest first
-                : (b.account.createdAt ?? DateTime(0)).compareTo(a.account.createdAt ?? DateTime(0))); // newest first
+            ..sort((a, b) => switch (_filter) {
+                  _Filter.ending => a.account.expiresAt!.compareTo(b.account.expiresAt!), // soonest first
+                  // "دفعت" first (the earliest claim first), then the newest sign-ups
+                  _Filter.pending || _Filter.expired when (a.account.claimedAt != null) != (b.account.claimedAt != null) =>
+                    a.account.claimedAt != null ? -1 : 1,
+                  _Filter.pending || _Filter.expired when a.account.claimedAt != null =>
+                    a.account.claimedAt!.compareTo(b.account.claimedAt!),
+                  _ => newest(b).compareTo(newest(a)),
+                });
           final waiting = all.where((r) => _Filter.pending.has(r.account)).length;
+          final paid = all.where((r) => _Filter.pending.has(r.account) && r.account.claimedAt != null).length;
           return AdminPage(
             title: 'طلبات التفعيل',
-            subtitle: waiting == 0 ? 'لا توجد حسابات بانتظار التفعيل' : '$waiting بانتظار التفعيل، الأحدث أولاً',
+            subtitle: waiting == 0
+                ? 'لا توجد حسابات في انتظار الدفع'
+                : '$waiting في انتظار الدفع، منهم $paid ضغطوا "دفعت" (أولاً في القائمة)',
             children: [
               Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final f in _Filter.values)
@@ -94,10 +144,20 @@ class _AccountsPageState extends State<AccountsPage> {
                           Col('الشركة', (r) => Text(company(r.user), style: tt(context).titleSmall)),
                           Col('صاحب الحساب', (r) => Text((r.user['name'] ?? '') as String)),
                           Col('الهاتف', (r) => Text(r.phone, textDirection: TextDirection.ltr)),
-                          Col('المحافظة', (r) => Text(govName(r.user))),
+                          Col('النوع', (r) => Text(kindName(r.user))),
                           Col('التسجيل', (r) => Text(dmy(r.account.createdAt))),
+                          Col('دفعت', (r) => paidTag(r.account)),
                           Col('ينتهي', (r) => Text(dmy(r.account.expiresAt))),
                           Col('الحالة', (r) => accountTag(r.account)),
+                          if (_filter == _Filter.pending)
+                            Col('', (r) => Wrap(spacing: 6, children: [
+                                  FilledButton(
+                                      onPressed: () => decideActivate(context, r.account, company(r.user)),
+                                      child: const Text('تفعيل')),
+                                  OutlinedButton(
+                                      onPressed: () => decideReject(context, r.account, company(r.user)),
+                                      child: const Text('رفض')),
+                                ])),
                           Col('', (_) => const Icon(Symbols.chevron_left_rounded, color: C.muted)),
                         ],
                       ),
@@ -209,17 +269,24 @@ class _AccountPageState extends State<AccountPage> {
                     KeyValue('مفعّل منذ', dmy(a.activatedAt)),
                     KeyValue('ينتهي', a.expiresAt == null ? (shown == 'active' ? 'بدون تاريخ انتهاء' : '—') : dmyHm(a.expiresAt)),
                     KeyValue('آخر تغيير', dmyHm(a.updatedAt)),
+                    KeyValue('دفعت', a.claimedAt == null ? '—' : dmyHm(a.claimedAt)),
                     const SizedBox(height: 12),
                     Wrap(spacing: 8, runSpacing: 8, children: [
-                      if (a.activation != 'reactivate' || owner)
+                      if (shown != 'suspended')
+                        FilledButton.icon(
+                          onPressed: () => decideActivate(context, a, name),
+                          icon: const Icon(Symbols.how_to_reg_rounded),
+                          label: Text(shown == 'active' || shown == 'expired' ? 'تجديد شهر' : 'تفعيل'),
+                        ),
+                      if (owner && shown == 'suspended')
                         FilledButton.icon(
                           onPressed: () => _activate(a, name),
                           icon: const Icon(Symbols.how_to_reg_rounded),
-                          label: Text(const {'activate': 'تفعيل', 'extend': 'تمديد', 'reactivate': 'إعادة تفعيل'}[a.activation]!),
+                          label: const Text('إعادة تفعيل'),
                         ),
-                      if (owner && shown == 'pending')
+                      if (shown == 'pending' || shown == 'expired')
                         OutlinedButton.icon(
-                          onPressed: () => _stop(a, name, 'rejected'),
+                          onPressed: () => decideReject(context, a, name),
                           icon: const Icon(Symbols.cancel_rounded),
                           label: const Text('رفض'),
                         ),

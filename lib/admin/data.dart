@@ -12,8 +12,9 @@ import 'package:feedtech/features/catalog/domain/product.dart';
 import 'package:feedtech/core/data/firebase.dart';
 import 'package:feedtech/features/catalog/data/firebase_catalog_repository.dart';
 import 'package:feedtech/features/notifications/data/notify.dart';
-import 'package:feedtech/features/profile/domain/business.dart' show papers, PapersStatus;
+import 'package:feedtech/features/profile/domain/business.dart' show papers, PapersStatus, AuthFailure;
 import 'package:feedtech/core/constants/app_constants.dart';
+import 'package:feedtech/core/data/backend.dart';
 import 'package:feedtech/core/constants/egypt_places.dart';
 import 'package:feedtech/core/utils/phone.dart';
 
@@ -117,10 +118,13 @@ class AccountRec {
         activatedAt = timeOrNull(d['activatedAt']),
         expiresAt = timeOrNull(d['expiresAt']),
         activatedBy = d['activatedBy'] as String?,
-        updatedAt = timeOrNull(d['statusUpdatedAt']);
+        updatedAt = timeOrNull(d['statusUpdatedAt']),
+        claimedAt = timeOrNull(d['paymentClaimedAt']);
   final String uid, status;
   final String? activatedBy;
-  final DateTime? createdAt, activatedAt, expiresAt, updatedAt;
+
+  /// claimedAt: when the business pressed "دفعت" (web app), so staff check the transfer first.
+  final DateTime? createdAt, activatedAt, expiresAt, updatedAt, claimedAt;
 
   /// Active, but its end has passed: shown and treated as expired until the record is marked.
   bool get overdue => status == 'active' && expiresAt != null && !expiresAt!.isAfter(DateTime.now());
@@ -136,7 +140,7 @@ class AccountRec {
 }
 
 const accountStatusNames = {
-  'pending': 'بانتظار التفعيل',
+  'pending': 'في انتظار الدفع',
   'active': 'مفعّل',
   'expired': 'منتهي',
   'suspended': 'موقوف',
@@ -220,7 +224,7 @@ Future<void> sweepExpired() async {
 // ── Businesses ──────────────────────────────────────────────────────────────
 
 String company(Json u) => ((u['company'] ?? '') as String).isEmpty ? 'بدون اسم' : u['company'] as String;
-String kindName(Json u) => kinds[kindOf(u)]?.label ?? '';
+String kindName(Json u) => [for (final k in kindsOf(u)) kinds[k]?.label ?? ''].join('، ');
 String govName(Json u) => (u['gov'] as String?) ?? govOf((u['area'] ?? '') as String);
 DateTime? timeOrNull(Object? v) => v is Timestamp ? v.toDate() : null;
 
@@ -346,7 +350,8 @@ Future<void> cancelSubscription(QDoc s, String reason) {
 
 // ── Settings ────────────────────────────────────────────────────────────────
 
-Future<int> loadFee() async => ((await db.doc('settings/app').get()).data()?['fee'] as int?) ?? defaultFee;
+/// The monthly price, from the plan (config/subscription), which the app and the backend read too.
+Future<int> loadFee() async => ((await db.doc('config/subscription').get()).data()?['price'] as num?)?.toInt() ?? defaultFee;
 
 /// Owner only. Past revenue keeps the fee each subscription was paid at.
 Future<void> saveFee(int from, int to) {
@@ -354,12 +359,34 @@ Future<void> saveFee(int from, int to) {
   final log = addLog(b,
       kind: 'settings',
       action: 'fee',
-      target: 'settings',
-      targetName: 'رسوم الاشتراك الشهري',
+      target: 'config',
+      targetName: 'سعر الاشتراك الشهري',
       extra: {'from': from, 'to': to});
-  b.set(db.doc('settings/app'), {'fee': to, 'updatedAt': FieldValue.serverTimestamp(), 'adminLog': log});
+  b.set(db.doc('config/subscription'), {'price': to, 'updatedAt': FieldValue.serverTimestamp(), 'adminLog': log},
+      SetOptions(merge: true));
   return b.commit();
 }
+
+/// Activate (+ the plan's months), renew (from the current end if still ahead, else from today) or reject, through
+/// the backend (backend/src/admin.mjs): it checks the staff role, records the payment and the log, and tells the
+/// business in the app and on WhatsApp. False when the decision was saved but the WhatsApp message failed.
+Future<bool> staffDecide(String action, String uid, {String reason = ''}) async {
+  final token = await FirebaseAuth.instance.currentUser!.getIdToken();
+  final r = await Backend().post('/admin/$action', {'uid': uid, if (reason.isNotEmpty) 'reason': reason}, idToken: token);
+  return r['whatsapp'] != 'failed';
+}
+
+/// The backend's refusals in staff words (lib/core/data/backend.dart throws them with their code).
+String? staffDecisionProblem(Object e) => e is AuthFailure
+    ? switch (e.code) {
+        'not-staff' || 'not-signed-in' => 'ليست لديك صلاحية لهذا الإجراء.',
+        'wrong-status' => 'حالة الحساب تغيّرت في هذه الأثناء. حدّث الصفحة.',
+        'no-profile' => 'لم يكمل صاحب الحساب بيانات شركته بعد.',
+        'not-configured' => 'إعدادات الاشتراك أو الخادم غير مكتملة (docs/PRODUCTION.md).',
+        'network-request-failed' => 'تعذّر الوصول إلى الخادم. تأكد من الاتصال ثم حاول مرة أخرى.',
+        _ => null,
+      }
+    : null;
 
 // ── Everything the numbers and tables need ──────────────────────────────────
 
