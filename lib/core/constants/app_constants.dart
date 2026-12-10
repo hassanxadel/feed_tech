@@ -26,6 +26,22 @@ const kinds = {
 String kindOf(Map<String, dynamic> user) =>
     (user['kind'] as String?) ?? switch (user['role']) { 'buy' => 'factory', 'sell' => 'supplier', _ => 'trader' };
 
+/// Every kind of a profile: `kinds`, or the single `kind` (or `role`) of profiles made before several were allowed.
+List<String> kindsOf(Map<String, dynamic> user) {
+  final ks = [for (final k in (user['kinds'] as List?) ?? const []) if (kinds.containsKey(k)) k as String];
+  return ks.isEmpty ? [kindOf(user)] : ks;
+}
+
+/// [ks] in the order of [kinds] (factory, trader, supplier), so the first one is always the same.
+List<String> sortedKinds(Iterable<String> ks) => [for (final k in kinds.keys) if (ks.contains(k)) k];
+
+/// Buy, sell or both, from every kind chosen: a factory buys, a supplier sells, a trader does both.
+String roleOf(Iterable<String> ks) {
+  final r = {for (final k in ks) kinds[k]?.role};
+  final buys = r.contains('both') || r.contains('buy'), sells = r.contains('both') || r.contains('sell');
+  return buys && sells ? 'both' : (sells ? 'sell' : (buys ? 'buy' : 'both'));
+}
+
 /// Delivery choices shown as big buttons (days from today).
 const deliveryChoices = <(int, String)>[
   (0, 'اليوم'),

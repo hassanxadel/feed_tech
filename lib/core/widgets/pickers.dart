@@ -87,6 +87,28 @@ class Options<T> extends StatelessWidget {
       );
 }
 
+/// "من أنت؟" with one or more answers: factory owner, trader, supplier.
+class KindsPicker extends StatelessWidget {
+  const KindsPicker({super.key, required this.selected, required this.onChanged, this.header});
+  final List<String> selected;
+  final ValueChanged<List<String>> onChanged;
+  final String? header;
+  @override
+  Widget build(BuildContext context) => Section(header: header, inset: 66, children: [
+        for (final k in kinds.entries)
+          OptionTile(
+            multi: true,
+            label: k.value.label,
+            sub: k.value.sub,
+            icon: k.value.icon,
+            selected: selected.contains(k.key),
+            onTap: () => onChanged(sortedKinds(selected.contains(k.key)
+                ? selected.where((x) => x != k.key)
+                : [...selected, k.key])),
+          ).asRow(key: ValueKey('opt-${k.key}')),
+      ]);
+}
+
 /// Short values as capsule chips in a wrap.
 class ChipPick<T> extends StatelessWidget {
   const ChipPick({super.key, required this.items, required this.selected, required this.onSelect});
