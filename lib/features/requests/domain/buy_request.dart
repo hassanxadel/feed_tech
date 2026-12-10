@@ -66,7 +66,7 @@ class RequestInput {
       Validate.tons(qty) ??
       Validate.price(budget) ??
       Validate.deliveryDay(deliveryDate, now: now) ??
-      Validate.chosen(payment, 'اختر طريقة الدفع') ??
+      Validate.chosen(payment, 'اختر طريقة السداد') ??
       Validate.text(specs, max: Limits.specs) ??
       Validate.text(notes, max: Limits.notes) ??
       Validate.chosen(area, 'اختر مكان التسليم');

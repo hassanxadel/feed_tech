@@ -18,7 +18,8 @@ The project is on Firebase's free Spark plan. It has no Cloud Functions and no C
 | Notifications | The phone that makes a change writes the other side's notification; the security rules check it. Each phone writes its own reminders. They show in the app, and on the phone while the app still runs in the background | Cloud Functions write them and push them to closed apps too |
 | Photos | In Firestore, at most 220 KB each and 40 per account | The same, or moved to Storage |
 | Verification papers | `FeatureFlags.papers` is off: sign-up ends at the photo. Staff give and remove the "موثّق" badge from a business's page | Uploaded to Storage and reviewed in the dashboard |
-| Subscriptions | `FeatureFlags.subscriptions` is off; nothing in the app is limited | Recorded in the dashboard, with a reminder before one ends |
+| Account activation | Staff activate each new business in طلبات التفعيل ([ADMIN.md](ADMIN.md)). An account past its end is blocked at once by the rules, and marked expired when the dashboard opens | The nightly `expireAccounts` function marks them, and `onAccountActivated` pushes "account activated" to closed phones |
+| Subscriptions | `FeatureFlags.subscriptions` is off | Recorded in the dashboard only; the app never mentions them |
 | Staff accounts | `FeatureFlags.staffFunctions` is off: use `tool/admins.mjs` ([ADMIN.md](ADMIN.md)) | Managed in the dashboard |
 
 The flags are in `lib/core/env/feature_flags.dart`. After moving to Blaze:

@@ -26,6 +26,7 @@ import 'package:feedtech/features/deals/presentation/my_orders_screen.dart';
 import 'package:feedtech/features/market/domain/ad.dart';
 import 'package:feedtech/features/market/presentation/market_screens.dart';
 import 'package:feedtech/features/notifications/presentation/notifications_screen.dart';
+import 'package:feedtech/features/profile/domain/account.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/features/profile/presentation/verification_screens.dart';
@@ -299,6 +300,77 @@ Future<void> deleteAccountFlow(BuildContext context) async {
   if (ok) {
     showDone(context, 'تم حذف حسابك وبياناتك');
     nav.popUntil((r) => r.isFirst);
+  }
+}
+
+/// Shown instead of the app until staff activate the account, and when it is no longer active (accounts/{uid}).
+/// Activation is arranged outside the app, so these screens only wait: check again, sign out, or delete the
+/// account (the stores require deletion inside the app).
+class AccountGateScreen extends StatefulWidget {
+  const AccountGateScreen({super.key, required this.access, required this.onRefresh});
+  final Access access;
+  final VoidCallback onRefresh;
+  @override
+  State<AccountGateScreen> createState() => _AccountGateScreenState();
+}
+
+class _AccountGateScreenState extends State<AccountGateScreen> {
+  late final Future<List<String>> _support = deps.profiles.supportContacts().catchError((Object _) => <String>[]);
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, title, text) = switch (widget.access) {
+      Access.pending => (
+          Symbols.hourglass_top_rounded,
+          'جاري تفعيل الحساب',
+          'تم استلام بيانات حسابك وجاري مراجعتها. سيتم إشعارك فور تفعيل الحساب.',
+        ),
+      Access.rejected => (
+          Symbols.cancel_rounded,
+          'تعذّر تفعيل الحساب',
+          'لم نتمكن من تفعيل حسابك. يرجى التواصل مع فريق خدمة العملاء.',
+        ),
+      _ => (Symbols.lock_rounded, 'الحساب غير مفعّل', 'حسابك غير مفعّل حالياً. يرجى التواصل مع فريق خدمة العملاء.'),
+    };
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              MessageView(icon: icon, title: title, text: text),
+              // Plain text only: no link or button to call, write or pay.
+              FutureBuilder(
+                future: _support,
+                builder: (context, s) => Column(children: [
+                  for (final c in s.data ?? const <String>[])
+                    Text('خدمة العملاء: $c',
+                        textAlign: TextAlign.center, textDirection: TextDirection.rtl, style: tt(context).bodyMedium),
+                ]),
+              ),
+              const SizedBox(height: 24),
+              ActionButton(onPressed: () async => widget.onRefresh(), icon: Symbols.refresh_rounded, label: 'تحديث'),
+              const SizedBox(height: 8),
+              ActionButton(
+                kind: ButtonKind.outlined,
+                onPressed: () async {
+                  await deps.push.forget();
+                  await deps.auth.signOut();
+                },
+                icon: Symbols.logout_rounded,
+                label: 'تسجيل الخروج',
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: C.red),
+                onPressed: () => deleteAccountFlow(context),
+                child: const Text('حذف الحساب'),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 }
 

@@ -313,10 +313,10 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         Section(header: 'يمكنك تغيير هذه التفاصيل', inset: 66, children: [
           IosTile(
             icon: paymentIcons[_payment] ?? Symbols.payments_rounded,
-            title: 'الدفع',
+            title: 'السداد',
             value: payments[_payment] ?? _payment,
             onTap: () async {
-              final p = await pickOption<String>(context, 'كيف ستدفع؟',
+              final p = await pickOption<String>(context, 'كيف ستسدد؟',
                   [for (final e in payments.entries) Opt(e.key, e.value, icon: paymentIcons[e.key])], _payment);
               if (p != null) setState(() => _payment = p);
             },
@@ -433,7 +433,7 @@ class OrderScreen extends StatelessWidget {
                 InfoRow(Symbols.inventory_2_rounded, 'الكمية', tons(o.qty)),
                 InfoRow(Symbols.sell_rounded, 'السعر', perTon(o.price)),
                 InfoRow(Symbols.payments_rounded, 'الإجمالي', '${fmt(o.total)} جنيه'),
-                InfoRow(paymentIcons[o.payment] ?? Symbols.payments_rounded, 'الدفع', payments[o.payment] ?? ''),
+                InfoRow(paymentIcons[o.payment] ?? Symbols.payments_rounded, 'السداد', payments[o.payment] ?? ''),
                 InfoRow(Symbols.event_rounded, 'يوم التسليم', dayLabel(o.deliveryDate)),
                 InfoRow(Symbols.location_on_rounded, 'مكان التسليم', placeLabel(o.place)),
                 InfoRow(Symbols.tag_rounded, 'رقم الطلبية', o.ref),

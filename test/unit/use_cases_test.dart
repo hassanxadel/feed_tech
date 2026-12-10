@@ -48,7 +48,7 @@ void main() {
       expect(() => PublishAd(ads)(adInput(qty: 0)), rejects('من فضلك أدخل الكمية بالطن'));
       expect(() => PublishAd(ads)(adInput(minOrder: 200)), throwsA(isA<ValidationError>()));
       expect(() => PublishAd(ads)(adInput(price: 5)), throwsA(isA<ValidationError>()));
-      expect(() => PublishAd(ads)(adInput(payments: const [])), rejects('اختر طريقة دفع واحدة على الأقل'));
+      expect(() => PublishAd(ads)(adInput(payments: const [])), rejects('اختر طريقة سداد واحدة على الأقل'));
       expect(() => PublishAd(ads)(adInput(photos: List.filled(Limits.maxPhotos + 1, 'p'))), throwsA(isA<ValidationError>()));
       expect(ads.published, isEmpty);
     });

@@ -95,6 +95,9 @@ const actionNames = {
   'revoke': 'إزالة التوثيق',
   'suspend': 'إيقاف حساب',
   'reactivate': 'إعادة تفعيل حساب',
+  'activate': 'تفعيل حساب',
+  'extend': 'تمديد تفعيل حساب',
+  'refuse': 'رفض طلب تفعيل',
   'add': 'تسجيل اشتراك',
   'cancel': 'إلغاء اشتراك',
   'fee': 'تغيير رسوم الاشتراك',
@@ -103,6 +106,116 @@ const actionNames = {
   'staff-enable': 'تفعيل مشرف',
   'staff-reset': 'كلمة مرور مؤقتة جديدة لمشرف',
 };
+
+// ── Account activation (accounts/{uid}) ─────────────────────────────────────
+
+/// A business's activation record. The staff note lives apart, in accounts/{uid}/staff/note, which only staff read.
+class AccountRec {
+  AccountRec(this.uid, Json d)
+      : status = (d['accountStatus'] as String?) ?? 'pending',
+        createdAt = timeOrNull(d['createdAt']),
+        activatedAt = timeOrNull(d['activatedAt']),
+        expiresAt = timeOrNull(d['expiresAt']),
+        activatedBy = d['activatedBy'] as String?,
+        updatedAt = timeOrNull(d['statusUpdatedAt']);
+  final String uid, status;
+  final String? activatedBy;
+  final DateTime? createdAt, activatedAt, expiresAt, updatedAt;
+
+  /// Active, but its end has passed: shown and treated as expired until the record is marked.
+  bool get overdue => status == 'active' && expiresAt != null && !expiresAt!.isAfter(DateTime.now());
+  String get shown => overdue ? 'expired' : status;
+  bool endsWithin(Duration d) =>
+      shown == 'active' && expiresAt != null && expiresAt!.isBefore(DateTime.now().add(d));
+
+  /// What "activate" means from here: a first activation, an extension, or (owner) a reactivation.
+  String get activation => switch (shown) { 'active' => 'extend', 'suspended' || 'rejected' => 'reactivate', _ => 'activate' };
+
+  /// An extension adds to the current end while it is still ahead; anything else starts today.
+  DateTime get renewFrom => shown == 'active' && expiresAt != null ? expiresAt! : DateTime.now();
+}
+
+const accountStatusNames = {
+  'pending': 'بانتظار التفعيل',
+  'active': 'مفعّل',
+  'expired': 'منتهي',
+  'suspended': 'موقوف',
+  'rejected': 'مرفوض',
+};
+
+Stream<List<AccountRec>> watchAccounts() =>
+    db.collection('accounts').snapshots().map((q) => [for (final d in q.docs) AccountRec(d.id, d.data())]);
+
+Stream<AccountRec?> watchAccount(String uid) =>
+    db.doc('accounts/$uid').snapshots().map((d) => d.exists ? AccountRec(uid, d.data()!) : null);
+
+/// Activate, extend or reactivate until [until], in one batch with its activity entry. Activating and
+/// reactivating also tell the business ("تم تفعيل حسابك…"); on Blaze the Cloud Functions push it to the phone.
+Future<void> activateAccount(AccountRec a, String name, DateTime until) {
+  final action = a.activation;
+  final b = db.batch();
+  final log = addLog(b,
+      kind: 'activation', action: action, target: a.uid, targetName: name, extra: {'until': Timestamp.fromDate(until)});
+  b.set(
+      db.doc('accounts/${a.uid}'),
+      {
+        'accountStatus': 'active',
+        'activatedAt': action == 'extend' && a.activatedAt != null
+            ? Timestamp.fromDate(a.activatedAt!)
+            : FieldValue.serverTimestamp(),
+        'expiresAt': Timestamp.fromDate(until),
+        'activatedBy': Staff.me.uid,
+        'statusUpdatedAt': FieldValue.serverTimestamp(),
+        'adminLog': log,
+      },
+      SetOptions(merge: true));
+  if (action != 'extend') {
+    addNotification(b, '${a.uid}_$log', to: a.uid, type: 'activated', kind: 'account', target: a.uid, figures: const {});
+  }
+  return b.commit();
+}
+
+/// Owner only: [status] 'suspended' or 'rejected'. The business sees the matching waiting screen at once;
+/// suspending also takes its live ads off the market.
+Future<void> stopAccount(AccountRec a, String name, String status, {String reason = ''}) async {
+  final b = db.batch();
+  final log = addLog(b,
+      kind: 'activation',
+      action: status == 'suspended' ? 'suspend' : 'refuse',
+      target: a.uid,
+      targetName: name,
+      reason: reason);
+  b.set(db.doc('accounts/${a.uid}'),
+      {'accountStatus': status, 'statusUpdatedAt': FieldValue.serverTimestamp(), 'adminLog': log}, SetOptions(merge: true));
+  if (status == 'suspended') {
+    final now = DateTime.now();
+    for (final ad in (await db.collection('ads').where('sellerId', isEqualTo: a.uid).get()).docs) {
+      if (timeOrNull(ad.data()['expiresAt'])?.isAfter(now) ?? false) {
+        b.update(ad.reference, {'expiresAt': FieldValue.serverTimestamp()});
+      }
+    }
+  }
+  await b.commit();
+}
+
+Future<String> loadNote(String uid) async =>
+    ((await db.doc('accounts/$uid/staff/note').get()).data()?['statusNote'] as String?) ?? '';
+
+Future<void> saveNote(String uid, String note) => db
+    .doc('accounts/$uid/staff/note')
+    .set({'statusNote': note.trim(), 'by': Staff.me.uid, 'at': FieldValue.serverTimestamp()});
+
+/// Marks active accounts whose end has passed as expired; the dashboard runs it when it opens (on Blaze the
+/// daily Cloud Function does too). The rules already block them from that moment, so this only updates the label.
+Future<void> sweepExpired() async {
+  final q = await db.collection('accounts').where('accountStatus', isEqualTo: 'active').get();
+  for (final d in q.docs) {
+    if (!AccountRec(d.id, d.data()).overdue) continue;
+    await d.reference
+        .update({'accountStatus': 'expired', 'statusUpdatedAt': FieldValue.serverTimestamp()})
+        .catchError((Object e) => debugPrint('expire ${d.id}: $e')); // e.g. this computer's clock runs ahead
+  }
+}
 
 // ── Businesses ──────────────────────────────────────────────────────────────
 
@@ -139,25 +252,6 @@ Future<void> decidePapers(String uid, String name, {required String action, Stri
       target: uid,
       figures: {if (!approve) 'reason': reason.trim()});
   return b.commit();
-}
-
-/// Owner only. Suspending also takes the business's live ads off the market.
-Future<void> setSuspended(String uid, String name, {required bool suspend, String reason = ''}) async {
-  final b = db.batch();
-  final log = addLog(b,
-      kind: 'account', action: suspend ? 'suspend' : 'reactivate', target: uid, targetName: name, reason: reason);
-  b.update(db.doc('users/$uid'), {'suspended': suspend, 'adminLog': log});
-  b.set(db.doc('moderation/$uid'), {'suspendReason': suspend ? reason.trim() : FieldValue.delete(), 'adminLog': log},
-      SetOptions(merge: true));
-  if (suspend) {
-    final now = DateTime.now();
-    for (final a in (await db.collection('ads').where('sellerId', isEqualTo: uid).get()).docs) {
-      if (timeOrNull(a.data()['expiresAt'])?.isAfter(now) ?? false) {
-        b.update(a.reference, {'expiresAt': FieldValue.serverTimestamp()});
-      }
-    }
-  }
-  await b.commit();
 }
 
 /// A business's logged decisions, newest first ([papersOnly]: only verification decisions). The head manager
@@ -274,11 +368,12 @@ Future<void> saveFee(int from, int to) {
 /// Cloud Functions totals when the reads become slow or costly.
 class Snapshot {
   Snapshot._(this.at, this.users, this.reviews, this.phones, this.subDocs, this.ads, this.requests, this.negotiations,
-      this.orders)
+      this.orders, this.accounts)
       : subs = [for (final d in subDocs) subOf(d.data())];
   final DateTime at;
   final Map<String, Json> users;
   final Map<String, Json> reviews; // moderation/{uid}: papers status and staff reasons
+  final Map<String, AccountRec> accounts; // accounts/{uid}: activation
   final Map<String, String> phones;
   final List<QDoc> subDocs, ads, requests, negotiations, orders;
   final List<Sub> subs;
@@ -299,7 +394,7 @@ class Snapshot {
   static Future<Snapshot> _load() async {
     if (Catalog.all.isEmpty) await FirebaseCatalogRepository().load();
     final r = await Future.wait([
-      for (final c in ['users', 'subscriptions', 'ads', 'requests', 'negotiations', 'orders', 'moderation'])
+      for (final c in ['users', 'subscriptions', 'ads', 'requests', 'negotiations', 'orders', 'moderation', 'accounts'])
         db.collection(c).get(),
     ]);
     return Snapshot._(
@@ -311,11 +406,13 @@ class Snapshot {
         r[2].docs,
         r[3].docs,
         r[4].docs,
-        r[5].docs);
+        r[5].docs,
+        {for (final d in r[7].docs) d.id: AccountRec(d.id, d.data())});
   }
 
   String phoneOf(String uid) => localPhone(phones[uid]);
   Json reviewOf(String uid) => reviews[uid] ?? const {};
+  AccountRec accountOf(String uid) => accounts[uid] ?? AccountRec(uid, const {});
 }
 
 /// Bumped after "تحديث" and after every staff action, so open pages read the new numbers.

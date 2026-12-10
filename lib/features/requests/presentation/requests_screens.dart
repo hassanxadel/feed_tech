@@ -100,7 +100,7 @@ class _RequestFlowState extends State<RequestFlow> with DraftForm {
       'budget' => Validate.price(v['budget'] as int?),
       'date' => Validate.deliveryDay(_day(v['date'])),
       'place' => (v['area'] as String? ?? '').isEmpty ? 'اختر المكان' : null,
-      'payment' => v['payment'] == null ? 'اختر طريقة الدفع' : null,
+      'payment' => v['payment'] == null ? 'اختر طريقة السداد' : null,
       _ => _input.problem(),
     };
     if (fail(problem)) return;
@@ -243,7 +243,7 @@ class _RequestFlowState extends State<RequestFlow> with DraftForm {
             ),
           ]),
         'payment' => Column(children: [
-            const Ask('كيف ستدفع؟ *'),
+            const Ask('كيف ستسدد؟ *'),
             Options<String>(
               items: [for (final p in payments.entries) Opt(p.key, p.value, icon: paymentIcons[p.key])],
               selected: v['payment'] as String?,
@@ -262,7 +262,7 @@ class _RequestFlowState extends State<RequestFlow> with DraftForm {
                 InfoRow(Symbols.sell_rounded, 'السعر المستهدف', perTon(v['budget'] as int)),
                 InfoRow(Symbols.event_rounded, 'التسليم', dayLabel(_day(v['date']))),
                 InfoRow(Symbols.location_on_rounded, 'المكان', placeLabel(v['area'] as String?, v['gov'] as String?)),
-                InfoRow(paymentIcons[v['payment']] ?? Symbols.payments_rounded, 'الدفع', payments[v['payment']] ?? ''),
+                InfoRow(paymentIcons[v['payment']] ?? Symbols.payments_rounded, 'السداد', payments[v['payment']] ?? ''),
               ]),
             ),
             const SizedBox(height: 16),
@@ -314,7 +314,7 @@ class _RequestSummary extends StatelessWidget {
         InfoRow(Symbols.sell_rounded, 'السعر المستهدف', perTon(r.budget)),
         InfoRow(Symbols.event_rounded, 'التسليم', dayLabel(r.deliveryDate)),
         InfoRow(Symbols.location_on_rounded, 'مكان التسليم', placeLabel(r.area, r.gov)),
-        InfoRow(paymentIcons[r.payment] ?? Symbols.payments_rounded, 'الدفع', payments[r.payment] ?? ''),
+        InfoRow(paymentIcons[r.payment] ?? Symbols.payments_rounded, 'السداد', payments[r.payment] ?? ''),
         if (r.notes.isNotEmpty) InfoRow(Symbols.notes_rounded, 'ملاحظات', r.notes),
       ]),
     );

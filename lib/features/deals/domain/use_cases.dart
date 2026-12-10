@@ -37,7 +37,7 @@ class PlaceOrder {
     if (deal.status != DealStatus.agreed || deal.orderId != null || !deal.isBuyer(uid)) {
       throw const ValidationError('هذه الصفقة لا يمكن تحويلها إلى طلبية');
     }
-    check(Validate.chosen(payment, 'اختر طريقة الدفع') ??
+    check(Validate.chosen(payment, 'اختر طريقة السداد') ??
         Validate.deliveryDay(deliveryDate) ??
         Validate.text(place, required: 'اكتب مكان التسليم', max: Limits.place));
     return deals.placeOrder(deal, payment: payment, deliveryDate: deliveryDate, place: place);

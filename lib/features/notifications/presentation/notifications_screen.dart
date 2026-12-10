@@ -35,7 +35,6 @@ IconData notificationIcon(String type) => switch (type) {
       'price-request' => Symbols.request_quote_rounded,
       'price-reply' => Symbols.price_check_rounded,
       'search' => Symbols.manage_search_rounded,
-      'subscription' => Symbols.workspace_premium_rounded,
       _ when type.startsWith('order') => Symbols.receipt_long_rounded,
       _ => Symbols.notifications_rounded,
     };

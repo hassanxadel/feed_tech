@@ -76,7 +76,7 @@ class DealInput {
       Validate.price(price) ??
       Validate.tons(qty) ??
       Validate.deliveryDay(deliveryDate, now: now) ??
-      Validate.chosen(payment, 'اختر طريقة الدفع') ??
+      Validate.chosen(payment, 'اختر طريقة السداد') ??
       Validate.text(note, max: Limits.notes);
 }
 

@@ -26,7 +26,7 @@ function topicOf(type) {
   if (String(type).startsWith('order')) return 'orders';
   if (type === 'expiry') return 'ads';
   if (type === 'search') return 'searches';
-  return 'account'; // verified, papers, subscription
+  return 'account'; // activated, verified, papers
 }
 
 exports.pushNotification = onDocumentCreated('notifications/{id}', async (event) => {

@@ -116,7 +116,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
       'minOrder' => Validate.number(v['minOrder'] as int,
           empty: 'من فضلك أدخل أقل كمية للطلب', max: v['qty'] as int, unit: 'طن'),
       'price' => v['hidePrice'] == true ? null : Validate.price(v['price'] as int?),
-      'terms' => (v['payments'] as List).isEmpty ? 'اختر طريقة دفع واحدة على الأقل' : null,
+      'terms' => (v['payments'] as List).isEmpty ? 'اختر طريقة سداد واحدة على الأقل' : null,
       'place' => (v['area'] as String? ?? '').isEmpty ? 'اختر مكان البضاعة' : null,
       _ => _input.problem(),
     };
@@ -278,7 +278,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
             ]),
           ]),
         'terms' => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Ask('التعبئة والتسليم والدفع *'),
+            const Ask('التعبئة والتسليم والسداد *'),
             Options<String>(
               items: [for (final p in packagings.entries) Opt(p.key, p.value.label, sub: p.value.sub, icon: p.value.icon)],
               selected: v['packaging'] as String?,
@@ -294,7 +294,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
               ),
               const SizedBox(height: 16),
             ],
-            Text('طرق الدفع التي تقبلها (واحدة أو أكثر)', style: tt(context).titleMedium),
+            Text('طرق السداد التي تقبلها (واحدة أو أكثر)', style: tt(context).titleMedium),
             const SizedBox(height: 8),
             Section(inset: 66, children: [
               for (final p in payments.entries)

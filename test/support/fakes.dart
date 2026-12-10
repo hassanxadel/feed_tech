@@ -15,6 +15,7 @@ import 'package:feedtech/features/market/domain/market_rules.dart';
 import 'package:feedtech/features/home/domain/promo_banner.dart';
 import 'package:feedtech/features/notifications/domain/app_notification.dart';
 import 'package:feedtech/features/prices/domain/prices.dart';
+import 'package:feedtech/features/profile/domain/account.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/features/requests/domain/buy_request.dart';
 
@@ -147,6 +148,12 @@ class FakeProfiles implements ProfileRepository {
   Future<void> uploadPapers(Map<String, PaperFile> files, {void Function(double)? onProgress}) async => uploaded.add(files);
   @override
   Stream<Review?> watchReview() => Stream.value(review);
+  Account? account = const Account(AccountStatus.active);
+  @override
+  Stream<Account?> watchAccount(String uid) => Stream.value(account);
+  List<String> support = const [];
+  @override
+  Future<List<String>> supportContacts() async => support;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

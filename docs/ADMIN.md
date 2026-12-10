@@ -17,10 +17,11 @@ unit-tested in `test/unit/admin_stats_test.dart`. Rules: `firestore.rules`, `sto
 |---|---|---|
 | Overview, subscribers, accounts, export | ✓ | ✓ |
 | Verify, refuse, remove verification | ✓ | ✓ |
+| Activate or extend an account (طلبات التفعيل), staff note | ✓ | ✓ |
 | Record or cancel a subscription | ✓ | |
-| Suspend or reactivate a business | ✓ | |
+| Suspend, refuse or reactivate an account | ✓ | |
 | Change the monthly fee (الإعدادات) | ✓ | |
-| Activity log (سجل النشاط) | ✓ all | only verification decisions, on a business's page |
+| Activity log (سجل النشاط) | ✓ all | only verification and activation decisions, on a business's page |
 | Staff accounts (المشرفون) | ✓ | |
 
 The role is a **custom claim** on the sign-in account (`role: owner` or `role: manager`). Only the server can set it
@@ -131,10 +132,42 @@ not deleted: it stays visible and stops counting.
 Papers are stored at `verification/{uid}/register` and `…/taxCard` in Storage; only that business and staff can
 open them, and they are deleted with the account.
 
-Where the status lives: the public profile `users/{uid}` carries only the outcome (`verified`, `suspended`), which
+Where the status lives: the public profile `users/{uid}` carries only the outcome (`verified`), which
 every app user may read. The review itself (`papers`: sent / approved / rejected, when they were sent, the refusal
-reason, the suspension reason) is in `moderation/{uid}`, which only that business and staff can read. A staff
+reason) is in `moderation/{uid}`, which only that business and staff can read. A staff
 decision writes both documents and the log entry in one batch, and the rules check that they agree.
+
+## Account activation
+Nobody uses the app until staff activate the account. Payment is arranged outside the app; the app never mentions it.
+
+1. A new business signs up as before; the last step also writes `accounts/{uid}` with `accountStatus: pending`, and the
+   app shows "جاري تفعيل الحساب" with only تحديث، تسجيل الخروج and حذف الحساب.
+2. The dashboard's **طلبات التفعيل** lists them newest first; the sidebar shows how many are waiting. Filters: بانتظار
+   التفعيل، مفعّل، ينتهي خلال 7 أيام، منتهي، موقوف، مرفوض. A business's page (الحسابات) has the same under **التفعيل**.
+3. The account page shows the sign-up details and: **تفعيل** for 1, 3, 6 or 12 months or until a chosen day;
+   **تمديد** (adds to the current end while it is still ahead); **إيقاف** and **رفض** (owner, with a reason for the
+   log); **إعادة تفعيل** (owner). The internal note is for staff only. Activating tells the business
+   "تم تفعيل حسابك بنجاح، يمكنك الآن تسجيل الدخول." in the app (Spark), and by push to a closed phone on Blaze.
+4. The app reads the status from the server on every start, sign-in and return to the app, and leaves the market at
+   the end date even while open. The rules refuse a pending, expired, suspended or refused business every market
+   read and write, whatever the app does, and no business can change its own status.
+5. An account past its end is blocked by the rules at that moment. Its status becomes `expired` when the dashboard
+   next opens, and on Blaze every night at 00:05 (Cloud Function `expireAccounts`).
+
+`accounts/{uid}`: `accountStatus` (pending | active | expired | suspended | rejected), `activatedAt`, `expiresAt`
+(none = no end), `activatedBy`, `statusUpdatedAt`, `createdAt`, `adminLog`. The note is `accounts/{uid}/staff/note`
+(`statusNote`), which only staff read. Suspending also takes the business's live ads off the market.
+
+Customer service details on the waiting screens: set `supportPhone` and `supportEmail` (text) in the Firestore
+document `config/app`. Left out, the screens show none.
+
+**Going live (once), in this order:**
+1. `cd tool; node activate-existing.mjs` lists every business that signed up before; nothing is written. Then
+   `node activate-existing.mjs --apply` makes each one active with no end date. A business suspended the old way
+   becomes `suspended`, with the old reason in the staff note. Running it twice changes nothing.
+2. `firebase deploy --only firestore:rules --project feedtech-prod`. From now on a business without a record waits.
+3. Deploy the dashboard, then publish the new app. Old app builds still work for active businesses; pending ones see
+   errors until they update.
 
 ## Testing locally (no live data)
 Needs JDK 21 (`$env:JAVA_HOME = "C:\Program Files\Java\jdk-21"`). The first command keeps running, so use a second terminal for the rest.

@@ -1,5 +1,5 @@
 // الحسابات: find a business by name, company or phone; its page shows the profile, ads, requests,
-// offers and orders, papers, subscriptions and the log. The owner can suspend or reactivate it.
+// offers and orders, papers, subscriptions and the log. Its activation (and suspension) is on the account page.
 
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -7,6 +7,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:feedtech/admin/data.dart';
 import 'package:feedtech/admin/doc_viewer.dart';
 import 'package:feedtech/admin/download.dart';
+import 'package:feedtech/admin/pages/accounts.dart';
 import 'package:feedtech/admin/pages/activity.dart';
 import 'package:feedtech/admin/pages/subscribers.dart';
 import 'package:feedtech/admin/pages/verification.dart';
@@ -22,7 +23,7 @@ class UsersPage extends StatefulWidget {
   State<UsersPage> createState() => _UsersPageState();
 }
 
-const _filters = ['الكل', 'قيد المراجعة', 'موثّق', 'غير موثّق', 'موقوف'];
+const _filters = ['الكل', 'قيد المراجعة', 'موثّق', 'غير موثّق', 'غير مفعّل'];
 
 class _UsersPageState extends State<UsersPage> {
   String _q = '';
@@ -45,7 +46,7 @@ class _UsersPageState extends State<UsersPage> {
         1 => s.reviewOf(e.key)['papers'] == 'sent',
         2 => u['verified'] == true,
         3 => u['verified'] != true,
-        4 => u['suspended'] == true,
+        4 => s.accountOf(e.key).shown != 'active',
         _ => true,
       };
       return ok &&
@@ -66,7 +67,7 @@ class _UsersPageState extends State<UsersPage> {
             [
               ...['الشركة', 'صاحب الحساب', 'الهاتف', 'النوع', 'المحافظة', 'تاريخ التسجيل', 'التوثيق'],
               if (FeatureFlags.subscriptions) 'الاشتراك',
-              'موقوف',
+              'التفعيل',
             ],
             for (final e in rows)
               [
@@ -84,7 +85,7 @@ class _UsersPageState extends State<UsersPage> {
                 },
                 if (FeatureFlags.subscriptions)
                   subOfUser(e.key) == null ? 'غير مشترك' : subStatusNames[subOfUser(e.key)],
-                e.value['suspended'] == true ? 'نعم' : 'لا',
+                accountStatusNames[s.accountOf(e.key).shown] ?? '',
               ],
           ]),
         );
@@ -136,8 +137,7 @@ class _UsersPageState extends State<UsersPage> {
                   sort: (e) => papersStatus(e.value, s.reviewOf(e.key)).index),
               if (FeatureFlags.subscriptions)
                 Col('الاشتراك', (e) => subTag(subOfUser(e.key)), sort: (e) => subOfUser(e.key)?.index ?? 9),
-              Col('الحالة', (e) => e.value['suspended'] == true ? const Tag.red('موقوف') : const Text('نشط'),
-                  sort: (e) => e.value['suspended'] == true ? 0 : 1),
+              Col('الحالة', (e) => accountTag(s.accountOf(e.key)), sort: (e) => s.accountOf(e.key).shown),
             ],
           ),
         ),
@@ -209,7 +209,6 @@ class _UserPageState extends State<UserPage> {
     ];
     final latest = latestByUser(subs.map((x) => x.sub), now)[uid];
     final name = company(u);
-    final suspended = u['suspended'] == true;
     String other(Json d) => ((d['buyerId'] == uid ? d['sellerCompany'] : d['buyerCompany']) ?? '') as String;
 
     final header = Box(
@@ -230,15 +229,11 @@ class _UserPageState extends State<UserPage> {
               Wrap(spacing: 8, runSpacing: 6, children: [
                 paperTag(u, review),
                 if (FeatureFlags.subscriptions) subTag(latest == null ? null : subStatus(latest, now)),
-                if (suspended) const Tag.red('موقوف', icon: Symbols.block_rounded),
+                accountTag(s.accountOf(uid)),
               ]),
             ]),
           ),
         ]),
-        if (suspended) ...[
-          const SizedBox(height: 12),
-          Text('سبب الإيقاف: ${review['suspendReason'] ?? '—'}', style: tt(context).bodyMedium?.copyWith(color: C.red)),
-        ],
         if (review['papers'] == 'rejected' && (review['papersReason'] ?? '') != '') ...[
           const SizedBox(height: 8),
           Text('سبب رفض المستندات: ${review['papersReason']}', style: tt(context).bodySmall),
@@ -252,7 +247,15 @@ class _UserPageState extends State<UserPage> {
               icon: const Icon(Symbols.fact_check_rounded),
               label: const Text('صفحة المراجعة'),
             ),
-          if (Staff.me.isOwner) _SuspendButton(uid: uid, name: name, suspended: suspended, onDone: _reloadHistory),
+          OutlinedButton.icon(
+            onPressed: () async {
+              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => AccountPage(uid: uid)));
+              refreshData();
+              _reloadHistory();
+            },
+            icon: const Icon(Symbols.how_to_reg_rounded),
+            label: const Text('التفعيل'),
+          ),
         ]),
       ]),
     );
@@ -399,55 +402,6 @@ class _UserPageState extends State<UserPage> {
         ),
         content,
       ],
-    );
-  }
-}
-
-class _SuspendButton extends StatelessWidget {
-  const _SuspendButton({required this.uid, required this.name, required this.suspended, required this.onDone});
-  final String uid, name;
-  final bool suspended;
-  final VoidCallback onDone;
-
-  @override
-  Widget build(BuildContext context) {
-    if (suspended) {
-      return OutlinedButton.icon(
-        icon: const Icon(Symbols.lock_open_rounded),
-        label: const Text('إعادة تفعيل الحساب'),
-        onPressed: () async {
-          if (!await confirmDialog(context,
-              title: 'إعادة تفعيل $name؟',
-              text: 'سيتمكن صاحب الحساب من استخدام التطبيق ونشر الإعلانات مرة أخرى.',
-              yes: 'إعادة التفعيل')) {
-            return;
-          }
-          if (context.mounted &&
-              await act(context, () => setSuspended(uid, name, suspend: false), done: 'تمت إعادة تفعيل الحساب')) {
-            refreshData();
-            onDone();
-          }
-        },
-      );
-    }
-    return OutlinedButton.icon(
-      style: OutlinedButton.styleFrom(foregroundColor: C.red, backgroundColor: C.redBg),
-      icon: const Icon(Symbols.block_rounded),
-      label: const Text('إيقاف الحساب'),
-      onPressed: () async {
-        final r = await reasonDialog(context,
-            title: 'إيقاف حساب $name',
-            intro:
-                'لن يتمكن صاحب الحساب من استخدام التطبيق، وتُرفع إعلاناته من السوق حتى تعيد تفعيله. يرى السبب عند فتح التطبيق.',
-            presets: const ['مخالفة شروط الاستخدام', 'بيانات غير صحيحة', 'شكاوى متكررة من العملاء'],
-            yes: 'إيقاف الحساب');
-        if (r != null &&
-            context.mounted &&
-            await act(context, () => setSuspended(uid, name, suspend: true, reason: r), done: 'تم إيقاف الحساب')) {
-          refreshData();
-          onDone();
-        }
-      },
     );
   }
 }

@@ -62,10 +62,58 @@ service cloud.firestore {
       let log = getAfter(/databases/$(database)/documents/activity/$(request.resource.data.adminLog)).data;
       return log.by == me() && log.target == target && log.at == request.time;
     }
-    // A suspended business can still read and delete its account, but cannot post anything new.
+    // Account activation, accounts/{uid}: staff activate a business after it signs up (activation is arranged
+    // outside the app). Until then, and after its expiresAt, it reads only its own records. No document = pending.
+    function accountOf(uid) {
+      let a = /databases/$(database)/documents/accounts/$(uid);
+      return exists(a) ? get(a).data : {'accountStatus': 'pending'};
+    }
+    function memberOk(a) {
+      return a.accountStatus == 'active' && (a.get('expiresAt', null) == null || a.expiresAt > request.time);
+    }
+    function member() { return signedIn() && memberOk(accountOf(request.auth.uid)); }
+    // Marketplace data: active businesses and staff.
+    function reader() { return member() || isAdmin(); }
+    // Still signing up: may write its own profile photos, nothing else of the marketplace.
+    function signingUp() { return signedIn() && accountOf(request.auth.uid).accountStatus == 'pending'; }
+    // May post: an active account whose business is not suspended.
     function active() {
       let u = /databases/$(database)/documents/users/$(me());
-      return signedIn() && (!exists(u) || get(u).data.get('suspended', false) != true);
+      return member() && (!exists(u) || get(u).data.get('suspended', false) != true);
+    }
+
+    // accountStatus pending | active | expired | suspended | rejected, activatedAt, expiresAt, activatedBy,
+    // statusUpdatedAt, createdAt. The business creates it as pending when it signs up; only staff change it.
+    // Activate and extend: owner or head manager. Suspend, reject, reactivate: the owner. Any staff member may
+    // mark an account expired once its expiresAt has passed (the dashboard does it; on Blaze also functions).
+    function staffMove(from, a) {
+      return (a.accountStatus == 'active' && a.activatedBy == me() && a.activatedAt is timestamp
+          && (a.get('expiresAt', null) == null || a.expiresAt is timestamp) && (isOwner() || from in ['pending', 'active', 'expired']))
+        || (a.accountStatus in ['suspended', 'rejected'] && isOwner());
+    }
+    match /accounts/{uid} {
+      allow read: if (signedIn() && me() == uid) || isAdmin();
+      allow create: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(['accountStatus', 'createdAt', 'statusUpdatedAt'])
+        && request.resource.data.accountStatus == 'pending' && request.resource.data.createdAt == request.time
+        && request.resource.data.statusUpdatedAt == request.time;
+      allow create, update: if isAdmin() && logged(uid)
+        && request.resource.data.keys().hasOnly(['accountStatus', 'activatedAt', 'expiresAt', 'activatedBy', 'statusUpdatedAt', 'createdAt', 'adminLog'])
+        && request.resource.data.statusUpdatedAt == request.time
+        && staffMove(resource == null ? 'pending' : resource.data.accountStatus, request.resource.data);
+      allow update: if isAdmin() && changesOnly(['accountStatus', 'statusUpdatedAt'])
+        && resource.data.accountStatus == 'active' && request.resource.data.accountStatus == 'expired'
+        && resource.data.get('expiresAt', null) != null && resource.data.expiresAt <= request.time
+        && request.resource.data.statusUpdatedAt == request.time;
+      allow delete: if signedIn() && me() == uid; // account deletion
+
+      // statusNote: staff only, never shown to the business.
+      match /staff/{doc} {
+        allow read: if isAdmin();
+        allow write: if isAdmin() && doc == 'note' && request.resource.data.keys().hasOnly(['statusNote', 'by', 'at'])
+          && text(request.resource.data, 'statusNote', 1000) && request.resource.data.by == me()
+          && request.resource.data.at == request.time;
+      }
     }
 
     // Staff profiles (name, e-mail, role): written by tool/admins.mjs and the staff Cloud Functions only.
@@ -78,10 +126,12 @@ service cloud.firestore {
 
     // Who did what, and when. Never edited or deleted. The head manager sees the verification entries only.
     match /activity/{id} {
-      allow read: if isOwner() || (isAdmin() && resource.data.kind == 'verification');
+      allow read: if isOwner() || (isAdmin() && resource.data.kind in ['verification', 'activation']);
       allow create: if isAdmin() && request.resource.data.by == me() && request.resource.data.at == request.time
         && request.resource.data.role == request.auth.token.role && text(request.resource.data, 'reason', 300)
         && ((request.resource.data.kind == 'verification' && request.resource.data.action in ['verify', 'reject', 'revoke'])
+          || (request.resource.data.kind == 'activation'
+            && request.resource.data.action in ['activate', 'extend', 'suspend', 'refuse', 'reactivate'])
           || (isOwner() && request.resource.data.kind in ['account', 'subscription', 'settings']));
     }
 
@@ -116,7 +166,8 @@ service cloud.firestore {
     // ── The marketplace (the app) ───────────────────────────────────────────────────────────────
 
     // config/app: {notifications: 'app' | 'functions'} says who writes notifications: the phones ('app', Spark plan)
-    // or the Cloud Functions (Blaze). Changed in the Firebase console or by tool/seed.mjs only.
+    // or the Cloud Functions (Blaze); supportPhone, supportEmail: customer service, shown as text on the waiting screens.
+    // Changed in the Firebase console or by tool/seed.mjs only.
     match /config/{id} {
       allow read: if signedIn();
     }
@@ -129,7 +180,7 @@ service cloud.firestore {
     // Daily average price per product: {days: {"2026-11-30": 24200}}. The app saves today's figure from live ads.
     // shortcut: a signed-in user could write a wrong average; move to a Cloud Function on the Blaze plan.
     match /prices/{materialId} {
-      allow read: if signedIn();
+      allow read: if reader();
       // Only today's figure (Egypt is UTC+2, or +3 in summer), in the price range; past days never change.
       function two(n) { return (n < 10 ? '0' : '') + string(n); }
       function day(t) { return string(t.year()) + '-' + two(t.month()) + '-' + two(t.day()); }
@@ -170,7 +221,7 @@ service cloud.firestore {
     function modAfter(uid) { return getAfter(/databases/$(database)/documents/moderation/$(uid)).data; }
     function pushTopics() { return ['requests', 'offers', 'prices', 'orders', 'ads', 'searches', 'account']; }
     match /users/{uid} {
-      allow read: if signedIn();
+      allow read: if reader() || (signedIn() && me() == uid);
       allow create: if signedIn() && me() == uid && createKeys(userKeys(), ['company', 'name'])
         && profileOk(request.resource.data);
       allow update: if (signedIn() && me() == uid && resource.data.get('suspended', false) != true
@@ -226,7 +277,7 @@ service cloud.firestore {
     match /moderation/{uid} {
       allow read: if (signedIn() && me() == uid) || isAdmin();
       // The business sends its papers (again after a refusal, which clears the old reason).
-      allow create, update: if (active() && me() == uid && modChanges(['papers', 'papersAt', 'papersReason'])
+      allow create, update: if ((active() || signingUp()) && me() == uid && modChanges(['papers', 'papersAt', 'papersReason'])
           && request.resource.data.papers == 'sent' && request.resource.data.papersAt == request.time
           && !('papersReason' in request.resource.data))
         // Staff decide, together with users/{uid}.verified.
@@ -249,8 +300,10 @@ service cloud.firestore {
     // 1 GiB, so a photo is at most ~220 KB (300,000 base64 characters) and an account has 40 numbered places plus
     // its logo: {uid}_0 … {uid}_39 and {uid}_logo (lib/core/data/photo_store.dart).
     match /photos/{id} {
-      allow read: if signedIn();
-      allow create, update: if active() && request.resource.data.keys().hasOnly(['owner', 'data', 'at'])
+      // Its own photos stay readable before activation (sign-up) and while blocked (account deletion lists them).
+      allow read: if reader() || (signedIn() && (id == me() + '_logo' || id.matches(me() + '_([0-9]|[123][0-9])')
+        || resource.data.owner == me()));
+      allow create, update: if (active() || signingUp()) && request.resource.data.keys().hasOnly(['owner', 'data', 'at'])
         && request.resource.data.owner == me() && (resource == null || resource.data.owner == me())
         && (id == me() + '_logo' || id.matches(me() + '_([0-9]|[123][0-9])'))
         && request.resource.data.data is string && request.resource.data.data.size() <= 300000
@@ -279,7 +332,7 @@ service cloud.firestore {
         && text(d, 'company', 80) && text(d, 'origin', 60) && text(d, 'sellerLogo', 100) && str(d, 'materialId', 1, 60);
     }
     match /ads/{id} {
-      allow read: if signedIn();
+      allow read: if reader() || (signedIn() && resource.data.sellerId == me());
       allow create: if active() && createKeys(adKeys(), ['sellerId', 'materialId', 'qty', 'packaging', 'payments', 'area', 'expiresAt'])
         && adOk(request.resource.data);
       allow update: if (active() && resource.data.sellerId == me() && updateKeys(adKeys()) && adOk(request.resource.data))
@@ -310,7 +363,7 @@ service cloud.firestore {
 
     // Every price update of an ad, written with the update itself; never edited.
     match /priceHistory/{id} {
-      allow read: if signedIn();
+      allow read: if reader() || (signedIn() && resource.data.sellerId == me());
       allow create: if active() && createKeys(['adId', 'sellerId', 'materialId', 'price', 'qty', 'at'], ['adId', 'sellerId', 'price', 'qty'])
         && request.resource.data.sellerId == me() && price(request.resource.data, 'price') && tons(request.resource.data, 'qty')
         && text(request.resource.data, 'materialId', 60) && time(request.resource.data, 'at')
@@ -320,7 +373,7 @@ service cloud.firestore {
 
     // Buyer requests are visible to every signed-in seller; only the buyer closes them.
     match /requests/{id} {
-      allow read: if signedIn();
+      allow read: if reader() || (signedIn() && resource.data.buyerId == me());
       allow create: if active()
         && createKeys(['buyerId', 'company', 'area', 'gov', 'materialId', 'origin', 'qty', 'specs', 'packaging', 'budget',
           'deliveryDate', 'payment', 'notes', 'open', 'createdAt'], ['buyerId', 'materialId', 'qty', 'budget', 'deliveryDate', 'payment', 'area'])
@@ -392,7 +445,7 @@ service cloud.firestore {
               || (s.kind in ['accept', 'decline', 'cancel'] && nego(id).status == 'negotiating'
                 && after.status == {'accept': 'agreed', 'decline': 'declined', 'cancel': 'cancelled'}[s.kind]));
         }
-        allow read: if signedIn() && isParty(nego(id));
+        allow read: if member() && isParty(nego(id));
         allow create: if active() && request.resource.data.by == me() && isParty(negoAfter(id))
           && request.resource.data.keys().hasOnly(['by', 'kind', 'price', 'qty', 'note', 'at'])
           && request.resource.data.at == request.time && text(request.resource.data, 'note', 500)
@@ -435,11 +488,11 @@ service cloud.firestore {
 
       // Each side's phone (from its own contact record), readable by the other side only once the seller has confirmed.
       match /contacts/{uid} {
-        allow create, update: if signedIn() && me() == uid && isParty(orderAfter(id))
+        allow create, update: if member() && me() == uid && isParty(orderAfter(id))
           && request.resource.data.keys().hasOnly(['phone'])
           && (isMyPhone(request.resource.data.phone) || isMyContact(request.resource.data.phone));
         allow delete: if signedIn() && me() == uid; // account deletion
-        allow read: if signedIn() && isParty(order(id))
+        allow read: if member() && isParty(order(id))
           && order(id).status in ['confirmed', 'delivered'];
       }
     }
@@ -507,9 +560,18 @@ service cloud.firestore {
           : n.type == 'price-request' ? priceAsked(n)
           : n.type == 'price-reply' ? priceAnswered(n)
           : n.type in ['request', 'search', 'expiry'] ? reminderToSelf(n)
+          : n.type == 'activated' ? activationNotice(n)
           : staffDecision(n);
       }
-      allow create: if active() && request.resource.data.from == me() && request.resource.data.read == false
+      // "Your account is active": staff, with the activation's activity entry.
+      function activationNotice(n) {
+        let a = getAfter(/databases/$(database)/documents/accounts/$(n.to)).data;
+        let log = getAfter(/databases/$(database)/documents/activity/$(a.adminLog)).data;
+        return isAdmin() && n.kind == 'account' && n.target == n.to && id == n.to + '_' + a.adminLog
+          && onlyKeys(n, []) && a.accountStatus == 'active' && log.by == me() && log.target == n.to
+          && log.at == request.time && log.action in ['activate', 'reactivate'];
+      }
+      allow create: if (active() || isAdmin()) && request.resource.data.from == me() && request.resource.data.read == false
         && request.resource.data.at == request.time && allowed(request.resource.data);
       // A missing one reads as missing, so a reminder can check whether it was already written.
       allow read: if signedIn() && (resource == null || resource.data.to == me());

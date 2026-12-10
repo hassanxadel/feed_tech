@@ -72,7 +72,7 @@ class AdInput {
       Validate.number(minOrder, empty: 'من فضلك أدخل أقل كمية للطلب', max: qty, unit: 'طن') ??
       (price == null ? null : Validate.price(price)) ??
       Validate.chosen(packaging, 'اختر التعبئة والتسليم') ??
-      Validate.chosen(payments, 'اختر طريقة دفع واحدة على الأقل') ??
+      Validate.chosen(payments, 'اختر طريقة سداد واحدة على الأقل') ??
       (deliveryDays < 0 || deliveryDays > Limits.maxDeliveryDays ? 'مدة التوصيل غير مقبولة' : null) ??
       Validate.text(specs, max: Limits.specs) ??
       Validate.text(notes, max: Limits.notes) ??

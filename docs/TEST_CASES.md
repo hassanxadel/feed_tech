@@ -22,6 +22,7 @@ when they differ: **a new, renamed or removed test is changed here too.**
 | Notifications | 5 |  | 1 | 6 |
 | Photos | 3 |  |  | 3 |
 | Admin dashboard | 11 |  |  | 11 |
+| Account activation | 3 | 2 |  | 5 |
 | Accounts: sign up, sign in, sign out |  | 7 | 2 | 9 |
 | Request form |  | 7 | 1 | 8 |
 | Ad form |  | 6 | 1 | 7 |
@@ -30,7 +31,7 @@ when they differ: **a new, renamed or removed test is changed here too.**
 | Empty and error states |  | 4 |  | 4 |
 | Today's prices |  | 2 |  | 2 |
 | Contact buttons |  | 7 |  | 7 |
-| **All** | **80** | **45** | **10** | **135** |
+| **All** | **83** | **47** | **10** | **140** |
 
 - **Unit** tests check one rule or calculation, without a screen.
 - **Widget** tests use one real screen with stand-ins for the server and the phone.
@@ -793,6 +794,33 @@ No preparation is needed for the unit tests.
 - **Expected result:** Only the good one passes
 - **Test:** `test/unit/admin_stats_test.dart`, "TC-UNIT-080 staff passwords: 12+ characters with a letter, a digit and a symbol"
 
+### TC-UNIT-081: only an active account, with no end or one still ahead, opens the market
+
+- **Type / feature:** Unit / Account activation
+- **Preconditions:** None
+- **Steps:** Decide the screen for each account record
+- **Test data:** No record, pending, refused, active without an end, active ending in a minute
+- **Expected result:** Pending for no record and pending, the refused screen for refused, the market for both active ones
+- **Test:** `test/unit/account_test.dart`, "TC-UNIT-081 only an active account, with no end or one still ahead, opens the market"
+
+### TC-UNIT-082: an account past its end, expired or suspended is not active
+
+- **Type / feature:** Unit / Account activation
+- **Preconditions:** None
+- **Steps:** Decide the screen for each account record
+- **Test data:** Active ending now, active that ended yesterday, expired, suspended
+- **Expected result:** The "not active" screen for all four
+- **Test:** `test/unit/account_test.dart`, "TC-UNIT-082 an account past its end, expired or suspended is not active"
+
+### TC-UNIT-083: an unknown or missing status opens nothing
+
+- **Type / feature:** Unit / Account activation
+- **Preconditions:** None
+- **Steps:** Read the status of a record
+- **Test data:** paid, nothing, suspended
+- **Expected result:** pending, pending, suspended
+- **Test:** `test/unit/account_test.dart`, "TC-UNIT-083 an unknown or missing status opens nothing"
+
 ## Widget tests
 
 Before each widget test the saved drafts are empty and the server is a stand-in that records what it is asked to save.
@@ -1201,6 +1229,25 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Test data:** None, empty, 0123
 - **Expected result:** Both buttons are off, the card says why, and nothing opens
 - **Test:** `test/widget/contact_card_test.dart`, "TC-WIDGET-045 without a usable number both buttons are off and the card says why"
+
+### TC-WIDGET-046: each waiting screen has its exact words, refresh and sign out, nothing about paying
+
+- **Type / feature:** Widget / Account activation
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; no support details are set
+- **Steps:** Show the pending, not-active and refused screens; tap "تحديث" on each
+- **Test data:** None
+- **Expected result:** Each shows its exact title and text, no support line, "تحديث" checks again, "تسجيل الخروج" is there,
+  and no word about subscribing, paying, plans or prices
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-046 each waiting screen has its exact words, refresh and sign out, nothing about paying"
+
+### TC-WIDGET-047: support details from config/app show as plain text when set
+
+- **Type / feature:** Widget / Account activation
+- **Preconditions:** The screen runs with stand-ins for the server and the phone
+- **Steps:** Show the not-active screen with a support phone and e-mail set
+- **Test data:** 01000000000, help@example.com
+- **Expected result:** Both show as text after "خدمة العملاء:", and nothing is tappable
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-047 support details from config/app show as plain text when set"
 
 ## Integration tests
 

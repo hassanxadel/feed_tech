@@ -2,7 +2,7 @@
 // Each one is an in-app notification (notifications/{id}); pushNotification in index.js sends it to the phone
 // unless the user switched that topic off. kind + target open the right screen (screenFor in
 // lib/features/notifications/presentation/notifications_screen.dart).
-const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
+const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require('firebase-functions/v2/firestore');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
 const { perTon, tons, fmt, dayLabel } = require('./text');
@@ -176,6 +176,32 @@ exports.onReviewDecided = onDocumentUpdated('moderation/{uid}', async (event) =>
   await notify([event.params.uid], { ...n, kind: 'verification', target: event.params.uid });
 });
 
+// ── Account activation ─────────────────────────────────────────────────────────────────────────
+
+/** The business, when staff activate its account (again). Not the existing accounts the migration script activated. */
+exports.onAccountActivated = onDocumentWritten('accounts/{uid}', async (event) => {
+  const before = event.data?.before.data(), a = event.data?.after.data();
+  if (a?.accountStatus !== 'active' || before?.accountStatus === 'active' || a.activatedBy === 'migration') return;
+  await notify([event.params.uid], {
+    type: 'activated', kind: 'account', target: event.params.uid,
+    title: 'تم تفعيل حسابك', text: 'تم تفعيل حسابك بنجاح، يمكنك الآن تسجيل الدخول.',
+  });
+});
+
+/** Daily: active accounts past their end become expired. The rules already block them from that moment;
+ *  this keeps the status (and the dashboard's lists) right without anyone opening the dashboard. */
+exports.expireAccounts = onSchedule({ schedule: 'every day 00:05', timeZone: 'Africa/Cairo' }, async () => {
+  const now = Timestamp.now();
+  // shortcut: filters the end date here, not in the query (that needs a composite index); fine for thousands of accounts.
+  const active = await db.collection('accounts').where('accountStatus', '==', 'active').get();
+  const late = active.docs.filter((d) => d.get('expiresAt') && d.get('expiresAt').toMillis() <= now.toMillis());
+  for (let i = 0; i < late.length; i += 450) {
+    const b = db.batch();
+    for (const d of late.slice(i, i + 450)) b.update(d.ref, { accountStatus: 'expired', statusUpdatedAt: FieldValue.serverTimestamp() });
+    await b.commit();
+  }
+});
+
 // ── New ads: saved searches that fit ───────────────────────────────────────────────────────────
 
 exports.notifySavedSearches = onDocumentCreated('ads/{id}', async (event) => {
@@ -214,25 +240,5 @@ exports.remindExpiringAds = onSchedule({ schedule: 'every 60 minutes', timeZone:
         + 'جدّده بضغطة ليظل ظاهراً للمشترين.',
     });
     await a.ref.update({ remindedFor: ad.expiresAt });
-  }
-});
-
-/** Businesses, 3 days before their subscription ends, unless a renewal already follows it. */
-exports.remindSubscriptions = onSchedule({ schedule: 'every day 10:00', timeZone: 'Africa/Cairo' }, async () => {
-  const now = Date.now();
-  const ending = await db.collection('subscriptions')
-    .where('end', '>', Timestamp.fromMillis(now))
-    .where('end', '<=', Timestamp.fromMillis(now + 3 * 24 * HOUR)).get();
-  for (const s of ending.docs) {
-    const sub = s.data();
-    if (sub.cancelled || sub.reminded) continue;
-    const mine = await db.collection('subscriptions').where('uid', '==', sub.uid).get();
-    if (mine.docs.some((d) => !d.get('cancelled') && d.get('start')?.toMillis() >= sub.end.toMillis())) continue;
-    await notify([sub.uid], {
-      type: 'subscription', kind: 'profile', target: sub.uid,
-      title: 'اشتراكك ينتهي قريباً',
-      text: `ينتهي اشتراكك في فيد تك ${dayLabel(sub.end)}. تواصل معنا للتجديد حتى تستمر خدماتك بدون توقف.`,
-    });
-    await s.ref.update({ reminded: true });
   }
 });

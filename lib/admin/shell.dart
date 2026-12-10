@@ -11,6 +11,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/admin/data.dart';
+import 'package:feedtech/admin/pages/accounts.dart';
 import 'package:feedtech/admin/pages/activity.dart';
 import 'package:feedtech/admin/pages/overview.dart';
 import 'package:feedtech/admin/pages/settings.dart';
@@ -354,6 +355,7 @@ class _PasswordPageState extends State<PasswordPage> {
 enum Section {
   overview('نظرة عامة', Symbols.dashboard_rounded),
   subscribers('المشتركون', Symbols.workspace_premium_rounded),
+  activation('طلبات التفعيل', Symbols.how_to_reg_rounded),
   verification('طلبات التوثيق', Symbols.verified_user_rounded),
   users('الحسابات', Symbols.group_rounded),
   activity('سجل النشاط', Symbols.history_rounded, ownerOnly: true),
@@ -387,8 +389,8 @@ class _Shell extends StatefulWidget {
 class _ShellState extends State<_Shell> {
   Section _at = Section.overview;
   final _navs = {for (final s in Section.values) s: GlobalKey<NavigatorState>()};
-  int _waiting = 0;
-  StreamSubscription<QuerySnapshot<Json>>? _waitingSub;
+  int _waiting = 0, _pending = 0;
+  StreamSubscription<QuerySnapshot<Json>>? _waitingSub, _pendingSub;
   var _lastActive = DateTime.now();
   Timer? _idle;
   StreamSubscription<Doc>? _me;
@@ -405,6 +407,13 @@ class _ShellState extends State<_Shell> {
           .snapshots()
           .listen((q) => setState(() => _waiting = q.size), onError: (Object e) => debugPrint('queue badge: $e'));
     }
+    // New sign-ups waiting for activation (the badge), and accounts past their end marked expired.
+    _pendingSub = db
+        .collection('accounts')
+        .where('accountStatus', isEqualTo: 'pending')
+        .snapshots()
+        .listen((q) => setState(() => _pending = q.size), onError: (Object e) => debugPrint('activation badge: $e'));
+    sweepExpired().ignore();
     HardwareKeyboard.instance.addHandler(_key);
     _idle = Timer.periodic(const Duration(seconds: 15), (_) {
       if (DateTime.now().difference(_lastActive) > idleLimit) {
@@ -427,6 +436,7 @@ class _ShellState extends State<_Shell> {
     _idle?.cancel();
     _me?.cancel();
     _waitingSub?.cancel();
+    _pendingSub?.cancel();
     _switch.cancel();
     super.dispose();
   }
@@ -450,6 +460,7 @@ class _ShellState extends State<_Shell> {
   Widget _page(Section s) => switch (s) {
         Section.overview => const OverviewPage(),
         Section.subscribers => const SubscribersPage(),
+        Section.activation => const AccountsPage(),
         Section.verification => const QueuePage(),
         Section.users => const UsersPage(),
         Section.activity => const ActivityPage(),
@@ -474,13 +485,14 @@ class _ShellState extends State<_Shell> {
                     child: _Sidebar(
                         at: _at,
                         waiting: _waiting,
+                        pending: _pending,
                         onPick: (s) {
                           Navigator.pop(context);
                           _go(s);
                         }),
                   ),
             body: Row(children: [
-              if (wide) SizedBox(width: 264, child: _Sidebar(at: _at, waiting: _waiting, onPick: _go)),
+              if (wide) SizedBox(width: 264, child: _Sidebar(at: _at, waiting: _waiting, pending: _pending, onPick: _go)),
               if (wide) const VerticalDivider(width: 1, color: C.line),
               Expanded(
                 child: Column(children: [
@@ -500,9 +512,9 @@ class _ShellState extends State<_Shell> {
 }
 
 class _Sidebar extends StatelessWidget {
-  const _Sidebar({required this.at, required this.waiting, required this.onPick});
+  const _Sidebar({required this.at, required this.waiting, required this.pending, required this.onPick});
   final Section at;
-  final int waiting;
+  final int waiting, pending;
   final ValueChanged<Section> onPick;
 
   @override
@@ -531,7 +543,11 @@ class _Sidebar extends StatelessWidget {
                       section: s,
                       selected: s == at,
                       onTap: () => onPick(s),
-                      badge: s == Section.verification && waiting > 0 ? _Badge(waiting) : null,
+                      badge: s == Section.verification && waiting > 0
+                          ? _Badge(waiting)
+                          : s == Section.activation && pending > 0
+                              ? _Badge(pending)
+                              : null,
                     ),
               ]),
             ),

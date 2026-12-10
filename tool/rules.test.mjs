@@ -68,6 +68,10 @@ before(async () => {
     await put(`users/${U2}/private/contact`, { phone: '+201000000902' });
     await put(`users/${SUS}`, { company: 'three', suspended: true });
     await put(`moderation/${SUS}`, { suspendReason: 'x' });
+    for (const u of [U1, U2, SUS]) { // activated by staff, no end date
+      await put(`accounts/${u}`, { accountStatus: 'active', activatedAt: Timestamp.now(), activatedBy: OWNER, expiresAt: null,
+        statusUpdatedAt: Timestamp.now(), createdAt: Timestamp.now() });
+    }
     if (!(await getDoc(doc(db, 'settings/app'))).exists()) await put('settings/app', { fee: 1800, updatedAt: Timestamp.now() });
     await put(`activity/${id('acct')}`, { kind: 'account', action: 'suspend', target: SUS, by: OWNER, at: Timestamp.now() });
     await put(`activity/${id('verif')}`, { kind: 'verification', action: 'verify', target: U2, by: MGR, at: Timestamp.now() });
@@ -81,8 +85,8 @@ after(async () => {
   await env.withSecurityRulesDisabled(async (c) => {
     const db = c.firestore();
     const mine = (d) => d.id.includes(run) || JSON.stringify(d.data()).includes(run);
-    const subs = { users: ['private', 'searches'], negotiations: ['steps'], orders: ['contacts'] };
-    for (const col of ['users', 'moderation', 'admins', 'activity', 'subscriptions', 'ads', 'requests', 'notifications',
+    const subs = { users: ['private', 'searches'], negotiations: ['steps'], orders: ['contacts'], accounts: ['staff'] };
+    for (const col of ['accounts', 'users', 'moderation', 'admins', 'activity', 'subscriptions', 'ads', 'requests', 'notifications',
       'priceHistory', 'priceRequests', 'negotiations', 'orders', 'photos', 'prices']) {
       for (const d of (await getDocs(collection(db, col))).docs.filter(mine)) {
         for (const sub of subs[col] ?? []) {
@@ -93,6 +97,90 @@ after(async () => {
     }
   });
   await env.cleanup();
+});
+
+describe('account activation: nothing of the market before staff activate it', () => {
+  const NEW = id('newbiz'), EXP = id('expired'), AD = id('gatead'), TOLD = id('told'), REF = id('refused');
+  const fresh = as(NEW).firestore(), late = as(EXP).firestore();
+  const month = 30 * 24 * hour;
+  before(() => env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore();
+    await setDoc(doc(db, `users/${NEW}`), { company: 'new', name: 'اسم' });
+    await setDoc(doc(db, `users/${EXP}`), { company: 'late', name: 'اسم' });
+    await setDoc(doc(db, `accounts/${EXP}`), { accountStatus: 'active', activatedAt: Timestamp.now(), activatedBy: OWNER,
+      expiresAt: Timestamp.fromMillis(Date.now() - hour), statusUpdatedAt: Timestamp.now(), createdAt: Timestamp.now() });
+    await setDoc(doc(db, `ads/${AD}`), ad(U2, { company: run }));
+    for (const u of [TOLD, REF]) {
+      await setDoc(doc(db, `users/${u}`), { company: u, name: 'اسم' });
+      await setDoc(doc(db, `accounts/${u}`), { accountStatus: 'pending', createdAt: Timestamp.now(), statusUpdatedAt: Timestamp.now() });
+    }
+  }));
+  test('a new business signs itself up as pending, and only as pending', async () => {
+    const mine = { createdAt: serverTimestamp(), statusUpdatedAt: serverTimestamp() };
+    await assertFails(setDoc(doc(fresh, `accounts/${NEW}`), { accountStatus: 'active', ...mine }));
+    await assertSucceeds(setDoc(doc(fresh, `accounts/${NEW}`), { accountStatus: 'pending', ...mine }));
+    await assertSucceeds(getDoc(doc(fresh, `accounts/${NEW}`)));
+    await assertSucceeds(getDoc(doc(fresh, `users/${NEW}`)));
+  });
+  test('pending and expired businesses read no market data, even calling the database directly', async () => {
+    for (const db of [fresh, late]) {
+      await assertFails(getDoc(doc(db, `ads/${AD}`)));
+      await assertFails(getDocs(collection(db, 'ads')));
+      await assertFails(getDocs(collection(db, 'requests')));
+      await assertFails(getDoc(doc(db, 'prices/yellow_corn')));
+      await assertFails(getDoc(doc(db, `users/${U1}`)));
+    }
+    await assertSucceeds(getDoc(doc(user, `ads/${AD}`)));
+  });
+  test('nobody changes their own status or dates, or reads the staff note', async () => {
+    await assertFails(updateDoc(doc(fresh, `accounts/${NEW}`), { accountStatus: 'active' }));
+    await assertFails(updateDoc(doc(late, `accounts/${EXP}`), { expiresAt: Timestamp.fromMillis(Date.now() + month) }));
+    await assertFails(updateDoc(doc(user, `accounts/${U1}`), { accountStatus: 'active', activatedBy: U1 }));
+    await assertFails(getDoc(doc(fresh, `accounts/${NEW}/staff/note`)));
+  });
+  test('the head manager activates; only the owner suspends', async () => {
+    await assertSucceeds(logged(manager, MGR, 'manager', 'activation', 'activate', NEW, (b, log) => b.set(doc(manager, `accounts/${NEW}`), {
+      accountStatus: 'active', activatedAt: serverTimestamp(), activatedBy: MGR, expiresAt: Timestamp.fromMillis(Date.now() + month),
+      statusUpdatedAt: serverTimestamp(), createdAt: Timestamp.now(), adminLog: log })));
+    await assertSucceeds(getDoc(doc(fresh, `ads/${AD}`)));
+    const suspend = (db, by, role) => logged(db, by, role, 'activation', 'suspend', NEW, (b, log) =>
+      b.update(doc(db, `accounts/${NEW}`), { accountStatus: 'suspended', statusUpdatedAt: serverTimestamp(), adminLog: log }));
+    await assertFails(suspend(manager, MGR, 'manager'));
+    await assertSucceeds(suspend(owner, OWNER, 'owner'));
+    await assertFails(getDoc(doc(fresh, `ads/${AD}`)));
+    await assertSucceeds(setDoc(doc(manager, `accounts/${NEW}/staff/note`), { statusNote: 'x', by: MGR, at: serverTimestamp() }));
+  });
+  test("activating tells the business in the same batch, as the dashboard does; refusing is the owner's", async () => {
+    const activate = (db, by, role, uid) => logged(db, by, role, 'activation', 'activate', uid, (b, log) => {
+      b.set(doc(db, `accounts/${uid}`), { accountStatus: 'active', activatedAt: serverTimestamp(), activatedBy: by,
+        expiresAt: Timestamp.fromMillis(Date.now() + month), statusUpdatedAt: serverTimestamp(), adminLog: log }, { merge: true });
+      b.set(doc(db, `notifications/${uid}_${log}`),
+        { to: uid, from: by, type: 'activated', kind: 'account', target: uid, read: false, at: serverTimestamp() });
+    });
+    await assertSucceeds(activate(manager, MGR, 'manager', TOLD));
+    const told = as(TOLD).firestore();
+    assert.equal((await getDocs(query(collection(told, 'notifications'), where('to', '==', TOLD)))).size, 1);
+    // A business cannot send the notice, to itself or to anyone.
+    await assertFails(setDoc(doc(user, `notifications/${U2}_x`),
+      { to: U2, from: U1, type: 'activated', kind: 'account', target: U2, read: false, at: serverTimestamp() }));
+    const refuse = (db, by, role) => logged(db, by, role, 'activation', 'refuse', REF, (b, log) =>
+      b.set(doc(db, `accounts/${REF}`), { accountStatus: 'rejected', statusUpdatedAt: serverTimestamp(), adminLog: log }, { merge: true }));
+    await assertFails(refuse(manager, MGR, 'manager'));
+    await assertSucceeds(refuse(owner, OWNER, 'owner'));
+  });
+  test('a blocked business still finds its own records, so it can delete its account', async () => {
+    const db = as(NEW).firestore(); // suspended by now
+    for (const [c, f, op] of [['ads', 'sellerId', '=='], ['priceHistory', 'sellerId', '=='], ['requests', 'buyerId', '=='],
+      ['priceRequests', 'parties', 'array-contains'], ['orders', 'parties', 'array-contains'], ['notifications', 'to', '=='],
+      ['photos', 'owner', '==']]) {
+      await assertSucceeds(getDocs(query(collection(db, c), where(f, op, NEW))));
+    }
+    await assertFails(getDocs(query(collection(db, 'ads'), where('sellerId', '==', U2))));
+  });
+  test('staff mark an account expired only once its date has passed', async () => {
+    await assertSucceeds(updateDoc(doc(manager, `accounts/${EXP}`), { accountStatus: 'expired', statusUpdatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(manager, `accounts/${U1}`), { accountStatus: 'expired', statusUpdatedAt: serverTimestamp() }));
+  });
 });
 
 describe('an app user calling the database directly gets nothing of the dashboard', () => {
@@ -668,14 +756,19 @@ describe('switched-off features (papers, subscriptions) and the notification swi
     await assertFails(setDoc(doc(owner, 'config/app'), { notifications: 'functions' }));
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'config/app')));
   });
-  test('a business without papers or a subscription can do everything', async () => {
+  test('a business without papers or a subscription can do everything once staff activate it', async () => {
     const N = id('plain'), db = as(N, { email: '201000000905@phone.feedtech.invalid' }).firestore();
-    const b = writeBatch(db);
+    const b = writeBatch(db); // the sign-up, as the app writes it
     b.set(doc(db, `users/${N}`), { company: 'شركة بلا أوراق', name: 'علي', area: 'السادات', gov: 'المنوفية', kind: 'trader',
       role: 'both', years: 0, about: '', materials: [], logo: null, gallery: [], createdAt: serverTimestamp() });
     b.set(doc(db, `users/${N}/private/contact`), { phone: '+201000000905' });
+    b.set(doc(db, `accounts/${N}`), { accountStatus: 'pending', createdAt: serverTimestamp(), statusUpdatedAt: serverTimestamp() });
     await assertSucceeds(b.commit());
     assert.equal((await assertSucceeds(getDoc(doc(db, `moderation/${N}`)))).exists(), false);
+    await assertFails(setDoc(doc(db, `ads/${id('plainad')}`), ad(N, { company: 'شركة بلا أوراق' })));
+    await assertSucceeds(logged(manager, MGR, 'manager', 'activation', 'activate', N, (bb, log) => bb.set(doc(manager, `accounts/${N}`), {
+      accountStatus: 'active', activatedAt: serverTimestamp(), activatedBy: MGR, expiresAt: null, statusUpdatedAt: serverTimestamp(),
+      createdAt: Timestamp.now(), adminLog: log })));
     await assertSucceeds(setDoc(doc(db, `ads/${id('plainad')}`), ad(N, { company: 'شركة بلا أوراق' })));
     await assertSucceeds(setDoc(doc(db, `requests/${id('plainreq')}`), buyRequest(N, { company: 'شركة بلا أوراق' })));
   });

@@ -1,4 +1,5 @@
-// Signed out → phone sign-in. Signed in → profile (sign-up if new) → the tabs. Users stay signed in.
+// Signed out → phone sign-in. Signed in → profile (sign-up if new) → activation by staff → the tabs.
+// Users stay signed in.
 
 import 'dart:async';
 
@@ -14,6 +15,7 @@ import 'package:feedtech/core/widgets/ios.dart';
 import 'package:feedtech/features/auth/presentation/auth_screens.dart';
 import 'package:feedtech/features/notifications/domain/app_notification.dart';
 import 'package:feedtech/features/notifications/presentation/notifications_screen.dart';
+import 'package:feedtech/features/profile/domain/account.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/features/profile/presentation/profile_screens.dart';
@@ -43,23 +45,23 @@ class ProfileGate extends StatefulWidget {
   State<ProfileGate> createState() => _ProfileGateState();
 }
 
-class _ProfileGateState extends State<ProfileGate> {
-  static Future<void> _load() async {
-    final (_, ids) = await (deps.catalog.load(), deps.profiles.verifiedIds()).wait;
-    Verified.ids = ids;
-  }
-
-  late Future<void> _catalog = _load();
+class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
+  late Future<void> _catalog = deps.catalog.load();
   late final Stream<Business?> _profile = deps.profiles.watch(widget.uid);
+  // Read again from the server whenever the app comes back to the front, and on "تحديث".
+  late Stream<Account?> _account = deps.profiles.watchAccount(widget.uid);
+  Future<void>? _verified; // badges: other businesses' profiles, readable once the account is active
+  Timer? _expiry;
   late final Activity _activity = Activity(widget.uid, onNew: _arrived)..start();
   late final StreamSubscription<bool> _switch;
   final _reminders = SelfReminders();
   bool _pushStarted = false;
-  bool _active = false; // signed up and not suspended
+  bool _active = false; // activated, not expired and not suspended
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     Me.uid = widget.uid;
     Me.phone = deps.auth.phone;
     shellTab.value = 0; // every sign-in starts on the home tab
@@ -70,7 +72,27 @@ class _ProfileGateState extends State<ProfileGate> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _recheck();
+  }
+
+  void _recheck() => setState(() => _account = deps.profiles.watchAccount(widget.uid));
+
+  /// Leaves the market the moment an active account reaches its end, even while the app stays open.
+  void _timeExpiry(Account? a) {
+    _expiry?.cancel();
+    final end = a?.status == AccountStatus.active ? a!.expiresAt : null;
+    if (end == null) return;
+    final left = end.difference(DateTime.now());
+    if (left > Duration.zero && left < const Duration(days: 20)) {
+      _expiry = Timer(left, () => mounted ? setState(() {}) : null);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _expiry?.cancel();
     _switch.cancel();
     _reminders.stop();
     deps.push.stop();
@@ -103,18 +125,22 @@ class _ProfileGateState extends State<ProfileGate> {
     open(c, screenFor(kind, target) ?? const NotificationsScreen());
   }
 
-  /// Once per sign-in, after the profile is loaded: phone notifications on this device.
+  /// Once per sign-in, after the profile is loaded: phone notifications on this device. Also while waiting for
+  /// activation, so the "account activated" notice can reach the phone.
   void _startPush() {
     if (_pushStarted) return;
     _pushStarted = true;
     WidgetsBinding.instance.addPostFrameCallback((_) => deps.push.start(onOpen: _open));
   }
 
+  /// Close any screen opened on top, so a stop takes effect right away.
+  void _toFirst() => WidgetsBinding.instance.addPostFrameCallback((_) => appNavigator.currentState?.popUntil((r) => r.isFirst));
+
   @override
   Widget build(BuildContext context) => FutureBuilder<void>(
         future: _catalog,
         builder: (context, c) {
-          if (c.hasError) return Scaffold(body: errorView(() => setState(() => _catalog = _load())));
+          if (c.hasError) return Scaffold(body: errorView(() => setState(() => _catalog = deps.catalog.load())));
           if (c.connectionState != ConnectionState.done) return const Scaffold(body: LoadingView());
           return StreamBuilder<Business?>(
             stream: _profile,
@@ -124,15 +150,37 @@ class _ProfileGateState extends State<ProfileGate> {
               final me = s.data;
               if (me == null) return deps.profiles.deleting ? const Scaffold(body: LoadingView()) : const SignUpScreen();
               Me.profile = me;
-              _active = !me.suspended;
-              _remind();
-              if (me.suspended) {
-                // Close any screen opened on top, so a suspension stops the account right away.
-                WidgetsBinding.instance.addPostFrameCallback((_) => appNavigator.currentState?.popUntil((r) => r.isFirst));
-                return const SuspendedScreen();
-              }
               _startPush();
-              return ActivityScope(activity: _activity, child: MainShell(profile: me));
+              return StreamBuilder<Account?>(
+                stream: _account,
+                builder: (context, a) {
+                  if (a.hasError) return Scaffold(body: errorView(_recheck));
+                  // While a re-check waits for the server, the last server answer stays (no reload of the tabs).
+                  if (a.connectionState == ConnectionState.waiting && !a.hasData) {
+                    return const Scaffold(body: LoadingView());
+                  }
+                  final access = accessFor(a.data, DateTime.now());
+                  _timeExpiry(a.data);
+                  _active = access == Access.home && !me.suspended;
+                  _remind();
+                  if (access != Access.home) {
+                    _toFirst();
+                    return AccountGateScreen(access: access, onRefresh: _recheck);
+                  }
+                  if (me.suspended) {
+                    _toFirst();
+                    return const SuspendedScreen();
+                  }
+                  return FutureBuilder<void>(
+                    future: _verified ??= deps.profiles.verifiedIds().then((ids) => Verified.ids = ids),
+                    builder: (context, v) {
+                      if (v.hasError) return Scaffold(body: errorView(() => setState(() => _verified = null)));
+                      if (v.connectionState != ConnectionState.done) return const Scaffold(body: LoadingView());
+                      return ActivityScope(activity: _activity, child: MainShell(profile: me));
+                    },
+                  );
+                },
+              );
             },
           );
         },

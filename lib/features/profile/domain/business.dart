@@ -3,6 +3,7 @@
 import 'dart:typed_data';
 
 import 'package:feedtech/core/utils/validators.dart';
+import 'package:feedtech/features/profile/domain/account.dart';
 
 /// The public profile (`users/{uid}`), which every app user may read.
 class Business {
@@ -120,6 +121,12 @@ abstract class ProfileRepository {
 
   /// Ids of verified businesses (badges), loaded once per session.
   Future<Set<String>> verifiedIds();
+
+  /// The activation record (accounts/{uid}) as the server has it, never a cached copy; null = none yet.
+  Stream<Account?> watchAccount(String uid);
+
+  /// Customer service phone and e-mail for the waiting screens (config/app supportPhone, supportEmail); only those set.
+  Future<List<String>> supportContacts();
 
   /// True while [deleteAccount] runs, so the app does not offer sign-up for the vanished profile.
   bool get deleting;

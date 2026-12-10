@@ -62,7 +62,7 @@ void main() {
     await tapKey(t, 'chip-3');
     await tapKey(t, 'pay-cash'); // the only one chosen: off
     await next(t);
-    expect(find.text('اختر طريقة دفع واحدة على الأقل'), findsOneWidget);
+    expect(find.text('اختر طريقة سداد واحدة على الأقل'), findsOneWidget);
     await tapKey(t, 'pay-transfer');
     await tapKey(t, 'pay-deferred');
     await next(t);

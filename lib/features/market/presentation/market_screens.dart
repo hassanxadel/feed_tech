@@ -587,7 +587,7 @@ class AdScreen extends StatelessWidget {
                 InfoRow(Symbols.inventory_2_rounded, 'الكمية المتاحة', tons(a.qty)),
                 InfoRow(Symbols.scale_rounded, 'أقل كمية للطلب', tons(a.minOrder)),
                 InfoRow(Symbols.location_on_rounded, 'مكان البضاعة', placeLabel(a.area, a.gov)),
-                InfoRow(Symbols.payments_rounded, 'طرق الدفع', [for (final p in a.payments) payments[p] ?? p].join('، ')),
+                InfoRow(Symbols.payments_rounded, 'طرق السداد', [for (final p in a.payments) payments[p] ?? p].join('، ')),
                 if (a.notes.isNotEmpty) InfoRow(Symbols.notes_rounded, 'ملاحظات', a.notes),
               ]),
             ),

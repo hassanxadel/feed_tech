@@ -17,6 +17,7 @@ import 'package:feedtech/core/data/drafts.dart';
 import 'package:feedtech/core/data/firebase.dart';
 import 'package:feedtech/core/data/photo_store.dart';
 import 'package:feedtech/core/env/feature_flags.dart';
+import 'package:feedtech/features/profile/domain/account.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 
@@ -108,11 +109,36 @@ class FirebaseProfileRepository implements ProfileRepository {
   @override
   Stream<Business?> watch(String uid) => liveOne(db.doc('users/$uid'), businessFromDoc);
 
+  /// Sign-up also asks for activation: the account waits as pending until staff activate it.
   @override
   Future<void> create(BusinessInput v) => (db.batch()
         ..set(_me, {..._fields(v), 'gallery': <String>[], 'createdAt': FieldValue.serverTimestamp()})
-        ..set(db.doc('users/$authUid/private/contact'), {'phone': Me.phone}))
+        ..set(db.doc('users/$authUid/private/contact'), {'phone': Me.phone})
+        ..set(db.doc('accounts/$authUid'), {
+          'accountStatus': AccountStatus.pending.name,
+          'createdAt': FieldValue.serverTimestamp(),
+          'statusUpdatedAt': FieldValue.serverTimestamp(),
+        }))
       .commit();
+
+  @override
+  Future<List<String>> supportContacts() async {
+    final d = (await db.doc('config/app').get()).data() ?? const {};
+    return [
+      for (final k in ['supportPhone', 'supportEmail'])
+        if ((d[k] as String? ?? '').trim().isNotEmpty) (d[k] as String).trim(),
+    ];
+  }
+
+  @override
+  Stream<Account?> watchAccount(String uid) => db
+      .doc('accounts/$uid')
+      .snapshots(includeMetadataChanges: true)
+      .where((s) => !s.metadata.isFromCache) // only what the server says, never a copy kept on the phone
+      .map((s) => s.exists
+          ? Account(Account.statusOf(s.data()!['accountStatus']),
+              expiresAt: (s.data()!['expiresAt'] as Timestamp?)?.toDate())
+          : null);
 
   @override
   Future<void> update(BusinessInput v) => _me.update(_fields(v));
@@ -210,6 +236,7 @@ class FirebaseProfileRepository implements ProfileRepository {
       _review(uid),
       for (final o in orders.docs) o.reference.collection('contacts').doc(uid),
       db.doc('users/$uid'),
+      db.doc('accounts/$uid'),
     ];
     // A batch holds at most 500 writes.
     for (var i = 0; i < doomed.length; i += 450) {

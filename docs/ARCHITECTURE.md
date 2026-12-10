@@ -19,7 +19,8 @@ The layers and the big picture are in the [README](../README.md#architecture). T
 | `negotiations` | a deal being discussed | Every offer, answer and refusal is a document in `steps` |
 | `orders` | an accepted deal | `contacts` holds the phone numbers, readable after the seller confirms |
 | `notifications` | one message to one business | |
-| `config/app` | app-wide switches | `notifications`: written by `app` (Spark) or by `functions` (Blaze) |
+| `accounts/{uid}` | whether a business may use the app | Set by staff; until it is `active` (and not past `expiresAt`) the rules allow no market data. See [ADMIN.md](ADMIN.md) |
+| `config/app` | app-wide switches | `notifications`: written by `app` (Spark) or by `functions` (Blaze); `supportPhone`, `supportEmail` |
 | `admins`, `activity`, `subscriptions`, `settings` | the dashboard's data | Staff only, see [ADMIN.md](ADMIN.md) |
 
 `firestore.rules` guard all of it. For example, an ad cannot be made to last longer than about 24 hours, a hidden price is
