@@ -7,6 +7,9 @@ abstract final class Me {
   static String phone = '';
   static Business profile = Business.empty;
 
+  /// Signed in with an old 6-digit PIN: the app offers a stronger password once (askStrongerPassword).
+  static bool weakPassword = false;
+
   static String get company => profile.company;
   static String get name => profile.name;
   static String get area => profile.area; // city or area
@@ -21,6 +24,7 @@ abstract final class Me {
   static void clear() {
     uid = phone = '';
     profile = Business.empty;
+    weakPassword = false;
   }
 }
 

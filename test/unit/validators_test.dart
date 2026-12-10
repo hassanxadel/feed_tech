@@ -14,11 +14,16 @@ void main() {
     expect(Validate.mobile('01512345678'), isNull);
   });
 
-  test('TC-UNIT-002 PIN is six digits on any keyboard', () {
-    expect(Validate.pin('123456'), isNull);
-    expect(Validate.pin('١٢٣٤٥٦'), isNull);
-    expect(Validate.pin('12345'), isNotNull);
-    expect(Validate.pin(''), isNotNull);
+  test('TC-UNIT-002 a new password: 8+ characters with letters and digits, on any keyboard', () {
+    expect(Validate.password('feed1234'), isNull);
+    expect(Validate.password('فيدتك١٢٣٤'), isNull); // Arabic letters and digits
+    expect(Validate.password('feed123'), isNotNull); // 7 characters
+    expect(Validate.password('12345678'), isNotNull); // no letters
+    expect(Validate.password('feedtech'), isNotNull); // no digits
+    expect(Validate.password(''), 'اكتب كلمة السر');
+    // Signing in accepts anything typed: older accounts still have a 6-digit PIN.
+    expect(Validate.signInPassword('135790'), isNull);
+    expect(Validate.strongPassword('135790'), isFalse);
   });
 
   test('TC-UNIT-003 amounts: positive, sensible, typed with separators', () {

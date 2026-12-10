@@ -26,13 +26,17 @@ import 'package:feedtech/core/utils/validators.dart';
 import 'package:feedtech/core/widgets/step_flow.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/features/profile/data/firebase_profile_repository.dart';
+import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/firebase_options.dart';
 import 'package:feedtech/main.dart';
 
 import 'emulators.dart';
 
-/// Every test account the tests create uses this PIN (emulator only; the accounts are deleted after each test).
-const testPin = '135790';
+/// Every test account the tests create uses this password (emulator only; the accounts are deleted after each test).
+const testPassword = 'feed1234';
+
+/// On the emulators the WhatsApp code is always this one (see EmulatorBackend).
+const emuCode = '123456';
 
 late Emu emu;
 final _rand = math.Random();
@@ -121,7 +125,20 @@ Future<void> _startFirebase() async {
   if (await emu.get('materials/yellow_corn') == null) {
     throw StateError('The emulators have no catalogue. Use test_automation/run_tests, or run `node tool/seed.mjs --emulator`.');
   }
-  deps = Deps.firebase();
+  final d = Deps.firebase();
+  deps = Deps(
+    auth: EmulatorBackend(),
+    profiles: _NoWelcome(),
+    catalog: d.catalog,
+    ads: d.ads,
+    searches: d.searches,
+    requests: d.requests,
+    deals: d.deals,
+    notifications: d.notifications,
+    push: d.push,
+    prices: d.prices,
+    banners: d.banners,
+  );
   FeatureFlags.papers = true; // the emulators have Storage, so the papers stay tested while they are off in the app
 }
 
@@ -132,8 +149,8 @@ void flow(String id, String title, Future<void> Function(WidgetTester tester) bo
 // ── Test users and data ──────────────────────────────────────────────────────
 
 class TestUser {
-  TestUser(this.uid, this.phone, this.company, this.area, this.gov);
-  final String uid, phone, company, area, gov;
+  TestUser(this.uid, this.phone, this.company, this.area, this.gov, [this.password = testPassword]);
+  final String uid, phone, company, area, gov, password;
   String get e164 => toE164(phone)!;
 }
 
@@ -149,20 +166,60 @@ String randomMobile() => '01${['0', '1', '2', '5'][_rand.nextInt(4)]}${_rand.nex
 /// Remembers a user made during the test (also through the app's own sign-up) so it is deleted afterwards.
 void track(String uid) => _created.add(uid);
 
-/// A signed-up business with its profile, made directly in the emulators (the sign-up screens have their own test).
+/// What backend/ does for the app (it has its own tests, backend/test/): on the emulators the WhatsApp code is
+/// always [emuCode], and the account gets the phoneVerified claim and a pending account record, as the backend gives.
+class EmulatorBackend extends FirebaseAuthRepository {
+  final sent = <(String, String)>[];
+  @override
+  Future<void> sendCode(String e164, String purpose) async => sent.add((e164, purpose));
+  @override
+  Future<String> verifyCode(String e164, String code, String purpose) async =>
+      code == emuCode ? '$purpose:$e164' : throw const AuthFailure('wrong-code', {'attemptsLeft': 4});
+  @override
+  Future<void> createAccount(String otpToken, String password) async {
+    final e164 = otpToken.split(':').last;
+    final uid = await emu.signUp(loginName(e164), password);
+    track(uid);
+    await emu.setClaims(uid, {'phoneVerified': true});
+    await emu.set('accounts/$uid', {'accountStatus': 'pending', 'createdAt': DateTime.now(), 'statusUpdatedAt': DateTime.now()});
+    await super.signIn(e164, password); // not the harness's signIn()
+  }
+
+  @override
+  Future<void> resetPassword(String otpToken, String password) async =>
+      emu.setPassword((await emu.uidOf(loginName(otpToken.split(':').last)))!, password);
+}
+
+/// The WhatsApp message with the price is the backend's; nothing to send on the emulators.
+class _NoWelcome extends FirebaseProfileRepository {
+  @override
+  Future<void> askWelcome() async {}
+}
+
+/// A signed-up, active business with its profile, made directly in the emulators (the sign-up screens have their
+/// own test). [password]: '135790' makes an account from before passwords, with a 6-digit PIN.
 Future<TestUser> createUser({
   required String kind, // factory | trader | supplier
   required String company,
   String area = 'السادات',
   String gov = 'المنوفية',
   List<String> materials = const [],
+  String password = testPassword,
 }) async {
   final phone = randomMobile();
   final e164 = toE164(phone)!;
-  final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(email: loginName(e164), password: testPin);
-  final uid = cred.user!.uid;
+  final uid = await emu.signUp(loginName(e164), password);
   track(uid);
-  await FirebaseAuth.instance.signOut();
+  await emu.setClaims(uid, {'phoneVerified': true});
+  final now = DateTime.now();
+  await emu.set('accounts/$uid', {
+    'accountStatus': 'active',
+    'activatedAt': now,
+    'activatedBy': 'test',
+    'expiresAt': now.add(const Duration(days: 30)),
+    'statusUpdatedAt': now,
+    'createdAt': now,
+  });
   final role = {'factory': 'buy', 'supplier': 'sell'}[kind] ?? 'both';
   await emu.set('users/$uid', {
     'company': company,
@@ -170,6 +227,7 @@ Future<TestUser> createUser({
     'area': area,
     'gov': gov,
     'kind': kind,
+    'kinds': [kind],
     'role': role,
     'years': 0,
     'about': '',
@@ -179,7 +237,7 @@ Future<TestUser> createUser({
     'createdAt': DateTime.now(),
   });
   await emu.set('users/$uid/private/contact', {'phone': e164});
-  return TestUser(uid, phone, company, area, gov);
+  return TestUser(uid, phone, company, area, gov, password);
 }
 
 /// A seller ad as the app saves it. [price] null = hidden price. [age] moves its 24 hours into the past.
@@ -235,7 +293,7 @@ Future<void> signIn(WidgetTester tester, TestUser user) async {
   appNavigator.currentState?.popUntil((r) => r.isFirst);
   await deps.auth.signOut();
   await pumpUntil(tester, byKey('login-submit'));
-  await deps.auth.signIn(user.e164, testPin);
+  await deps.auth.signIn(user.e164, user.password);
   await pumpUntil(tester, byKey('tab-0'));
 }
 

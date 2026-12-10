@@ -101,19 +101,45 @@ class FakeDeals implements DealRepository {
 }
 
 class FakeAuth implements AuthRepository {
-  final signIns = <(String, String)>[], accounts = <(String, String)>[];
+  final signIns = <(String, String)>[], accounts = <(String, String)>[], resets = <(String, String)>[];
+  final codes = <(String, String)>[], verified = <(String, String, String)>[], passwords = <String>[];
   AuthFailure? failWith;
 
+  /// Fails only [verifyCode] (a wrong or expired code), leaving the other steps working.
+  AuthFailure? codeFails;
+
   @override
-  Future<void> createAccount(String e164, String pin) async {
+  Future<void> sendCode(String e164, String purpose) async {
     if (failWith != null) throw failWith!;
-    accounts.add((e164, pin));
+    codes.add((e164, purpose));
   }
 
   @override
-  Future<void> signIn(String e164, String pin) async {
+  Future<String> verifyCode(String e164, String code, String purpose) async {
+    if (codeFails != null) throw codeFails!;
+    verified.add((e164, code, purpose));
+    return 'token-$purpose';
+  }
+
+  @override
+  Future<void> createAccount(String otpToken, String password) async {
     if (failWith != null) throw failWith!;
-    signIns.add((e164, pin));
+    accounts.add((otpToken, password));
+  }
+
+  @override
+  Future<void> createAccountDirect(String e164, String password) async => accounts.add((e164, password));
+
+  @override
+  Future<void> resetPassword(String otpToken, String password) async => resets.add((otpToken, password));
+
+  @override
+  Future<void> changePassword(String password) async => passwords.add(password);
+
+  @override
+  Future<void> signIn(String e164, String password) async {
+    if (failWith != null) throw failWith!;
+    signIns.add((e164, password));
   }
 
   @override
@@ -151,9 +177,19 @@ class FakeProfiles implements ProfileRepository {
   Account? account = const Account(AccountStatus.active);
   @override
   Stream<Account?> watchAccount(String uid) => Stream.value(account);
-  List<String> support = const [];
+  Plan plan0 = const Plan(
+      name: 'اشتراك فيد تك الشهري',
+      price: 1800,
+      features: ['نشر إعلانات بلا حدود', 'التفاوض والطلبيات'],
+      instapayUrl: 'https://ipn.eg/S/hassanxadel48/instapay/7omJnS',
+      instapayHandle: 'hassanxadel48@instapay');
   @override
-  Future<List<String>> supportContacts() async => support;
+  Future<Plan> plan() async => plan0;
+  int claims = 0, welcomes = 0;
+  @override
+  Future<void> claimPaid() async => claims++;
+  @override
+  Future<void> askWelcome() async => welcomes++;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

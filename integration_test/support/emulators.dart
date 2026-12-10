@@ -43,6 +43,30 @@ class Emu {
     }
   }
 
+  // ── Sign-in accounts ─────────────────────────────────────────────────────────
+
+  String get _accounts => '/identitytoolkit.googleapis.com/v1/projects/$project/accounts';
+
+  /// A new e-mail/password account; returns its uid.
+  Future<String> signUp(String email, String password) async {
+    final r = await _call('POST', authPort, '/identitytoolkit.googleapis.com/v1/accounts:signUp',
+        body: {'email': email, 'password': password}, query: {'key': 'emulator'}) as Map<String, dynamic>;
+    return r['localId'] as String;
+  }
+
+  /// Replaces the account's custom claims (as the Admin SDK's setCustomUserClaims).
+  Future<void> setClaims(String uid, Map<String, Object> claims) =>
+      _call('POST', authPort, '$_accounts:update', body: {'localId': uid, 'customAttributes': jsonEncode(claims)});
+
+  /// The uid of the account signed in with [email], or null.
+  Future<String?> uidOf(String email) async {
+    final r = await _call('POST', authPort, '$_accounts:lookup', body: {'email': [email]}) as Map<String, dynamic>?;
+    return ((r?['users'] as List?)?.firstOrNull as Map?)?['localId'] as String?;
+  }
+
+  Future<void> setPassword(String uid, String password) =>
+      _call('POST', authPort, '$_accounts:update', body: {'localId': uid, 'password': password});
+
   // ── Firestore ──────────────────────────────────────────────────────────────
 
   /// One document as plain Dart values, or null when it does not exist.

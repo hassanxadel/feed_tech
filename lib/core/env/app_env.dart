@@ -12,6 +12,22 @@ class AppEnv {
           : 'https://feedtech-prod.web.app';
   static Uri get privacyUrl => Uri.parse('$webUrl/privacy.html');
   static Uri get termsUrl => Uri.parse('$webUrl/terms.html');
+
+  /// The account backend (backend/, on Netlify): WhatsApp codes, account creation, staff decisions.
+  static const backendUrl = String.fromEnvironment('BACKEND_URL', defaultValue: 'https://feedtech-api.netlify.app');
+
+  /// Sign-up checks the phone with a WhatsApp code. `--dart-define=OTP_ENABLED=false` is for runs against the
+  /// emulators: sign-up then creates the sign-in directly (production refuses such accounts).
+  /// Not const, so a test can switch it.
+  static bool otpEnabled = const bool.fromEnvironment('OTP_ENABLED', defaultValue: true);
+
+  /// The plan, the InstaPay button and "دفعت" on the activation screens and the subscription card.
+  static bool paymentGateEnabled = const bool.fromEnvironment('PAYMENT_GATE_ENABLED', defaultValue: true);
+
+  /// Only on the web app: Google Play and the App Store do not allow an app to send people to pay outside
+  /// the store for what the app unlocks. Phones get the same details in the WhatsApp message instead.
+  static bool web = kIsWeb;
+  static bool get showPayment => paymentGateEnabled && web;
 }
 
 /// Whether the phone has a network at all (Wi-Fi or mobile data).

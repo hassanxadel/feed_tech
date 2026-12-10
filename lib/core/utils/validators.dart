@@ -61,12 +61,18 @@ abstract final class Validate {
       ? 'من فضلك اكتب رقم الموبايل'
       : (toE164(raw!) == null ? 'رقم موبايل مصري من 11 رقماً يبدأ بـ 010 أو 011 أو 012 أو 015' : null);
 
-  /// The 6-digit PIN used to sign in.
-  static String? pin(String? raw) {
-    final p = westernDigits(raw ?? '').trim();
-    if (p.isEmpty) return 'اكتب الرقم السري';
-    return RegExp(r'^\d{6}$').hasMatch(p) ? null : 'الرقم السري 6 أرقام';
+  /// A new password: at least 8 characters with letters and numbers (backend/src/util.mjs checks the same).
+  static String? password(String? raw) {
+    final p = westernDigits(raw ?? '');
+    if (p.isEmpty) return 'اكتب كلمة السر';
+    return strongPassword(p) ? null : 'كلمة السر 8 أحرف على الأقل، فيها حروف وأرقام';
   }
+
+  static bool strongPassword(String p) =>
+      p.length >= 8 && p.length <= 128 && RegExp(r'[A-Za-z\u0600-\u06FF]').hasMatch(p) && RegExp(r'[0-9]').hasMatch(westernDigits(p));
+
+  /// Signing in: anything typed, since accounts made before passwords still have their 6-digit PIN.
+  static String? signInPassword(String? raw) => (raw ?? '').isEmpty ? 'اكتب كلمة السر' : null;
 
   /// A delivery day: chosen, not in the past, and not absurdly far away.
   static String? deliveryDay(DateTime? day, {DateTime? now, int maxDays = 365}) {

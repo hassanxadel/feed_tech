@@ -14,7 +14,7 @@ class Business {
     this.area = '',
     this.gov = '',
     this.logo,
-    this.kind = 'trader',
+    this.kinds = const ['trader'],
     this.role = 'both',
     this.verified = false,
     this.suspended = false,
@@ -25,11 +25,17 @@ class Business {
   });
   static const empty = Business(id: '');
 
-  final String id, company, name, area, gov, kind, role, about;
+  final String id, company, name, area, gov, role, about;
   final String? logo;
   final bool verified, suspended;
   final List<String> materials, gallery;
   final int years;
+
+  /// Factory, trader and/or supplier: one or more (sign-up asks "من أنت؟" with several answers allowed).
+  final List<String> kinds;
+
+  /// The first of [kinds], for the avatar's icon and the questions worded for one kind.
+  String get kind => kinds.isEmpty ? 'trader' : kinds.first;
 
   bool get sells => role != 'buy';
   bool get buys => role != 'sell';
@@ -40,7 +46,7 @@ class BusinessInput {
   const BusinessInput({
     required this.company,
     required this.name,
-    required this.kind,
+    required this.kinds,
     required this.role,
     required this.area,
     required this.gov,
@@ -49,15 +55,16 @@ class BusinessInput {
     this.years = 0,
     this.about = '',
   });
-  final String company, name, kind, role, area, gov, about;
+  final String company, name, role, area, gov, about;
   final String? logo;
-  final List<String> materials;
+  final List<String> materials, kinds;
   final int years;
+  String get kind => kinds.isEmpty ? '' : kinds.first;
 
   String? problem() =>
       Validate.text(company, required: 'اكتب اسم الشركة أو النشاط', max: Limits.company, min: 2) ??
       Validate.text(name, required: 'اكتب اسمك', max: Limits.name, min: 2) ??
-      Validate.chosen(kind, 'اختر نوع نشاطك') ??
+      (kinds.isEmpty ? 'اختر نوع نشاطك' : null) ??
       Validate.chosen(area, 'اختر مدينتك') ??
       (years < 0 || years > 100 ? 'عدد سنوات الخبرة غير مقبول' : null) ??
       Validate.text(about, max: Limits.about);
@@ -89,10 +96,12 @@ class PaperFile {
 /// The papers, in the order they are asked for.
 const papers = {'register': 'السجل التجاري', 'taxCard': 'البطاقة الضريبية'};
 
-/// A sign-in that failed, with Firebase's reason code (see authMessage).
+/// A sign-in or backend call that failed, with the reason code (see authMessage) and, from the backend,
+/// figures such as retryAfter (seconds) or attemptsLeft.
 class AuthFailure implements Exception {
-  const AuthFailure(this.code);
+  const AuthFailure(this.code, [this.extra = const {}]);
   final String code;
+  final Map<String, Object?> extra;
 }
 
 abstract class AuthRepository {
@@ -102,8 +111,27 @@ abstract class AuthRepository {
 
   /// "+201000000001", from the hidden login name.
   String get phone;
-  Future<void> signIn(String e164, String pin);
-  Future<void> createAccount(String e164, String pin);
+
+  /// Phone + password. Accounts made before passwords keep their 6-digit PIN as the password.
+  Future<void> signIn(String e164, String password);
+
+  /// A 6-digit code on WhatsApp for [purpose] 'signup' or 'reset' (backend/).
+  Future<void> sendCode(String e164, String purpose);
+
+  /// The code typed → a 10-minute token, good once for [createAccount] or [resetPassword].
+  Future<String> verifyCode(String e164, String code, String purpose);
+
+  /// A new account for the verified phone (made by the backend), signed in at once.
+  Future<void> createAccount(String otpToken, String password);
+
+  /// Without OTP_ENABLED (runs against the emulators only): the sign-in is created here, with no code.
+  Future<void> createAccountDirect(String e164, String password);
+
+  /// A new password for the verified phone; sign in with it afterwards.
+  Future<void> resetPassword(String otpToken, String password);
+
+  /// A new password for the signed-in account.
+  Future<void> changePassword(String password);
   Future<void> signOut();
 }
 
@@ -125,12 +153,19 @@ abstract class ProfileRepository {
   /// The activation record (accounts/{uid}) as the server has it, never a cached copy; null = none yet.
   Stream<Account?> watchAccount(String uid);
 
-  /// Customer service phone and e-mail for the waiting screens (config/app supportPhone, supportEmail); only those set.
-  Future<List<String>> supportContacts();
+  /// The plan, price and payment details (config/subscription).
+  Future<Plan> plan();
+
+  /// "دفعت" on the web app: tells staff to check the transfer (accounts/{uid}.paymentClaimedAt).
+  Future<void> claimPaid();
+
+  /// Asks the backend for the WhatsApp message with the price and payment details. It is sent once; asking
+  /// again is harmless.
+  Future<void> askWelcome();
 
   /// True while [deleteAccount] runs, so the app does not offer sign-up for the vanished profile.
   bool get deleting;
 
-  /// Deletes everything this user owns, then the sign-in itself. Throws [AuthFailure] on a wrong PIN.
-  Future<void> deleteAccount(String pin);
+  /// Deletes everything this user owns, then the sign-in itself. Throws [AuthFailure] on a wrong password.
+  Future<void> deleteAccount(String password);
 }

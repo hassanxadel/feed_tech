@@ -1,4 +1,4 @@
-// Accounts: sign up (phone + PIN, then the business questions), sign in, and sign out.
+// Accounts: sign up (phone, WhatsApp code, password, then the business questions), sign in, reset, and sign out.
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,23 +9,27 @@ import 'package:feedtech/core/utils/validators.dart';
 import '../support/harness.dart';
 
 void authFlows() {
-  flow('TC-INT-001', 'a new business signs up with phone and PIN, then signs in again', (t) async {
+  flow('TC-INT-001', 'a new business: phone, WhatsApp code, password, several kinds, waits for activation, signs in again',
+      (t) async {
     await launch(t);
     final phone = randomMobile(), company = 'مصنع ${uniqueTag()}';
 
     await tap(t, 'login-create');
-    await type(t, 'create-phone', phone);
-    await type(t, 'create-pin', testPin);
-    await type(t, 'create-pin2', testPin);
-    await tap(t, 'create-submit');
+    await type(t, 'code-phone', phone);
+    await next(t);
+    await type(t, 'code-digits', emuCode); // the 6th digit confirms
+    await pumpUntil(t, byKey('code-password'));
+    await type(t, 'code-password', testPassword);
+    await type(t, 'code-password2', testPassword);
+    await next(t);
 
     // The account exists; the business questions follow, one per step.
     await pumpUntil(t, byKey('signup-name'));
     final uid = FirebaseAuth.instance.currentUser!.uid;
-    track(uid);
     await type(t, 'signup-name', 'مختبر آلي');
     await next(t);
     await tap(t, 'opt-factory');
+    await tap(t, 'opt-trader');
     await next(t);
     await type(t, 'signup-company', company);
     await next(t);
@@ -38,25 +42,73 @@ void authFlows() {
     await pumpUntil(t, byKey('signup-photo-remove')); // the photo is on the step
     await next(t);
     await next(t); // no papers: "ابدأ دون توثيق"
-    await pumpUntil(t, byKey('tab-0'));
 
+    // Until staff activate it, only the activation screen opens.
+    await pumpUntil(t, find.text('فعّل حسابك'));
+    expect(byKey('tab-0'), findsNothing);
     final profile = (await emu.get('users/$uid'))!;
     expect(profile['company'], company);
     expect(profile['name'], 'مختبر آلي');
-    expect(profile['kind'], 'factory');
-    expect(profile['role'], 'buy');
+    expect((profile['kinds'], profile['kind'], profile['role']), (['factory', 'trader'], 'factory', 'both'));
     expect((profile['area'], profile['gov']), ('السادات', 'المنوفية'));
     expect(profile['logo'], isA<String>(), reason: 'the profile photo is saved');
     expect((await emu.get('photos/${(profile['logo'] as String).split('.').first}'))?['owner'], uid);
     expect((await emu.get('users/$uid/private/contact'))?['phone'], toE164(phone));
+    expect((await emu.get('accounts/$uid'))?['accountStatus'], 'pending');
 
-    // Signed out, the same phone and PIN open the same account from the sign-in screen.
+    // Staff activate it (backend/ /admin/activate): the market opens by itself.
+    final now = DateTime.now();
+    await emu.patch('accounts/$uid', {
+      'accountStatus': 'active',
+      'activatedAt': now,
+      'activatedBy': 'test',
+      'expiresAt': now.add(const Duration(days: 30)),
+    });
+    await pumpUntil(t, byKey('tab-0'));
+
+    // Signed out, the same phone and password open the same account from the sign-in screen.
     await FirebaseAuth.instance.signOut();
     await type(t, 'login-phone', phone);
-    await type(t, 'login-pin', testPin);
+    await type(t, 'login-password', testPassword);
     await tap(t, 'login-submit');
     await pumpUntil(t, byKey('tab-0'));
     expect(FirebaseAuth.instance.currentUser?.uid, uid);
+  });
+
+  flow('TC-INT-011', 'an account from before passwords signs in with its PIN and is offered a stronger password once',
+      (t) async {
+    final u = await createUser(kind: 'trader', company: 'تاجر ${uniqueTag()}', password: '135790');
+    await launch(t);
+    await type(t, 'login-phone', u.phone);
+    await type(t, 'login-password', '135790');
+    await tap(t, 'login-submit');
+    await pumpUntil(t, byKey('password-new'));
+    await type(t, 'password-new', testPassword);
+    await type(t, 'password-new2', testPassword);
+    await tap(t, 'password-save');
+    await pumpUntil(t, byKey('tab-0'));
+
+    await FirebaseAuth.instance.signOut();
+    await type(t, 'login-phone', u.phone);
+    await type(t, 'login-password', testPassword);
+    await tap(t, 'login-submit');
+    await pumpUntil(t, byKey('tab-0'));
+    expect(byKey('password-new'), findsNothing, reason: 'asked once');
+  });
+
+  flow('TC-INT-012', 'a forgotten password: the WhatsApp code, a new password, and straight in', (t) async {
+    final u = await createUser(kind: 'supplier', company: 'مورد ${uniqueTag()}');
+    await launch(t);
+    await tap(t, 'login-forgot');
+    await type(t, 'code-phone', u.phone);
+    await next(t);
+    await type(t, 'code-digits', emuCode);
+    await pumpUntil(t, byKey('code-password'));
+    await type(t, 'code-password', 'new12345');
+    await type(t, 'code-password2', 'new12345');
+    await next(t);
+    await pumpUntil(t, byKey('tab-0'));
+    expect(FirebaseAuth.instance.currentUser?.uid, u.uid);
   });
 
   flow('TC-INT-010', 'sign out asks first, returns to the sign-in screen and forgets unfinished forms', (t) async {

@@ -1,4 +1,5 @@
-// Signed out → phone sign-in. Signed in → profile (sign-up if new) → activation by staff → the tabs.
+// Signed out → phone sign-in. Signed in → profile (sign-up if new) → activation by staff (pending, then active until
+// the subscription's end date) → the tabs.
 // Users stay signed in.
 
 import 'dart:async';
@@ -165,7 +166,7 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
                   _remind();
                   if (access != Access.home) {
                     _toFirst();
-                    return AccountGateScreen(access: access, onRefresh: _recheck);
+                    return AccountGateScreen(access: access, account: a.data, onRefresh: _recheck);
                   }
                   if (me.suspended) {
                     _toFirst();
@@ -176,6 +177,12 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
                     builder: (context, v) {
                       if (v.hasError) return Scaffold(body: errorView(() => setState(() => _verified = null)));
                       if (v.connectionState != ConnectionState.done) return const Scaffold(body: LoadingView());
+                      if (Me.weakPassword) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          final c = appNavigator.currentContext;
+                          if (c != null) askStrongerPassword(c);
+                        });
+                      }
                       return ActivityScope(activity: _activity, child: MainShell(profile: me));
                     },
                   );

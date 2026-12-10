@@ -16,6 +16,7 @@ dependencies:
   firebase_auth: ^6.4.0
   cloud_firestore: ^6.3.0
   google_fonts: ^6.3.0
+  http: ^1.2.2 # the account backend (backend/); google_fonts already depends on it
   flutter_localizations:
     sdk: flutter
   intl: any
