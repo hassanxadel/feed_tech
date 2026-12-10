@@ -115,10 +115,15 @@ After moving to Blaze, deploy `storage,functions` too and repeat step 2.3 ([PROD
 - Charts show the 12 months ending with the chosen period; "export" saves everything as a CSV that Excel opens.
 
 ## Recording a subscription
-Payments happen outside the app (cash or transfer). When a business pays, the owner opens **المشتركون** →
-تسجيل اشتراك (or the business's page → الاشتراك), chooses the plan (شهري، 3 أشهر، 6 أشهر، سنوي) and the start
-(a renewal starts when the running one ends). The amount is the current fee × months. A wrong entry is cancelled,
-not deleted: it stays visible and stops counting.
+Activating and renewing (below) record the payment by themselves, at the plan's price. For a payment that came some
+other way (cash, several months at once), the owner opens **المشتركون** → تسجيل اشتراك (or the business's page →
+الاشتراك), chooses the plan (شهري، 3 أشهر، 6 أشهر، سنوي) and the start (a renewal starts when the running one ends).
+The amount is the current price × months. A wrong entry is cancelled, not deleted: it stays visible and stops
+counting. Each business's page → الاشتراك lists its payments.
+
+The price is in **الإعدادات** (owner). It is `price` in the Firestore document `config/subscription`, which the app, the
+WhatsApp messages and the backend all read, so a new price needs no app update. The rest of the plan (name, features,
+InstaPay link and handle, support number, the WhatsApp header image) is edited in the Firebase console, same document.
 
 ## Verification
 1. In the app (حسابي → التوثيق, or at sign-up) a business uploads both papers as a photo or a PDF (up to 5 MB).
@@ -137,37 +142,34 @@ every app user may read. The review itself (`papers`: sent / approved / rejected
 reason) is in `moderation/{uid}`, which only that business and staff can read. A staff
 decision writes both documents and the log entry in one batch, and the rules check that they agree.
 
-## Account activation
-Nobody uses the app until staff activate the account. Payment is arranged outside the app; the app never mentions it.
+## Account activation and the monthly subscription
+A business proves its phone with a WhatsApp code, chooses a password, fills in its profile, then waits until it pays
+the monthly subscription (1,800 EGP, `config/subscription`) and staff activate it.
 
-1. A new business signs up as before; the last step also writes `accounts/{uid}` with `accountStatus: pending`, and the
-   app shows "جاري تفعيل الحساب" with only تحديث، تسجيل الخروج and حذف الحساب.
-2. The dashboard's **طلبات التفعيل** lists them newest first; the sidebar shows how many are waiting. Filters: بانتظار
-   التفعيل، مفعّل، ينتهي خلال 7 أيام، منتهي، موقوف، مرفوض. A business's page (الحسابات) has the same under **التفعيل**.
-3. The account page shows the sign-up details and: **تفعيل** for 1, 3, 6 or 12 months or until a chosen day;
-   **تمديد** (adds to the current end while it is still ahead); **إيقاف** and **رفض** (owner, with a reason for the
-   log); **إعادة تفعيل** (owner). The internal note is for staff only. Activating tells the business
-   "تم تفعيل حسابك بنجاح، يمكنك الآن تسجيل الدخول." in the app (Spark), and by push to a closed phone on Blaze.
-4. The app reads the status from the server on every start, sign-in and return to the app, and leaves the market at
-   the end date even while open. The rules refuse a pending, expired, suspended or refused business every market
-   read and write, whatever the app does, and no business can change its own status.
-5. An account past its end is blocked by the rules at that moment. Its status becomes `expired` when the dashboard
-   next opens, and on Blaze every night at 00:05 (Cloud Function `expireAccounts`).
+1. Right after sign-up the backend sends the WhatsApp welcome: the plan, the price, the InstaPay link and handle
+   (texts: `backend/templates.md`). The app shows **فعّل حسابك**. On the web app (feedtech-prod.web.app) it also shows
+   the plan, the InstaPay button and **دفعت**; the phone apps only say that the details came on WhatsApp, because
+   Google Play and the App Store do not allow pointing to a payment outside them.
+2. The business pays by InstaPay and sends the transfer screenshot on WhatsApp (and on the web may press **دفعت**).
+3. The dashboard's **طلبات التفعيل** opens on **في انتظار الدفع**: name, business, phone, kinds, sign-up date and the
+   **دفعت** flag, those who pressed it first. **تفعيل** makes the account active for one month from now, records a
+   payment at the current price, logs it, and tells the business in the app and on WhatsApp ("حسابك اتفعّل، الاشتراك
+   سارٍ حتى …"). **رفض** asks for a reason (log only) and sends a polite WhatsApp message with the support number.
+4. **تجديد شهر** (an active or ended account): one more month from the current end if it has not passed, otherwise
+   from today; a payment record and a WhatsApp confirmation. The filter **ينتهي خلال 7 أيام** shows whom to expect.
+5. Every day at 10:00 Cairo the backend's daily job (GitHub Actions → `/cron/daily`) reminds each business on WhatsApp
+   and in the app 3 days before its end and on the day (once each), marks ended accounts `expired`, and takes their
+   live ads off the market. The rules block an ended account at its end time, job or not; the app shows **جدّد
+   اشتراكك** (web) or "انتهت مدة تفعيل حسابك" (phones).
+6. Activate, renew and reject: the owner or the head manager, checked by the backend and by the rules. Suspend and
+   reactivate a suspended account: the owner, on the account page, as before. If a WhatsApp message fails the
+   decision is still saved, and the dashboard says so: tell the business yourself.
 
 `accounts/{uid}`: `accountStatus` (pending | active | expired | suspended | rejected), `activatedAt`, `expiresAt`
-(none = no end), `activatedBy`, `statusUpdatedAt`, `createdAt`, `adminLog`. The note is `accounts/{uid}/staff/note`
-(`statusNote`), which only staff read. Suspending also takes the business's live ads off the market.
+(the subscription's end), `activatedBy`, `statusUpdatedAt`, `createdAt`, `adminLog`, `paymentClaimedAt` (دفعت),
+`welcomeSentAt`. The note is `accounts/{uid}/staff/note` (`statusNote`), which only staff read.
 
-Customer service details on the waiting screens: set `supportPhone` and `supportEmail` (text) in the Firestore
-document `config/app`. Left out, the screens show none.
-
-**Going live (once), in this order:**
-1. `cd tool; node activate-existing.mjs` lists every business that signed up before; nothing is written. Then
-   `node activate-existing.mjs --apply` makes each one active with no end date. A business suspended the old way
-   becomes `suspended`, with the old reason in the staff note. Running it twice changes nothing.
-2. `firebase deploy --only firestore:rules --project feedtech-prod`. From now on a business without a record waits.
-3. Deploy the dashboard, then publish the new app. Old app builds still work for active businesses; pending ones see
-   errors until they update.
+Going live: `docs/PRODUCTION.md`, "9. WhatsApp codes and the monthly subscription".
 
 ## Testing locally (no live data)
 Needs JDK 21 (`$env:JAVA_HOME = "C:\Program Files\Java\jdk-21"`). The first command keeps running, so use a second terminal for the rest.

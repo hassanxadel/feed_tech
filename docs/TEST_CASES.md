@@ -22,8 +22,8 @@ when they differ: **a new, renamed or removed test is changed here too.**
 | Notifications | 5 |  | 1 | 6 |
 | Photos | 3 |  |  | 3 |
 | Admin dashboard | 11 |  |  | 11 |
-| Account activation | 3 | 2 |  | 5 |
-| Accounts: sign up, sign in, sign out |  | 7 | 2 | 9 |
+| Account activation | 5 | 5 |  | 10 |
+| Accounts: sign up, sign in, sign out |  | 11 | 4 | 15 |
 | Request form |  | 7 | 1 | 8 |
 | Ad form |  | 6 | 1 | 7 |
 | Ad card |  | 3 |  | 3 |
@@ -31,7 +31,7 @@ when they differ: **a new, renamed or removed test is changed here too.**
 | Empty and error states |  | 4 |  | 4 |
 | Today's prices |  | 2 |  | 2 |
 | Contact buttons |  | 7 |  | 7 |
-| **All** | **83** | **47** | **10** | **140** |
+| **All** | **85** | **54** | **12** | **151** |
 
 - **Unit** tests check one rule or calculation, without a screen.
 - **Widget** tests use one real screen with stand-ins for the server and the phone.
@@ -67,7 +67,7 @@ node --test test_automation/report.test.mjs        # the report of the test scri
   transfer, السادات (المنوفية).
 - **"Now"** in unit tests is 27 November 2026, 10:00. Screens and integration tests use the real clock.
 - **Integration tests:** the 20 products in `test_automation/seed.json` are loaded into the emulators first. Every test
-  makes its own businesses (random phone numbers, PIN 135790) and deletes them and all their data at the end, so the
+  makes its own businesses (random phone numbers, password feed1234, active for 30 days) and deletes them and all their data at the end, so the
   tests run in any order and as often as needed.
 
 ## Unit tests
@@ -83,14 +83,14 @@ No preparation is needed for the unit tests.
 - **Expected result:** Every valid form gives +201012345678; every wrong one gives nothing; an empty field gives an error text
 - **Test:** `test/unit/validators_test.dart`, "TC-UNIT-001 Egyptian mobile numbers in every common form"
 
-### TC-UNIT-002: PIN is six digits on any keyboard
+### TC-UNIT-002: a new password: 8+ characters with letters and digits, on any keyboard
 
 - **Type / feature:** Unit / Input checks
 - **Preconditions:** None
-- **Steps:** Check each PIN
-- **Test data:** 123456, ١٢٣٤٥٦, 12345, empty
-- **Expected result:** Six digits are accepted in Western and Arabic numerals; a short or empty PIN gives an error
-- **Test:** `test/unit/validators_test.dart`, "TC-UNIT-002 PIN is six digits on any keyboard"
+- **Steps:** Check each new password and a sign-in with an old PIN
+- **Test data:** feed1234, فيدتك١٢٣٤, feed123, 12345678, feedtech, empty; 135790 at sign-in
+- **Expected result:** A new password needs 8+ characters with letters and digits, in any script; signing in accepts anything typed, so a 6-digit PIN still works but is not strong
+- **Test:** `test/unit/validators_test.dart`, "TC-UNIT-002 a new password: 8+ characters with letters and digits, on any keyboard"
 
 ### TC-UNIT-003: amounts: positive, sensible, typed with separators
 
@@ -803,14 +803,14 @@ No preparation is needed for the unit tests.
 - **Expected result:** Pending for no record and pending, the refused screen for refused, the market for both active ones
 - **Test:** `test/unit/account_test.dart`, "TC-UNIT-081 only an active account, with no end or one still ahead, opens the market"
 
-### TC-UNIT-082: an account past its end, expired or suspended is not active
+### TC-UNIT-082: an account past its end or expired is asked to renew; a suspended one is not active
 
 - **Type / feature:** Unit / Account activation
 - **Preconditions:** None
 - **Steps:** Decide the screen for each account record
 - **Test data:** Active ending now, active that ended yesterday, expired, suspended
-- **Expected result:** The "not active" screen for all four
-- **Test:** `test/unit/account_test.dart`, "TC-UNIT-082 an account past its end, expired or suspended is not active"
+- **Expected result:** The renewal screen for the first three, the "not active" screen for suspended
+- **Test:** `test/unit/account_test.dart`, "TC-UNIT-082 an account past its end or expired is asked to renew; a suspended one is not active"
 
 ### TC-UNIT-083: an unknown or missing status opens nothing
 
@@ -820,6 +820,24 @@ No preparation is needed for the unit tests.
 - **Test data:** paid, nothing, suspended
 - **Expected result:** pending, pending, suspended
 - **Test:** `test/unit/account_test.dart`, "TC-UNIT-083 an unknown or missing status opens nothing"
+
+### TC-UNIT-084: days left count calendar days, so an end later today is 0
+
+- **Type / feature:** Unit / Account activation
+- **Preconditions:** None
+- **Steps:** Count the days left to several ends
+- **Test data:** Later today, tomorrow 01:00, in 3 days, in a month
+- **Expected result:** 0, 1, 3 and 31: calendar days, so an end later today is 0
+- **Test:** `test/unit/account_test.dart`, "TC-UNIT-084 days left count calendar days, so an end later today is 0"
+
+### TC-UNIT-085: the plan reads config/subscription and tolerates missing fields
+
+- **Type / feature:** Unit / Account activation
+- **Preconditions:** None
+- **Steps:** Read the plan from config/subscription, then from an empty document
+- **Test data:** Name, 1800, two features, an InstaPay link; then nothing
+- **Expected result:** Every field as stored and 1 month by default; price 0 when missing
+- **Test:** `test/unit/account_test.dart`, "TC-UNIT-085 the plan reads config/subscription and tolerates missing fields"
 
 ## Widget tests
 
@@ -834,23 +852,23 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Expected result:** An error under each field and no sign-in; typing clears that field's error only
 - **Test:** `test/widget/login_and_forms_test.dart`, "TC-WIDGET-001 empty fields: errors under each field, no sign-in"
 
-### TC-WIDGET-002: Arabic digits and spaces are accepted
+### TC-WIDGET-002: Arabic digits and spaces are accepted; an old 6-digit PIN still signs in
 
 - **Type / feature:** Widget / Accounts: sign up, sign in, sign out
 - **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
-- **Steps:** Type the phone and PIN in Arabic digits; tap "دخول"
+- **Steps:** Type the phone and an old 6-digit PIN in Arabic digits; tap "دخول"
 - **Test data:** ٠١٠ ١٢٣٤ ٥٦٧٨, ١٢٣٤٥٦
-- **Expected result:** Signs in with +201012345678 and 123456
-- **Test:** `test/widget/login_and_forms_test.dart`, "TC-WIDGET-002 Arabic digits and spaces are accepted"
+- **Expected result:** Signs in with +201012345678 and 123456, and the app will offer a stronger password once
+- **Test:** `test/widget/login_and_forms_test.dart`, "TC-WIDGET-002 Arabic digits and spaces are accepted; an old 6-digit PIN still signs in"
 
-### TC-WIDGET-003: a wrong PIN says so in plain words
+### TC-WIDGET-003: a wrong password says so in plain words
 
 - **Type / feature:** Widget / Accounts: sign up, sign in, sign out
 - **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
-- **Steps:** Type a wrong PIN; tap "دخول"
-- **Test data:** 01012345678, 654321; the server refuses
-- **Expected result:** "رقم الهاتف أو الرقم السري غير صحيح" and no sign-in
-- **Test:** `test/widget/login_and_forms_test.dart`, "TC-WIDGET-003 a wrong PIN says so in plain words"
+- **Steps:** Type a wrong password; tap "دخول"
+- **Test data:** 01012345678, wrong1234; the server refuses
+- **Expected result:** "رقم الهاتف أو كلمة السر غير صحيحة" and no sign-in
+- **Test:** `test/widget/login_and_forms_test.dart`, "TC-WIDGET-003 a wrong password says so in plain words"
 
 ### TC-WIDGET-004: buy request: the first step asks for a product before moving on
 
@@ -870,22 +888,22 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Expected result:** "اختر المنتج أولاً"; nothing is published
 - **Test:** `test/widget/login_and_forms_test.dart`, "TC-WIDGET-005 product ad: the first step asks for a product before moving on"
 
-### TC-WIDGET-006: phone and PIN are checked before an account is made
+### TC-WIDGET-006: sign-up: phone, the WhatsApp code, then a checked password
 
 - **Type / feature:** Widget / Accounts: sign up, sign in, sign out
 - **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
-- **Steps:** Create an account with a short phone and PIN, then two different PINs, then the same PIN in Arabic digits
-- **Test data:** 0101 / 123; 01012345678 / 135790 / 135791; ١٣٥٧٩٠
-- **Expected result:** Each mistake is explained and no account is made; then one account is made
-- **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-006 phone and PIN are checked before an account is made"
+- **Steps:** Ask for a code with a short number, then a number in Arabic digits; paste a message with the code; choose a weak password, then two different ones, then the same twice
+- **Test data:** 0101; ٠١٠١٢٣٤٥٦٧٨; "الكود ١٢٣٤٥٦ صالح"; feedtech; feed1234 / feed1235; feed1234 twice
+- **Expected result:** No code for the short number. The code goes to +201012345678, resend waits 60 seconds, the pasted code is confirmed by itself at the 6th digit, each password mistake is explained, then one account is made
+- **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-006 sign-up: phone, the WhatsApp code, then a checked password"
 
 ### TC-WIDGET-007: a number that already has an account says so
 
 - **Type / feature:** Widget / Accounts: sign up, sign in, sign out
 - **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
-- **Steps:** Create an account with a used number
-- **Test data:** The server says the number is used
-- **Expected result:** "هذا الرقم لديه حساب بالفعل"
+- **Steps:** Ask for a sign-up code for a used number
+- **Test data:** The backend says the number has an account
+- **Expected result:** "هذا الرقم لديه حساب بالفعل" and no code is sent
 - **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-007 a number that already has an account says so"
 
 ### TC-WIDGET-008: every required question is asked before the profile is created
@@ -905,6 +923,33 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Test data:** محمود
 - **Expected result:** The name is still there and in the saved draft
 - **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-009 going back keeps the answers"
+
+### TC-WIDGET-049: a wrong code says how many tries are left; the timer allows a new code after 60 s
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Type a wrong code, then an expired one; wait 61 seconds and resend
+- **Test data:** Wrong with 2 tries left; expired
+- **Expected result:** "الكود غير صحيح. باقية لك محاولتان."; then the expired message; after 60 seconds "أعد إرسال الكود" sends a new one
+- **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-049 a wrong code says how many tries are left; the timer allows a new code after 60 s"
+
+### TC-WIDGET-050: forgot password: the code, then a new password, then signed in
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** From "نسيت كلمة السر": the number, the code, a new password twice
+- **Test data:** 01012345678, 123456, new12345
+- **Expected result:** The code is asked for a reset, the password is changed with the confirmation token, and the business is signed in with it
+- **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-050 forgot password: the code, then a new password, then signed in"
+
+### TC-WIDGET-051: a factory owner who also trades picks both and can buy and sell
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Choose trader, factory owner and supplier, then remove supplier; finish sign-up
+- **Test data:** محمود, مصنع النور, السادات
+- **Expected result:** The profile has kinds factory and trader (in that order), kind factory, and can buy and sell
+- **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-051 a factory owner who also trades picks both and can buy and sell"
 
 ### TC-WIDGET-010: off: sign-up ends at the photo and creates the account
 
@@ -1230,42 +1275,79 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Expected result:** Both buttons are off, the card says why, and nothing opens
 - **Test:** `test/widget/contact_card_test.dart`, "TC-WIDGET-045 without a usable number both buttons are off and the card says why"
 
-### TC-WIDGET-046: each waiting screen has its exact words, refresh and sign out, nothing about paying
+### TC-WIDGET-046: on the phone apps: why activation is needed, details on WhatsApp, nothing about paying
 
 - **Type / feature:** Widget / Account activation
-- **Preconditions:** The screen runs with stand-ins for the server and the phone; no support details are set
-- **Steps:** Show the pending, not-active and refused screens; tap "تحديث" on each
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier; the phone app (not the web)
+- **Steps:** Show the pending and ended screens; tap "تحديث" on each
 - **Test data:** None
-- **Expected result:** Each shows its exact title and text, no support line, "تحديث" checks again, "تسجيل الخروج" is there,
-  and no word about subscribing, paying, plans or prices
-- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-046 each waiting screen has its exact words, refresh and sign out, nothing about paying"
+- **Expected result:** "فعّل حسابك" and "انتهت مدة تفعيل حسابك", each saying the details came on WhatsApp, with "تحديث" and "تسجيل الخروج", and no price, plan, InstaPay or payment word. The pending screen asks the backend once for the WhatsApp details
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-046 on the phone apps: why activation is needed, details on WhatsApp, nothing about paying"
 
-### TC-WIDGET-047: support details from config/app show as plain text when set
+### TC-WIDGET-047: refused and not-active accounts keep their exact words
 
 - **Type / feature:** Widget / Account activation
-- **Preconditions:** The screen runs with stand-ins for the server and the phone
-- **Steps:** Show the not-active screen with a support phone and e-mail set
-- **Test data:** 01000000000, help@example.com
-- **Expected result:** Both show as text after "خدمة العملاء:", and nothing is tappable
-- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-047 support details from config/app show as plain text when set"
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Show the not-active and refused screens
+- **Test data:** None
+- **Expected result:** Each shows its exact title and text
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-047 refused and not-active accounts keep their exact words"
+
+### TC-WIDGET-048: the password hides behind dots until the eye is tapped
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Type a password; tap the eye
+- **Test data:** feed1234
+- **Expected result:** The password shows as dots until the eye is tapped; "نسيت كلمة السر؟" is offered
+- **Test:** `test/widget/login_and_forms_test.dart`, "TC-WIDGET-048 the password hides behind dots until the eye is tapped"
+
+### TC-WIDGET-052: on the web app: the plan, its price and features, InstaPay, and "دفعت"
+
+- **Type / feature:** Widget / Account activation
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier; the web app
+- **Steps:** Show the pending screen; tap "دفعت"
+- **Test data:** The plan: 1,800 EGP, two features, InstaPay link and handle
+- **Expected result:** The plan name, "1,800 ج.م / شهر", the features, the InstaPay button and handle; "دفعت" records the claim once and is replaced by "we received it"
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-052 on the web app: the plan, its price and features, InstaPay, and "دفعت""
+
+### TC-WIDGET-053: an ended subscription on the web asks to renew; a claimed payment shows as received
+
+- **Type / feature:** Widget / Account activation
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier; the web app
+- **Steps:** Show the ended screen of a business that already pressed "دفعت"
+- **Test data:** Expired, claimed today
+- **Expected result:** "جدّد اشتراكك", with the claim shown as received and no second "دفعت"
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-053 an ended subscription on the web asks to renew; a claimed payment shows as received"
+
+### TC-WIDGET-054: the support number opens a WhatsApp chat
+
+- **Type / feature:** Widget / Account activation
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Show the refused screen with a support number in the plan
+- **Test data:** 01000000000
+- **Expected result:** A "تواصل معنا على واتساب" button
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-054 the support number opens a WhatsApp chat"
 
 ## Integration tests
 
 Before each integration test nobody is signed in and the app has no drafts; the photo picker returns a generated picture.
 
-### TC-INT-001: a new business signs up with phone and PIN, then signs in again
+### TC-INT-001: a new business: phone, WhatsApp code, password, several kinds, waits for activation, signs in again
 
 - **Type / feature:** Integration / Accounts: sign up, sign in, sign out
-- **Preconditions:** Signed out; the phone number has no account
+- **Preconditions:** Signed out; the phone number has no account. On the emulators the backend's part is played by
+  `EmulatorBackend` (integration_test/support/harness.dart): the code is always 123456
 - **Steps:**
   1. Open the app and tap "أنشئ حساباً جديداً"
-  2. Type a phone number and the PIN twice
-  3. Answer: name, factory, company, city, photo from the gallery
+  2. Type a phone number, then the code, then the password twice
+  3. Answer: name, factory owner and trader, company, city, photo from the gallery
   4. Finish without papers
-  5. Sign out and sign in again with the same phone and PIN
-- **Test data:** A random Egyptian mobile number, PIN 135790, السادات (المنوفية), a generated photo
-- **Expected result:** The home screen opens. The database holds the profile with every answer, the photo and the phone number (in the private part). Signing in opens the same account.
-- **Test:** `integration_test/flows/auth_flows.dart`, "TC-INT-001 a new business signs up with phone and PIN, then signs in again"
+  5. Staff activate the account
+  6. Sign out and sign in again with the same phone and password
+- **Test data:** A random Egyptian mobile number, code 123456, password feed1234, السادات (المنوفية), a generated photo
+- **Expected result:** Before activation only "فعّل حسابك" shows, and the account is pending. The database holds the profile with every answer (kinds factory and trader, role both), the photo and the phone number (in the private part). After activation the home screen opens by itself. Signing in opens the same account.
+- **Test:** `integration_test/flows/auth_flows.dart`, "TC-INT-001 a new business: phone, WhatsApp code, password, several kinds, waits for activation, signs in again"
 
 ### TC-INT-002: a buyer posts a request through every step and matching sellers are told
 
@@ -1372,3 +1454,26 @@ Before each integration test nobody is signed in and the app has no drafts; the 
 - **Test data:** A saved draft of the request form
 - **Expected result:** "No" stays signed in. "Yes" returns to the sign-in screen and removes the draft from the phone.
 - **Test:** `integration_test/flows/auth_flows.dart`, "TC-INT-010 sign out asks first, returns to the sign-in screen and forgets unfinished forms"
+
+### TC-INT-011: an account from before passwords signs in with its PIN and is offered a stronger password once
+
+- **Type / feature:** Integration / Accounts: sign up, sign in, sign out
+- **Preconditions:** An active trader whose account still has the 6-digit PIN 135790
+- **Steps:**
+  1. Sign in with the phone and the PIN
+  2. Choose a new password twice and save it
+  3. Sign out and sign in with the new password
+- **Test data:** PIN 135790, password feed1234
+- **Expected result:** After the PIN sign-in the app asks once for a stronger password; the new one opens the account, without asking again.
+- **Test:** `integration_test/flows/auth_flows.dart`, "TC-INT-011 an account from before passwords signs in with its PIN and is offered a stronger password once"
+
+### TC-INT-012: a forgotten password: the WhatsApp code, a new password, and straight in
+
+- **Type / feature:** Integration / Accounts: sign up, sign in, sign out
+- **Preconditions:** An active supplier; signed out
+- **Steps:**
+  1. Tap "نسيت كلمة السر؟"
+  2. Type the phone number, then the code, then a new password twice
+- **Test data:** Code 123456, password new12345
+- **Expected result:** The home screen opens on the same account.
+- **Test:** `integration_test/flows/auth_flows.dart`, "TC-INT-012 a forgotten password: the WhatsApp code, a new password, and straight in"

@@ -43,8 +43,8 @@ name and phone number in them is invented.
 
 | Sign in | Sign up | Home: today's prices |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/01-login.png" width="250" alt="Sign in with phone number and PIN"> | <img src="docs/screenshots/02-sign-up.png" width="250" alt="Sign-up step: factory, trader or supplier"> | <img src="docs/screenshots/03-home-prices.png" width="250" alt="Home page with today's price and its 30-day chart"> |
-| Phone number and 6-digit PIN | Factory, trader or supplier | Today's average and its 30-day chart |
+| <img src="docs/screenshots/01-login.png" width="250" alt="Sign in with phone number and password"> | <img src="docs/screenshots/02-sign-up.png" width="250" alt="Sign-up step: factory, trader or supplier"> | <img src="docs/screenshots/03-home-prices.png" width="250" alt="Home page with today's price and its 30-day chart"> |
+| Phone number and password | Factory, trader or supplier | Today's average and its 30-day chart |
 
 | Home: products and banners | Home: latest ads and services | Price analysis |
 |:---:|:---:|:---:|
@@ -140,7 +140,7 @@ badge from a business's page instead.
 | App | [Flutter](https://flutter.dev) 3.24 and Dart 3.5, for Android 6+, iOS and the web |
 | Admin dashboard | Flutter web, its own entry point and website |
 | Database | Cloud Firestore, protected by [security rules](firestore.rules) |
-| Sign-in | Firebase Authentication (phone number and PIN, without SMS) |
+| Sign-in | Firebase Authentication (phone number and password; the phone is proved by a WhatsApp code, through [backend/](backend/README.md)) |
 | Websites | Firebase Hosting, one site for the app and one for the dashboard |
 | Crash reports, app integrity | Firebase Crashlytics, Firebase App Check |
 | Server code, files | Cloud Functions (Node.js 22), Cloud Storage and Cloud Messaging: ready, they need Firebase's Blaze plan |

@@ -29,7 +29,7 @@ The flags are in `lib/core/env/feature_flags.dart`. After moving to Blaze:
 3. Turn the flags on and publish new builds.
 
 ## 1. The production project
-`feedtech-prod` exists, with Firestore and Email/Password sign-in (phone + PIN becomes a hidden login name like
+`feedtech-prod` exists, with Firestore and Email/Password sign-in (phone + password becomes a hidden login name like
 `201000000001@phone.feedtech.invalid`; nobody can own a `.invalid` domain, so no password reset can reach a stranger).
 Keep every other sign-in method off. Privacy and terms links and banner photos come from its site
 (`lib/core/env/app_env.dart`).
@@ -144,3 +144,46 @@ listed and kept. Use a new key file and delete it afterwards.
 
 Tested on the emulators with `npm run test:demo` in `tool/` (the command that starts them is at the top of
 `tool/demo.test.mjs`).
+
+## 9. WhatsApp codes and the monthly subscription
+New accounts prove their phone with a WhatsApp code and pay 1,800 EGP a month (ADMIN.md, "Account activation and the
+monthly subscription"). The backend that sends the codes and messages is in `backend/`. Go live in this order; each
+script lists what it would do first and writes only with `--apply`.
+
+1. **Backend, Meta and the daily job:** `backend/README.md`, steps 1 to 5. Keep `WHATSAPP_ALLOWED_TO` = your test
+   numbers until step 7.
+2. **The header image:** it is `web/wa/plan.png`, published with the web app in step 5
+   (`https://feedtech-prod.web.app/wa/plan.png`). To change it, edit `tool/wa-card/plan.html` and run the command at
+   its top.
+3. **Kinds:** every profile gets the list `kinds` (a business may be a factory owner, a trader and a supplier at once).
+   ```
+   cd tool
+   node migrate-roles.mjs
+   node migrate-roles.mjs --apply
+   ```
+4. **Existing businesses and the plan:** the `phoneVerified` claim for every phone account (the new rules require it
+   for profile changes), **one free month** for every active business (then it pays like everyone else; demo accounts
+   keep no end), and the plan document `config/subscription`, with your customer-service WhatsApp number:
+   ```
+   node rollout-subscriptions.mjs
+   node rollout-subscriptions.mjs --apply --support 01XXXXXXXXX
+   ```
+   Phones that are signed in pick up the claim within the hour (or at once after signing in again).
+5. **Rules and websites:**
+   ```
+   cd ..
+   flutter build web --release --pwa-strategy=none
+   flutter build web --release --pwa-strategy=none -t lib/admin/main.dart -o build/admin
+   firebase deploy --only hosting,firestore:rules --project feedtech-prod
+   ```
+6. **Test with your own numbers** (the test number of step 1 sends only to them): sign up on the web app and on a phone,
+   the code, the welcome message, **دفعت**, activate and renew from the dashboard, "نسيت كلمة السر", and an old account
+   with its 6-digit PIN (it is asked once for a stronger password). Run the daily job by hand (GitHub → Actions →
+   Run workflow) after setting an account's `expiresAt` to 3 days ahead in the console.
+7. **Open it to everyone:** the sender number (backend/README.md, step 3), then empty `WHATSAPP_ALLOWED_TO` in Netlify
+   and redeploy. Then publish the phone builds (section 6); they need no extra settings. Old app builds can still
+   sign in, but cannot sign up any more.
+
+Flags, for local runs only (`--dart-define=NAME=false`): `OTP_ENABLED` (sign-up without a WhatsApp code; the rules then
+refuse the profile, so only with the emulators' stand-in), `PAYMENT_GATE_ENABLED` (hides the plan and InstaPay on the
+web app), `BACKEND_URL` (default `https://feedtech-api.netlify.app`).

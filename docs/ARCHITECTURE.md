@@ -20,6 +20,8 @@ The layers and the big picture are in the [README](../README.md#architecture). T
 | `orders` | an accepted deal | `contacts` holds the phone numbers, readable after the seller confirms |
 | `notifications` | one message to one business | |
 | `accounts/{uid}` | whether a business may use the app | Set by staff; until it is `active` (and not past `expiresAt`) the rules allow no market data. See [ADMIN.md](ADMIN.md) |
+| `config/subscription` | the monthly plan: price, features, InstaPay link and handle, support number | Read by every signed-in user; written by the owner. See [ADMIN.md](ADMIN.md) |
+| `otpCodes`, `otpSends`, `otpIps`, `otpTokens`, `reminders` | WhatsApp codes (hashed), send limits, confirmation tokens, reminders already sent | Only the backend ([backend/](../backend/README.md)); no app access |
 | `config/app` | app-wide switches | `notifications`: written by `app` (Spark) or by `functions` (Blaze); `supportPhone`, `supportEmail` |
 | `admins`, `activity`, `subscriptions`, `settings` | the dashboard's data | Staff only, see [ADMIN.md](ADMIN.md) |
 
