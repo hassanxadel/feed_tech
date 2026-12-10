@@ -25,8 +25,9 @@ const env = await initializeTestEnvironment({
 });
 const as = (uid, claims = {}) => env.authenticatedContext(uid, { firebase: { sign_in_provider: 'password' }, ...claims });
 // An app user as the app signs them in: phone 01000000901 → login name 201000000901@phone.feedtech.invalid.
-const phoneUser = as(U1, { email: '201000000901@phone.feedtech.invalid' }).firestore();
-const phoneSeller = as(U2, { email: '201000000902@phone.feedtech.invalid' }).firestore();
+// phoneVerified: the backend's claim once the phone was proved with a WhatsApp code.
+const phoneUser = as(U1, { email: '201000000901@phone.feedtech.invalid', phoneVerified: true }).firestore();
+const phoneSeller = as(U2, { email: '201000000902@phone.feedtech.invalid', phoneVerified: true }).firestore();
 const hour = 3600e3;
 /** A valid ad as the app writes it, with [over] replacing fields. */
 const ad = (sellerId, over = {}) => ({
@@ -40,7 +41,7 @@ const buyRequest = (buyerId, over = {}) => ({
   packaging: 'bulk', budget: 25000, deliveryDate: Timestamp.fromMillis(Date.now() + 48 * hour), payment: 'cash', notes: '',
   open: true, createdAt: serverTimestamp(), ...over,
 });
-const user = as(U1).firestore(), pending = as(U2).firestore(), suspended = as(SUS).firestore();
+const user = as(U1, { phoneVerified: true }).firestore(), pending = as(U2).firestore(), suspended = as(SUS).firestore();
 const owner = as(OWNER, { role: 'owner' }).firestore(), manager = as(MGR, { role: 'manager' }).firestore();
 const offManager = as(OFF, { role: 'manager' }).firestore(), fakeOwner = as(FAKE, { role: 'owner' }).firestore();
 
@@ -150,7 +151,7 @@ describe('account activation: nothing of the market before staff activate it', (
     await assertFails(getDoc(doc(fresh, `ads/${AD}`)));
     await assertSucceeds(setDoc(doc(manager, `accounts/${NEW}/staff/note`), { statusNote: 'x', by: MGR, at: serverTimestamp() }));
   });
-  test("activating tells the business in the same batch, as the dashboard does; refusing is the owner's", async () => {
+  test('activating tells the business in the same batch, as the dashboard does; staff refuse only a waiting account', async () => {
     const activate = (db, by, role, uid) => logged(db, by, role, 'activation', 'activate', uid, (b, log) => {
       b.set(doc(db, `accounts/${uid}`), { accountStatus: 'active', activatedAt: serverTimestamp(), activatedBy: by,
         expiresAt: Timestamp.fromMillis(Date.now() + month), statusUpdatedAt: serverTimestamp(), adminLog: log }, { merge: true });
@@ -165,8 +166,9 @@ describe('account activation: nothing of the market before staff activate it', (
       { to: U2, from: U1, type: 'activated', kind: 'account', target: U2, read: false, at: serverTimestamp() }));
     const refuse = (db, by, role) => logged(db, by, role, 'activation', 'refuse', REF, (b, log) =>
       b.set(doc(db, `accounts/${REF}`), { accountStatus: 'rejected', statusUpdatedAt: serverTimestamp(), adminLog: log }, { merge: true }));
-    await assertFails(refuse(manager, MGR, 'manager'));
-    await assertSucceeds(refuse(owner, OWNER, 'owner'));
+    await assertSucceeds(refuse(manager, MGR, 'manager'));
+    await assertFails(logged(manager, MGR, 'manager', 'activation', 'refuse', U1, (b, log) => // an active account
+      b.set(doc(manager, `accounts/${U1}`), { accountStatus: 'rejected', statusUpdatedAt: serverTimestamp(), adminLog: log }, { merge: true })));
   });
   test('a blocked business still finds its own records, so it can delete its account', async () => {
     const db = as(NEW).firestore(); // suspended by now
@@ -368,10 +370,11 @@ describe("the app's own writes pass", () => {
   const buyer = phoneUser, seller = phoneSeller;
   test('sign-up: the profile and the private phone together', async () => {
     const U3 = id('new');
-    const c = as(U3, { email: '201000000903@phone.feedtech.invalid' }).firestore();
+    const c = as(U3, { email: '201000000903@phone.feedtech.invalid', phoneVerified: true }).firestore();
     const b = writeBatch(c);
     b.set(doc(c, `users/${U3}`), { company: 'مصنع جديد', name: 'محمد', area: 'السادات', gov: 'المنوفية', kind: 'factory',
-      role: 'buy', years: 0, about: '', materials: [], logo: null, gallery: [], createdAt: serverTimestamp() });
+      kinds: ['factory', 'trader'], role: 'both', years: 0, about: '', materials: [], logo: null, gallery: [],
+      createdAt: serverTimestamp() });
     b.set(doc(c, `users/${U3}/private/contact`), { phone: '+201000000903' });
     await assertSucceeds(b.commit());
   });
@@ -757,7 +760,7 @@ describe('switched-off features (papers, subscriptions) and the notification swi
     await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'config/app')));
   });
   test('a business without papers or a subscription can do everything once staff activate it', async () => {
-    const N = id('plain'), db = as(N, { email: '201000000905@phone.feedtech.invalid' }).firestore();
+    const N = id('plain'), db = as(N, { email: '201000000905@phone.feedtech.invalid', phoneVerified: true }).firestore();
     const b = writeBatch(db); // the sign-up, as the app writes it
     b.set(doc(db, `users/${N}`), { company: 'شركة بلا أوراق', name: 'علي', area: 'السادات', gov: 'المنوفية', kind: 'trader',
       role: 'both', years: 0, about: '', materials: [], logo: null, gallery: [], createdAt: serverTimestamp() });
@@ -782,6 +785,69 @@ describe('switched-off features (papers, subscriptions) and the notification swi
     await assertFails(save({}, { query: 'x'.repeat(301) }));
     await assertFails(save({}, { junk: 'x' }));
     await assertFails(save({ minPrice: 'x'.repeat(1000) }));
+  });
+});
+
+describe('subscriptions: a proved phone, "دفعت", the plan, and what only the backend touches', () => {
+  const P = id('payer'), R = id('rejectedbiz');
+  const payer = as(P, { email: '201000000906@phone.feedtech.invalid', phoneVerified: true }).firestore();
+  const profile = (over = {}) => ({ company: 'شركة تدفع', name: 'علي', area: 'السادات', gov: 'المنوفية', kind: 'trader',
+    kinds: ['trader'], role: 'both', years: 0, about: '', materials: [], logo: null, gallery: [], createdAt: serverTimestamp(), ...over });
+  before(() => env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore();
+    await setDoc(doc(db, `accounts/${P}`), { accountStatus: 'pending', createdAt: Timestamp.now(), statusUpdatedAt: Timestamp.now() });
+    await setDoc(doc(db, `accounts/${R}`), { accountStatus: 'rejected', createdAt: Timestamp.now(), statusUpdatedAt: Timestamp.now() });
+    await setDoc(doc(db, 'config/subscription'), { planName: 'اشتراك فيد تك الشهري', price: 1800, currency: 'EGP', months: 1,
+      instapayUrl: 'https://ipn.eg/S/x', updatedAt: Timestamp.now() }, { merge: true });
+  }));
+  test('a profile needs a phone proved with a WhatsApp code', async () => {
+    const unproved = as(P, { email: '201000000906@phone.feedtech.invalid' }).firestore();
+    await assertFails(setDoc(doc(unproved, `users/${P}`), profile()));
+    await assertSucceeds(setDoc(doc(payer, `users/${P}`), profile()));
+    await assertFails(updateDoc(doc(unproved, `users/${P}`), { about: 'x' }));
+    await assertSucceeds(updateDoc(doc(payer, `users/${P}`), { about: 'x' }));
+  });
+  test('a business is one, two or all three kinds, and nothing else', async () => {
+    await assertSucceeds(updateDoc(doc(payer, `users/${P}`), { kinds: ['factory', 'trader', 'supplier'] }));
+    await assertFails(updateDoc(doc(payer, `users/${P}`), { kinds: [] }));
+    await assertFails(updateDoc(doc(payer, `users/${P}`), { kinds: ['bank'] }));
+    await assertFails(updateDoc(doc(payer, `users/${P}`), { kinds: 'trader' }));
+  });
+  test('"دفعت" stamps only the time, and not on a refused account', async () => {
+    await assertSucceeds(updateDoc(doc(payer, `accounts/${P}`), { paymentClaimedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(payer, `accounts/${P}`), { paymentClaimedAt: Timestamp.fromMillis(Date.now() - hour) }));
+    await assertFails(updateDoc(doc(payer, `accounts/${P}`), { paymentClaimedAt: serverTimestamp(), accountStatus: 'active' }));
+    await assertFails(updateDoc(doc(payer, `accounts/${U1}`), { paymentClaimedAt: serverTimestamp() })); // someone else's
+    await assertFails(updateDoc(doc(as(R).firestore(), `accounts/${R}`), { paymentClaimedAt: serverTimestamp() }));
+  });
+  test('a waiting business reads the plan and the catalogue, its own profile, and nothing of the market', async () => {
+    await assertSucceeds(getDoc(doc(payer, 'config/subscription')));
+    await assertSucceeds(getDoc(doc(payer, 'materials/yellow_corn')));
+    await assertSucceeds(getDoc(doc(payer, `users/${P}`)));
+    await assertFails(getDoc(doc(payer, `users/${U1}`)));
+    await assertFails(getDocs(collection(payer, 'ads')));
+    await assertFails(setDoc(doc(payer, `ads/${id('payerad')}`), ad(P, { company: 'شركة تدفع' })));
+    await assertFails(setDoc(doc(payer, `requests/${id('payerreq')}`), buyRequest(P, { company: 'شركة تدفع' })));
+  });
+  test('only the owner changes the plan, with a log entry and a sensible price', async () => {
+    const plan = { planName: 'اشتراك فيد تك الشهري', price: 2000, currency: 'EGP', months: 1, instapayUrl: 'https://ipn.eg/S/x',
+      instapayHandle: 'x@instapay', features: ['أ'], updatedAt: serverTimestamp() };
+    const save = (db, by, role, over = {}) => logged(db, by, role, 'settings', 'plan', 'config', (b, log) =>
+      b.set(doc(db, 'config/subscription'), { ...plan, ...over, adminLog: log }, { merge: true }));
+    await assertFails(save(manager, MGR, 'manager'));
+    await assertFails(setDoc(doc(user, 'config/subscription'), plan));
+    await assertFails(save(owner, OWNER, 'owner', { price: 0 }));
+    await assertFails(save(owner, OWNER, 'owner', { instapayUrl: 'javascript:alert(1)' }));
+    await assertFails(save(owner, OWNER, 'owner', { junk: 1 }));
+    await assertSucceeds(save(owner, OWNER, 'owner', { price: 1800 }));
+  });
+  test('WhatsApp codes, send counters, confirmation tokens and reminders are the backend\'s alone', async () => {
+    for (const path of ['otpCodes/signup_201000000906', 'otpSends/201000000906', 'otpIps/x', 'otpTokens/x', 'reminders/x']) {
+      for (const db of [payer, user, owner]) {
+        await assertFails(getDoc(doc(db, path)));
+        await assertFails(setDoc(doc(db, path), { attempts: 0 }));
+      }
+    }
   });
 });
 

@@ -1,10 +1,13 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Phone + PIN accounts and staff e-mail accounts (anonymous sign-ins, if ever enabled, see nothing).
+    // Phone + password accounts and staff e-mail accounts (anonymous sign-ins, if ever enabled, see nothing).
     function signedIn() {
       return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
+    // The phone was proved with a WhatsApp code: the backend (backend/) sets this claim when it creates the
+    // account; accounts from before WhatsApp codes got it from tool/rollout-subscriptions.mjs.
+    function phoneVerified() { return request.auth.token.get('phoneVerified', false) == true; }
     function me() { return request.auth.uid; }
     function changesOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
     function isParty(d) { return me() in d.parties; }
@@ -62,8 +65,9 @@ service cloud.firestore {
       let log = getAfter(/databases/$(database)/documents/activity/$(request.resource.data.adminLog)).data;
       return log.by == me() && log.target == target && log.at == request.time;
     }
-    // Account activation, accounts/{uid}: staff activate a business after it signs up (activation is arranged
-    // outside the app). Until then, and after its expiresAt, it reads only its own records. No document = pending.
+    // Account activation, accounts/{uid}: staff activate a business after it pays (backend/ /admin/activate), for
+    // the plan's months (expiresAt). Until then, and after expiresAt, it reads only its own records and the
+    // catalogue, and cannot post. No document = pending.
     function accountOf(uid) {
       let a = /databases/$(database)/documents/accounts/$(uid);
       return exists(a) ? get(a).data : {'accountStatus': 'pending'};
@@ -83,13 +87,15 @@ service cloud.firestore {
     }
 
     // accountStatus pending | active | expired | suspended | rejected, activatedAt, expiresAt, activatedBy,
-    // statusUpdatedAt, createdAt. The business creates it as pending when it signs up; only staff change it.
-    // Activate and extend: owner or head manager. Suspend, reject, reactivate: the owner. Any staff member may
-    // mark an account expired once its expiresAt has passed (the dashboard does it; on Blaze also functions).
+    // statusUpdatedAt, createdAt, paymentClaimedAt ("دفعت"), welcomeSentAt (the WhatsApp with the price). The backend
+    // creates it as pending with the account; only staff change the status, mostly through the backend (Admin SDK).
+    // Activate, renew and reject: owner or head manager. Suspend and reactivate: the owner. Any staff member may
+    // mark an account expired once its expiresAt has passed (the dashboard does it; so does /cron/daily).
     function staffMove(from, a) {
       return (a.accountStatus == 'active' && a.activatedBy == me() && a.activatedAt is timestamp
           && (a.get('expiresAt', null) == null || a.expiresAt is timestamp) && (isOwner() || from in ['pending', 'active', 'expired']))
-        || (a.accountStatus in ['suspended', 'rejected'] && isOwner());
+        || (a.accountStatus == 'rejected' && (isOwner() || from in ['pending', 'expired']))
+        || (a.accountStatus == 'suspended' && isOwner());
     }
     match /accounts/{uid} {
       allow read: if (signedIn() && me() == uid) || isAdmin();
@@ -98,13 +104,18 @@ service cloud.firestore {
         && request.resource.data.accountStatus == 'pending' && request.resource.data.createdAt == request.time
         && request.resource.data.statusUpdatedAt == request.time;
       allow create, update: if isAdmin() && logged(uid)
-        && request.resource.data.keys().hasOnly(['accountStatus', 'activatedAt', 'expiresAt', 'activatedBy', 'statusUpdatedAt', 'createdAt', 'adminLog'])
+        && request.resource.data.keys().hasOnly(['accountStatus', 'activatedAt', 'expiresAt', 'activatedBy', 'statusUpdatedAt',
+          'createdAt', 'adminLog', 'paymentClaimedAt', 'welcomeSentAt'])
         && request.resource.data.statusUpdatedAt == request.time
         && staffMove(resource == null ? 'pending' : resource.data.accountStatus, request.resource.data);
       allow update: if isAdmin() && changesOnly(['accountStatus', 'statusUpdatedAt'])
         && resource.data.accountStatus == 'active' && request.resource.data.accountStatus == 'expired'
         && resource.data.get('expiresAt', null) != null && resource.data.expiresAt <= request.time
         && request.resource.data.statusUpdatedAt == request.time;
+      // "دفعت": the business says it paid, for staff to check the transfer (the dashboard lists these first).
+      allow update: if signedIn() && me() == uid && changesOnly(['paymentClaimedAt'])
+        && request.resource.data.paymentClaimedAt == request.time
+        && resource.data.accountStatus in ['pending', 'active', 'expired'];
       allow delete: if signedIn() && me() == uid; // account deletion
 
       // statusNote: staff only, never shown to the business.
@@ -166,10 +177,23 @@ service cloud.firestore {
     // ── The marketplace (the app) ───────────────────────────────────────────────────────────────
 
     // config/app: {notifications: 'app' | 'functions'} says who writes notifications: the phones ('app', Spark plan)
-    // or the Cloud Functions (Blaze); supportPhone, supportEmail: customer service, shown as text on the waiting screens.
-    // Changed in the Firebase console or by tool/seed.mjs only.
+    // or the Cloud Functions (Blaze). Changed in the Firebase console or by tool/seed.mjs only.
+    // config/subscription: the one plan (name, price in EGP, months, features, InstaPay link and handle, the
+    // WhatsApp header image, support contacts). Read by the app and the backend; the owner edits it in the dashboard.
     match /config/{id} {
       allow read: if signedIn();
+      allow create, update: if isOwner() && id == 'subscription' && logged('config')
+        && request.resource.data.keys().hasOnly(['planName', 'price', 'currency', 'months', 'features', 'instapayUrl',
+          'instapayHandle', 'headerImage', 'supportPhone', 'supportEmail', 'adminLog', 'updatedAt'])
+        && request.resource.data.price is int && request.resource.data.price > 0 && request.resource.data.price <= 1000000
+        && request.resource.data.months in [1, 3, 6, 12] && request.resource.data.get('currency', 'EGP') == 'EGP'
+        && str(request.resource.data, 'planName', 2, 80) && str(request.resource.data, 'instapayUrl', 12, 300)
+        && request.resource.data.instapayUrl.matches('https://.*')
+        && text(request.resource.data, 'instapayHandle', 80) && text(request.resource.data, 'headerImage', 300)
+        && text(request.resource.data, 'supportPhone', 20) && text(request.resource.data, 'supportEmail', 120)
+        && (!('features' in request.resource.data) || (request.resource.data.features is list
+          && request.resource.data.features.size() <= 12)) && words(request.resource.data, 'features', 1200)
+        && request.resource.data.updatedAt == request.time;
     }
 
     // The catalogue is managed from the console / seed script only.
@@ -206,13 +230,18 @@ service cloud.firestore {
     // Company profiles are public to signed-in users; the phone number and push tokens live in /private, and
     // the review record (papers status, refusal and suspension reasons) in moderation/{uid}. The profile only
     // shows the outcome, set by staff with a log entry: `verified` (the badge) and `suspended`.
+    // kinds: one or more of factory, trader, supplier (a business may be several). kind = the first, role = what
+    // they allow (buy, sell or both), kept for matching and for app versions that know a single kind.
     function userKeys() {
-      return ['company', 'name', 'area', 'gov', 'kind', 'role', 'years', 'about', 'materials', 'logo', 'gallery', 'createdAt'];
+      return ['company', 'name', 'area', 'gov', 'kind', 'kinds', 'role', 'years', 'about', 'materials', 'logo', 'gallery',
+        'createdAt'];
     }
     function profileOk(d) {
       return str(d, 'company', 2, 80) && str(d, 'name', 2, 60) && text(d, 'about', 600)
         && text(d, 'area', 120) && text(d, 'gov', 60) && text(d, 'logo', 100) && num(d, 'years', 0, 100)
         && oneOf(d, 'kind', ['factory', 'trader', 'supplier']) && oneOf(d, 'role', ['buy', 'sell', 'both'])
+        && (!('kinds' in d) || (d.kinds is list && d.kinds.size() >= 1 && d.kinds.size() <= 3
+          && d.kinds.hasOnly(['factory', 'trader', 'supplier'])))
         && (!('materials' in d) || (d.materials is list && d.materials.size() <= 60)) && words(d, 'materials', 3600)
         && (!('gallery' in d) || (d.gallery is list && d.gallery.size() <= 30)) && words(d, 'gallery', 3000)
         && time(d, 'createdAt');
@@ -222,9 +251,9 @@ service cloud.firestore {
     function pushTopics() { return ['requests', 'offers', 'prices', 'orders', 'ads', 'searches', 'account']; }
     match /users/{uid} {
       allow read: if reader() || (signedIn() && me() == uid);
-      allow create: if signedIn() && me() == uid && createKeys(userKeys(), ['company', 'name'])
+      allow create: if signedIn() && me() == uid && phoneVerified() && createKeys(userKeys(), ['company', 'name'])
         && profileOk(request.resource.data);
-      allow update: if (signedIn() && me() == uid && resource.data.get('suspended', false) != true
+      allow update: if (signedIn() && me() == uid && phoneVerified() && resource.data.get('suspended', false) != true
           && updateKeys(userKeys()) && profileOk(request.resource.data))
         // Verify, reject or remove the badge (owner or head manager), with the decision in moderation/{uid}.
         || (isAdmin() && changesOnly(['verified', 'adminLog']) && logged(uid)
