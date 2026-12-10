@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<!-- The header image of the WhatsApp welcome message (backend/templates.md, feedtech_welcome): the plan card.
+     The app's colors (lib/core/theme/app_theme.dart), its icon (assets/icon/app_icon.png) and its font (Cairo).
+     Make the PNG (1200 x 628), from the repository root, in PowerShell:
+       & "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --headless --disable-gpu --hide-scrollbars `
+         --window-size=1200,628 --virtual-time-budget=8000 --screenshot="$PWD\web\wa\plan.png" "$PWD\tool\wa-card\plan.html"
+     Change the price here when config/subscription.price changes. -->
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800&display=block" rel="stylesheet">
+<style>
+  :root { --green: #1B7A43; --green-dark: #135C32; --green-bg: #E8F5EC; --gold: #C9A227; --ink: #1F2933; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1200px; height: 628px; overflow: hidden; }
+  body {
+    font-family: 'Cairo', sans-serif; color: #fff;
+    background:
+      radial-gradient(circle at 12% 110%, rgba(201, 162, 39, .22) 0, transparent 38%),
+      radial-gradient(circle at 95% -10%, rgba(255, 255, 255, .10) 0, transparent 40%),
+      linear-gradient(135deg, var(--green) 0%, var(--green-dark) 100%);
+    display: flex; flex-direction: column; justify-content: space-between; padding: 64px 80px 56px;
+  }
+  .brand { display: flex; align-items: center; gap: 22px; }
+  .brand img { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
+    outline: 3px solid rgba(255, 255, 255, .85); }
+  .brand .name { font-size: 46px; font-weight: 800; line-height: 1.1; }
+  .brand .latin { font-size: 24px; font-weight: 500; opacity: .8; direction: ltr; text-align: right; letter-spacing: 1px; }
+  h1 { font-size: 72px; font-weight: 800; line-height: 1.25; }
+  .price { display: inline-flex; align-items: baseline; gap: 14px; margin-top: 18px; padding: 10px 34px 14px;
+    border-radius: 999px; background: #fff; color: var(--green-dark); }
+  .price b { font-size: 64px; font-weight: 800; direction: ltr; }
+  .price span { font-size: 40px; font-weight: 700; }
+  .line { height: 6px; width: 120px; border-radius: 3px; background: var(--gold); margin-bottom: 18px; }
+  .foot { font-size: 28px; font-weight: 500; opacity: .92; }
+  .mark { position: absolute; left: 40px; top: 50%; width: 520px; height: 520px; transform: translateY(-50%); opacity: .13; }
+</style>
+</head>
+<body>
+  <img class="mark" src="../../assets/icon/foreground.png" alt="">
+  <div class="brand">
+    <img src="../../assets/icon/app_icon.png" alt="">
+    <div>
+      <div class="name">فيد تك</div>
+      <div class="latin">FeedTech</div>
+    </div>
+  </div>
+  <div>
+    <div class="line"></div>
+    <h1>اشتراك فيد تك الشهري</h1>
+    <div class="price"><b>1,800</b><span>ج.م / شهر</span></div>
+  </div>
+  <div class="foot">سوق الأعلاف والخامات لتجار ومصانع وموردين مصر</div>
+</body>
+</html>

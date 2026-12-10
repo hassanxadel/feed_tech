@@ -7,9 +7,9 @@ abstract final class FeatureFlags {
   /// remove the "موثّق" badge from a business's page in the dashboard.
   static bool papers = false;
 
-  /// Paid subscriptions in the dashboard (the app itself never limits anyone). The reminder before one ends
-  /// needs Cloud Functions.
-  static bool subscriptions = false;
+  /// The monthly subscription in the dashboard: payments recorded by activate and renew (backend/), the price,
+  /// and each business's payment history. Reminders before an end come from backend/ /cron/daily.
+  static bool subscriptions = true;
 
   /// Adding and disabling staff from the dashboard. Needs Cloud Functions; while off, use tool/admins.mjs.
   static bool staffFunctions = false;

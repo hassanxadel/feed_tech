@@ -5,7 +5,8 @@
   "scripts": {
     "seed": "node seed.mjs",
     "test:rules": "node --test rules.test.mjs",
-    "test:demo": "node --test demo.test.mjs"
+    "test:demo": "node --test demo.test.mjs",
+    "test:rollout": "node --test rollout.test.mjs"
   },
   "dependencies": {
     "firebase": "^11.0.0",

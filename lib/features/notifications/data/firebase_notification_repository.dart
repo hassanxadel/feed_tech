@@ -29,7 +29,8 @@ class FirebaseNotificationRepository implements NotificationRepository {
                   price: intOf(n['price']),
                   qty: intOf(n['qty']),
                   toBuyer: n['toBuyer'] == true,
-                  reason: strOf(n['reason']));
+                  reason: strOf(n['reason']),
+                  until: timeOrNull(n['until']));
           return AppNotification(
             id: d.id,
             type: type,

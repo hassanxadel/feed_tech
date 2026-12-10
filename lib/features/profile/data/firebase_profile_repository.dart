@@ -1,8 +1,8 @@
 // Sign-in, the public profile, the papers sent for verification, and account deletion.
 //
-// Sign-in is phone number + a 6-digit PIN the user chooses (no SMS: SMS sign-in needs the Blaze plan).
-// Firebase email/password sign-in is used underneath; the phone becomes a hidden login name.
-// shortcut: phone numbers are not verified by SMS; switch to phone auth after upgrading to Blaze.
+// Sign-in is phone number + password. Firebase email/password sign-in is used underneath; the phone becomes a
+// hidden login name. New accounts are made by the backend (backend/) after a WhatsApp code proves the phone:
+// it gives them the phoneVerified claim the security rules require. Accounts made before keep their 6-digit PIN.
 //
 // Verification: the commercial register and the tax card (a photo or a PDF) go to Cloud Storage under
 // verification/{uid}/, which only the business and FeedTech staff can open (storage.rules). Staff decide in
@@ -13,8 +13,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 
+import 'package:feedtech/core/data/backend.dart';
 import 'package:feedtech/core/data/drafts.dart';
 import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/core/constants/app_constants.dart';
 import 'package:feedtech/core/data/photo_store.dart';
 import 'package:feedtech/core/env/feature_flags.dart';
 import 'package:feedtech/features/profile/domain/account.dart';
@@ -26,6 +28,7 @@ String loginName(String e164) => '${e164.substring(1)}@phone.feedtech.invalid';
 
 class FirebaseAuthRepository implements AuthRepository {
   final _auth = FirebaseAuth.instance;
+  final _backend = Backend();
 
   Future<void> _wrap(Future<void> Function() f) async {
     try {
@@ -49,12 +52,32 @@ class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> signIn(String e164, String pin) =>
-      _wrap(() => _auth.signInWithEmailAndPassword(email: loginName(e164), password: pin));
+  Future<void> signIn(String e164, String password) =>
+      _wrap(() => _auth.signInWithEmailAndPassword(email: loginName(e164), password: password));
 
   @override
-  Future<void> createAccount(String e164, String pin) =>
-      _wrap(() => _auth.createUserWithEmailAndPassword(email: loginName(e164), password: pin));
+  Future<void> sendCode(String e164, String purpose) => _backend.post('/otp/send', {'phone': e164, 'purpose': purpose});
+
+  @override
+  Future<String> verifyCode(String e164, String code, String purpose) async =>
+      (await _backend.post('/otp/verify', {'phone': e164, 'code': code, 'purpose': purpose}))['otpToken']! as String;
+
+  @override
+  Future<void> createAccount(String otpToken, String password) async {
+    final r = await _backend.post('/account/create', {'otpToken': otpToken, 'password': password});
+    await _wrap(() => _auth.signInWithCustomToken(r['customToken']! as String));
+  }
+
+  @override
+  Future<void> createAccountDirect(String e164, String password) =>
+      _wrap(() => _auth.createUserWithEmailAndPassword(email: loginName(e164), password: password));
+
+  @override
+  Future<void> resetPassword(String otpToken, String password) =>
+      _backend.post('/account/reset-password', {'otpToken': otpToken, 'newPassword': password});
+
+  @override
+  Future<void> changePassword(String password) => _wrap(() => _auth.currentUser!.updatePassword(password));
 
   @override
   Future<void> signOut() async {
@@ -65,7 +88,6 @@ class FirebaseAuthRepository implements AuthRepository {
 
 Business businessFromDoc(Doc d) {
   final m = d.data()!;
-  final role = (m['role'] ?? 'both') as String;
   return Business(
     id: d.id,
     company: strOf(m['company']),
@@ -73,9 +95,8 @@ Business businessFromDoc(Doc d) {
     area: strOf(m['area']),
     gov: strOf(m['gov']),
     logo: m['logo'] as String?,
-    // Profiles made before `kind` existed only have `role`.
-    kind: (m['kind'] as String?) ?? switch (role) { 'buy' => 'factory', 'sell' => 'supplier', _ => 'trader' },
-    role: role,
+    kinds: kindsOf(m),
+    role: (m['role'] ?? 'both') as String,
     verified: m['verified'] == true,
     suspended: m['suspended'] == true,
     materials: strings(m['materials']),
@@ -98,7 +119,8 @@ class FirebaseProfileRepository implements ProfileRepository {
         'name': v.name.trim(),
         'area': v.area,
         'gov': v.gov,
-        'kind': v.kind,
+        'kinds': v.kinds,
+        'kind': v.kind, // the first one, for app versions that know a single kind
         'role': v.role,
         'years': v.years,
         'about': v.about.trim(),
@@ -109,25 +131,24 @@ class FirebaseProfileRepository implements ProfileRepository {
   @override
   Stream<Business?> watch(String uid) => liveOne(db.doc('users/$uid'), businessFromDoc);
 
-  /// Sign-up also asks for activation: the account waits as pending until staff activate it.
+  /// The account record (pending) was made by the backend with the sign-in.
   @override
   Future<void> create(BusinessInput v) => (db.batch()
         ..set(_me, {..._fields(v), 'gallery': <String>[], 'createdAt': FieldValue.serverTimestamp()})
-        ..set(db.doc('users/$authUid/private/contact'), {'phone': Me.phone})
-        ..set(db.doc('accounts/$authUid'), {
-          'accountStatus': AccountStatus.pending.name,
-          'createdAt': FieldValue.serverTimestamp(),
-          'statusUpdatedAt': FieldValue.serverTimestamp(),
-        }))
+        ..set(db.doc('users/$authUid/private/contact'), {'phone': Me.phone}))
       .commit();
 
   @override
-  Future<List<String>> supportContacts() async {
-    final d = (await db.doc('config/app').get()).data() ?? const {};
-    return [
-      for (final k in ['supportPhone', 'supportEmail'])
-        if ((d[k] as String? ?? '').trim().isNotEmpty) (d[k] as String).trim(),
-    ];
+  Future<Plan> plan() async => Plan.fromMap((await db.doc('config/subscription').get()).data() ?? const {});
+
+  @override
+  Future<void> claimPaid() =>
+      db.doc('accounts/$authUid').update({'paymentClaimedAt': FieldValue.serverTimestamp()});
+
+  @override
+  Future<void> askWelcome() async {
+    final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    if (token != null) await Backend().post('/account/welcome', const {}, idToken: token);
   }
 
   @override
@@ -137,7 +158,8 @@ class FirebaseProfileRepository implements ProfileRepository {
       .where((s) => !s.metadata.isFromCache) // only what the server says, never a copy kept on the phone
       .map((s) => s.exists
           ? Account(Account.statusOf(s.data()!['accountStatus']),
-              expiresAt: (s.data()!['expiresAt'] as Timestamp?)?.toDate())
+              expiresAt: (s.data()!['expiresAt'] as Timestamp?)?.toDate(),
+              claimedAt: (s.data()!['paymentClaimedAt'] as Timestamp?)?.toDate())
           : null);
 
   @override
@@ -199,11 +221,11 @@ class FirebaseProfileRepository implements ProfileRepository {
   /// Kept on purpose: negotiations and orders, because they are also the other company's records.
   /// The user's phone number is removed from those orders, and the profile they point to is deleted.
   @override
-  Future<void> deleteAccount(String pin) async {
+  Future<void> deleteAccount(String password) async {
     final user = FirebaseAuth.instance.currentUser!;
     try {
       // Firebase only deletes a sign-in that was confirmed recently, and it proves this is the owner.
-      await user.reauthenticateWithCredential(EmailAuthProvider.credential(email: user.email!, password: pin));
+      await user.reauthenticateWithCredential(EmailAuthProvider.credential(email: user.email!, password: password));
     } on FirebaseAuthException catch (e) {
       throw AuthFailure(e.code);
     }

@@ -24,6 +24,14 @@ void main() {
     expect(notificationText('offer', toBuyer: true).$1, isNot(notificationText('offer').$1));
     expect(notificationText('revoked', reason: 'سجل منتهٍ').$2, contains('سجل منتهٍ'));
     expect(notificationText('verified').$1, isNotEmpty);
+    // Account notices from the backend carry the end date, and never a price or a payment word.
+    final until = DateTime(2027, 1, 10);
+    for (final t in ['activated', 'renewed', 'renew-soon', 'renew-today']) {
+      final (title, text) = notificationText(t, until: until);
+      expect(title, isNotEmpty, reason: t);
+      expect('$title $text', isNot(matches(RegExp('اشتراك|ادفع|دفع|سعر|جنيه|إنستاباي'))), reason: t);
+    }
+    expect(notificationText('renewed', until: until).$2, contains('2027'));
   });
 
   test('TC-UNIT-063 each type belongs to a switch the user can turn off', () {

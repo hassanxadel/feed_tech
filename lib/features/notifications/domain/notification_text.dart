@@ -13,10 +13,13 @@ import 'package:feedtech/core/utils/formatters.dart';
   int qty = 0,
   bool toBuyer = false,
   String reason = '',
+  DateTime? until,
 }) {
   final who = company.isEmpty ? 'الطرف الآخر' : company;
   final deal = '${tons(qty)} $product', order = 'طلبية $deal';
   final why = reason.isEmpty ? '' : ' السبب: $reason.';
+  // Account notices say "تفعيل", never prices or payment: the phone apps may not point to paying outside the stores.
+  final end = until == null ? '' : '${dateText(until)} ${until.year}';
   return switch (type) {
     'offer' when toBuyer => ('عرض جديد على طلبك', '$who يعرض $deal بسعر ${perTon(price)}. اضغط لترى العرض وترد عليه.'),
     'offer' => ('عرض جديد على إعلانك', '$who يعرض ${perTon(price)} لشراء $deal. اضغط لترد عليه.'),
@@ -33,7 +36,11 @@ import 'package:feedtech/core/utils/formatters.dart';
     'order-confirmed' => ('تم تأكيد طلبيتك', '$who أكد $order. يمكنك الآن رؤية رقم هاتفه للتنسيق.'),
     'order-delivered' => ('تم تسليم الطلبية', 'سجّل $who أن $order تم تسليمها.'),
     'order-cancelled' => ('أُلغيت الطلبية', '$who ألغى $order.'),
+    'activated' when until != null => ('تم تفعيل حسابك', 'أهلاً بك في سوق فيد تك. حسابك مفعّل حتى $end.'),
     'activated' => ('تم تفعيل حسابك', 'تم تفعيل حسابك بنجاح، يمكنك الآن تسجيل الدخول.'),
+    'renewed' => ('تم تجديد تفعيل حسابك', 'حسابك مفعّل حتى $end.'),
+    'renew-soon' => ('تفعيل حسابك ينتهي بعد 3 أيام', 'ينتهي تفعيل حسابك يوم $end. أرسلنا لك تفاصيل التجديد على واتساب.'),
+    'renew-today' => ('تفعيل حسابك ينتهي اليوم', 'جدّد تفعيل حسابك لتبقى في السوق. أرسلنا لك التفاصيل على واتساب.'),
     'verified' => ('مبروك! تم توثيق حسابك', 'أصبحت علامة "موثّق" تظهر بجانب اسمك وعلى إعلاناتك وعروضك.'),
     'revoked' => (
         'أُزيلت علامة "موثّق"',

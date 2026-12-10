@@ -14,11 +14,29 @@ void main() {
     expect(of(AccountStatus.active, until: now.add(const Duration(minutes: 1))), Access.home);
   });
 
-  test('TC-UNIT-082 an account past its end, expired or suspended is not active', () {
-    expect(of(AccountStatus.active, until: now), Access.inactive);
-    expect(of(AccountStatus.active, until: now.subtract(const Duration(days: 1))), Access.inactive);
-    expect(of(AccountStatus.expired), Access.inactive);
+  test('TC-UNIT-082 an account past its end or expired is asked to renew; a suspended one is not active', () {
+    expect(of(AccountStatus.active, until: now), Access.expired);
+    expect(of(AccountStatus.active, until: now.subtract(const Duration(days: 1))), Access.expired);
+    expect(of(AccountStatus.expired), Access.expired);
     expect(of(AccountStatus.suspended), Access.inactive);
+  });
+
+  test('TC-UNIT-084 days left count calendar days, so an end later today is 0', () {
+    expect(daysLeft(DateTime(2026, 12, 10, 23), now), 0);
+    expect(daysLeft(DateTime(2026, 12, 11, 1), now), 1);
+    expect(daysLeft(DateTime(2026, 12, 13, 9), now), 3);
+    expect(daysLeft(DateTime(2027, 1, 10), now), 31);
+  });
+
+  test('TC-UNIT-085 the plan reads config/subscription and tolerates missing fields', () {
+    final p = Plan.fromMap({
+      'planName': 'اشتراك فيد تك الشهري',
+      'price': 1800,
+      'features': ['أ', 'ب'],
+      'instapayUrl': 'https://ipn.eg/S/x',
+    });
+    expect([p.name, p.price, p.months, p.features, p.instapayUrl], ['اشتراك فيد تك الشهري', 1800, 1, ['أ', 'ب'], 'https://ipn.eg/S/x']);
+    expect(Plan.fromMap({}).price, 0);
   });
 
   test('TC-UNIT-083 an unknown or missing status opens nothing', () {

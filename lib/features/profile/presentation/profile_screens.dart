@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -10,6 +11,9 @@ import 'package:feedtech/core/data/drafts.dart';
 import 'package:feedtech/core/data/photo_store.dart';
 import 'package:feedtech/core/env/app_env.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/core/utils/arabic.dart';
+import 'package:feedtech/core/utils/formatters.dart';
+import 'package:feedtech/core/utils/phone.dart';
 import 'package:feedtech/core/utils/validators.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/info_widgets.dart';
@@ -19,6 +23,7 @@ import 'package:feedtech/core/widgets/photos.dart';
 import 'package:feedtech/core/widgets/pickers.dart';
 import 'package:feedtech/core/widgets/skeleton.dart';
 import 'package:feedtech/core/widgets/step_flow.dart';
+import 'package:feedtech/features/auth/presentation/auth_screens.dart';
 import 'package:feedtech/features/catalog/domain/product.dart';
 import 'package:feedtech/features/catalog/presentation/product_style.dart';
 import 'package:feedtech/features/deals/presentation/deals_screens.dart';
@@ -63,7 +68,8 @@ class ProfileScreen extends StatelessWidget {
                 ]),
                 const SizedBox(height: 12),
                 Wrap(spacing: 8, runSpacing: 8, children: [
-                  if (kinds[u.kind] != null) Pill(kinds[u.kind]!.label, icon: kinds[u.kind]!.icon),
+                  for (final k in u.kinds)
+                    if (kinds[k] != null) Pill(kinds[k]!.label, icon: kinds[k]!.icon),
                   if (u.years > 0) Pill('في السوق منذ ${u.years} سنة', icon: Symbols.history_edu_rounded),
                   for (final m in mats) Pill(Catalog.byId(m).name, icon: commodityIcon(Catalog.byId(m).icon)),
                 ]),
@@ -86,6 +92,7 @@ class ProfileScreen extends StatelessWidget {
               const SizedBox(height: 16),
               VerificationCard(user: u),
               const SizedBox(height: 8),
+              const SubscriptionCard(),
             ],
             const SizedBox(height: 16),
             SectionTitle(mine ? 'صور منتجاتك' : 'صور المنتجات'),
@@ -148,6 +155,13 @@ class ProfileScreen extends StatelessWidget {
               ]),
               Section(header: 'الإعدادات', inset: 66, children: [
                 IosTile(
+                  key: const Key('account-password'),
+                  icon: Symbols.password_rounded,
+                  title: 'كلمة السر',
+                  subtitle: 'غيّر كلمة السر التي تدخل بها',
+                  onTap: () => open(context, const ChangePasswordScreen()),
+                ),
+                IosTile(
                   icon: Symbols.notifications_rounded,
                   title: 'التنبيهات',
                   subtitle: 'اختر ما يصلك على الهاتف',
@@ -176,7 +190,7 @@ class ProfileScreen extends StatelessWidget {
                   destructive: true,
                   chevron: false,
                   onTap: () async {
-                    if (!await confirm(context, 'هل تريد الخروج من حسابك؟ ستدخل مرة أخرى برقم هاتفك والرقم السري.',
+                    if (!await confirm(context, 'هل تريد الخروج من حسابك؟ ستدخل مرة أخرى برقم هاتفك وكلمة السر.',
                         yes: 'نعم، اخرج')) {
                       return;
                     }
@@ -238,7 +252,7 @@ class ProfileScreen extends StatelessWidget {
       );
 }
 
-/// Asks twice (a confirmation, then the PIN) and deletes the account. Also offered to suspended accounts.
+/// Asks twice (a confirmation, then the password) and deletes the account. Also offered to suspended accounts.
 Future<void> deleteAccountFlow(BuildContext context) async {
   if (!await confirm(
     context,
@@ -249,32 +263,26 @@ Future<void> deleteAccountFlow(BuildContext context) async {
     return;
   }
   if (!context.mounted) return;
-  var pin = '';
+  var password = '';
   final go = await showSheet<bool>(
     context,
     title: 'تأكيد حذف الحساب',
     builder: (c) => Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(c).bottom),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('اكتب الرقم السري لحسابك (6 أرقام) لتأكيد أنك صاحب الحساب.', style: tt(c).bodyLarge),
+        // Accounts made before passwords still use their 6-digit PIN here.
+        Text('اكتب كلمة السر لتأكيد أنك صاحب الحساب.', style: tt(c).bodyLarge),
         const SizedBox(height: 12),
-        TextField(
-          autofocus: true,
-          obscureText: true,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          textAlign: TextAlign.center,
-          textDirection: TextDirection.ltr,
-          style: tt(c).headlineSmall?.copyWith(letterSpacing: 8),
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: const InputDecoration(labelText: 'الرقم السري', counterText: ''),
-          onChanged: (t) => pin = t,
+        PasswordField(
+          key: const Key('delete-password'),
+          controller: TextEditingController(),
+          hint: 'كلمة السر',
+          onChanged: (t) => password = westernDigits(t),
         ),
         const SizedBox(height: 12),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: C.red),
-          onPressed: () =>
-              pin.length == 6 ? Navigator.pop(c, true) : showProblem(c, 'اكتب الرقم السري المكون من 6 أرقام'),
+          onPressed: () => password.isNotEmpty ? Navigator.pop(c, true) : showProblem(c, 'اكتب كلمة السر'),
           child: const Text('احذف حسابي نهائياً'),
         ),
       ]),
@@ -286,7 +294,7 @@ Future<void> deleteAccountFlow(BuildContext context) async {
   final ok = await attempt(context, () async {
     try {
       await deps.push.forget();
-      await deps.profiles.deleteAccount(pin);
+      await deps.profiles.deleteAccount(password);
     } on AuthFailure catch (e) {
       if (const {'wrong-password', 'invalid-credential', 'invalid-login-credentials'}.contains(e.code)) {
         wrongPin = true;
@@ -296,7 +304,7 @@ Future<void> deleteAccountFlow(BuildContext context) async {
     }
   });
   if (!context.mounted) return;
-  if (wrongPin) return showProblem(context, 'الرقم السري غير صحيح. لم يُحذف الحساب.');
+  if (wrongPin) return showProblem(context, 'كلمة السر غير صحيحة. لم يُحذف الحساب.');
   if (ok) {
     showDone(context, 'تم حذف حسابك وبياناتك');
     nav.popUntil((r) => r.isFirst);
@@ -304,26 +312,44 @@ Future<void> deleteAccountFlow(BuildContext context) async {
 }
 
 /// Shown instead of the app until staff activate the account, and when it is no longer active (accounts/{uid}).
-/// Activation is arranged outside the app, so these screens only wait: check again, sign out, or delete the
-/// account (the stores require deletion inside the app).
+/// On the web app it also shows the plan, the InstaPay button and "دفعت"; the phone apps may not send people
+/// to pay outside the stores, so there the same details arrive in the WhatsApp message (backend/).
 class AccountGateScreen extends StatefulWidget {
-  const AccountGateScreen({super.key, required this.access, required this.onRefresh});
+  const AccountGateScreen({super.key, required this.access, required this.onRefresh, this.account});
   final Access access;
+  final Account? account;
   final VoidCallback onRefresh;
   @override
   State<AccountGateScreen> createState() => _AccountGateScreenState();
 }
 
 class _AccountGateScreenState extends State<AccountGateScreen> {
-  late final Future<List<String>> _support = deps.profiles.supportContacts().catchError((Object _) => <String>[]);
+  late final Future<Plan> _plan = deps.profiles.plan().catchError((Object _) => const Plan());
+
+  @override
+  void initState() {
+    super.initState();
+    // The price and payment details on WhatsApp: sent once; asking again on later visits is a no-op.
+    if (widget.access == Access.pending) deps.profiles.askWelcome().catchError((Object _) {});
+  }
 
   @override
   Widget build(BuildContext context) {
+    final pay = AppEnv.showPayment;
     final (icon, title, text) = switch (widget.access) {
       Access.pending => (
-          Symbols.hourglass_top_rounded,
-          'جاري تفعيل الحساب',
-          'تم استلام بيانات حسابك وجاري مراجعتها. سيتم إشعارك فور تفعيل الحساب.',
+          Symbols.verified_user_rounded,
+          'فعّل حسابك',
+          pay
+              ? 'فيد تك سوق موثوق لشركات حقيقية: نفعّل كل حساب بعد الاشتراك، حتى يعرف كل مصنع وتاجر ومورد مع من يتعامل.'
+              : 'فيد تك سوق موثوق لشركات حقيقية، لذلك نفعّل كل حساب بعد مراجعته. أرسلنا لك تفاصيل التفعيل على واتساب، وسيصلك إشعار فور تفعيل حسابك.',
+        ),
+      Access.expired => (
+          Symbols.event_busy_rounded,
+          pay ? 'جدّد اشتراكك' : 'انتهت مدة تفعيل حسابك',
+          pay
+              ? 'انتهت مدة اشتراكك في فيد تك. جدّد الاشتراك لتعود إلى السوق وإعلاناتك وطلباتك.'
+              : 'أرسلنا لك تفاصيل التجديد على واتساب. يعود حسابك إلى السوق فور التجديد.',
         ),
       Access.rejected => (
           Symbols.cancel_rounded,
@@ -332,46 +358,210 @@ class _AccountGateScreenState extends State<AccountGateScreen> {
         ),
       _ => (Symbols.lock_rounded, 'الحساب غير مفعّل', 'حسابك غير مفعّل حالياً. يرجى التواصل مع فريق خدمة العملاء.'),
     };
+    final waiting = widget.access == Access.pending || widget.access == Access.expired;
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              MessageView(icon: icon, title: title, text: text),
-              // Plain text only: no link or button to call, write or pay.
-              FutureBuilder(
-                future: _support,
-                builder: (context, s) => Column(children: [
-                  for (final c in s.data ?? const <String>[])
-                    Text('خدمة العملاء: $c',
-                        textAlign: TextAlign.center, textDirection: TextDirection.rtl, style: tt(context).bodyMedium),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: FutureBuilder<Plan>(
+                future: _plan,
+                builder: (context, p) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  MessageView(icon: icon, title: title, text: text),
+                  if (pay && waiting && (p.data?.price ?? 0) > 0) ...[
+                    PlanPayment(plan: p.data!, claimedAt: widget.account?.claimedAt),
+                    const SizedBox(height: 16),
+                  ],
+                  if ((p.data?.supportPhone ?? '').isNotEmpty) SupportLink(phone: p.data!.supportPhone),
+                  const SizedBox(height: 16),
+                  ActionButton(onPressed: () async => widget.onRefresh(), icon: Symbols.refresh_rounded, label: 'تحديث'),
+                  const SizedBox(height: 8),
+                  ActionButton(
+                    kind: ButtonKind.outlined,
+                    onPressed: () async {
+                      await deps.push.forget();
+                      await deps.auth.signOut();
+                    },
+                    icon: Symbols.logout_rounded,
+                    label: 'تسجيل الخروج',
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    style: TextButton.styleFrom(foregroundColor: C.red),
+                    onPressed: () => deleteAccountFlow(context),
+                    child: const Text('حذف الحساب'),
+                  ),
                 ]),
               ),
-              const SizedBox(height: 24),
-              ActionButton(onPressed: () async => widget.onRefresh(), icon: Symbols.refresh_rounded, label: 'تحديث'),
-              const SizedBox(height: 8),
-              ActionButton(
-                kind: ButtonKind.outlined,
-                onPressed: () async {
-                  await deps.push.forget();
-                  await deps.auth.signOut();
-                },
-                icon: Symbols.logout_rounded,
-                label: 'تسجيل الخروج',
-              ),
-              const SizedBox(height: 8),
-              TextButton(
-                style: TextButton.styleFrom(foregroundColor: C.red),
-                onPressed: () => deleteAccountFlow(context),
-                child: const Text('حذف الحساب'),
-              ),
-            ]),
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+/// The plan, its price and what it includes, the InstaPay button and "دفعت" (web app only, see AppEnv.showPayment).
+class PlanPayment extends StatefulWidget {
+  const PlanPayment({super.key, required this.plan, this.claimedAt});
+  final Plan plan;
+  final DateTime? claimedAt;
+  @override
+  State<PlanPayment> createState() => _PlanPaymentState();
+}
+
+class _PlanPaymentState extends State<PlanPayment> {
+  bool _claimed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.plan;
+    final claimed = _claimed || widget.claimedAt != null;
+    final per = p.months == 1 ? 'شهر' : '${p.months} أشهر';
+    return Panel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(p.name, style: tt(context).titleLarge),
+        const SizedBox(height: 4),
+        Text('${fmt(p.price)} ج.م / $per', key: const Key('plan-price'),
+            style: tt(context).headlineSmall?.copyWith(color: C.green, fontWeight: FontWeight.w700)),
+        if (p.features.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          for (final f in p.features)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(Symbols.check_circle_rounded, color: C.green, size: 20, fill: 1),
+                const SizedBox(width: 8),
+                Expanded(child: Text(f, style: tt(context).bodyLarge)),
+              ]),
+            ),
+        ],
+        const SizedBox(height: 12),
+        ActionButton(
+          key: const Key('plan-instapay'),
+          onPressed: () async => launchUrl(Uri.parse(p.instapayUrl), mode: LaunchMode.externalApplication),
+          icon: Symbols.open_in_new_rounded,
+          label: 'ادفع عبر إنستاباي',
+        ),
+        if (p.instapayHandle.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Flexible(child: Text('أو حوّل إلى ${p.instapayHandle}', style: tt(context).bodyMedium)),
+            IconButton(
+              tooltip: 'انسخ العنوان',
+              icon: const Icon(Symbols.content_copy_rounded, size: 20),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: p.instapayHandle));
+                if (context.mounted) showDone(context, 'تم نسخ العنوان');
+              },
+            ),
+          ]),
+        ],
+        const SizedBox(height: 8),
+        if (claimed)
+          Container(
+            key: const Key('plan-claimed'),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: C.greenBg, borderRadius: BorderRadius.circular(R.field)),
+            child: Text('وصلنا. سنراجع التحويل ونفعّل حسابك خلال 24 ساعة. إن لم ترسل صورة التحويل بعد، أرسلها لنا على واتساب.',
+                style: tt(context).bodyMedium),
+          )
+        else ...[
+          Text('بعد الدفع اضغط "دفعت"، وأرسل صورة التحويل على واتساب ليتفعّل حسابك خلال 24 ساعة.',
+              style: tt(context).bodySmall?.copyWith(color: C.muted), textAlign: TextAlign.center),
+          const SizedBox(height: 8),
+          ActionButton(
+            key: const Key('plan-paid'),
+            kind: ButtonKind.outlined,
+            onPressed: () async {
+              if (await attempt(context, deps.profiles.claimPaid) && mounted) setState(() => _claimed = true);
+            },
+            icon: Symbols.task_alt_rounded,
+            label: 'دفعت',
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
+/// "تواصل معنا على واتساب": customer service, with a first line already typed.
+class SupportLink extends StatelessWidget {
+  const SupportLink({super.key, required this.phone});
+  final String phone;
+  @override
+  Widget build(BuildContext context) {
+    final digits = intlDigits(phone);
+    if (digits == null) return const SizedBox.shrink();
+    return TextButton.icon(
+      key: const Key('support-whatsapp'),
+      onPressed: () => launchUrl(whatsappWebUri(digits, 'أهلاً، عندي استفسار عن حسابي في فيد تك'),
+          mode: LaunchMode.externalApplication),
+      icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 20),
+      label: const Text('تواصل معنا على واتساب'),
+    );
+  }
+}
+
+/// حسابي: how long the account stays active; on the web app also the renewal.
+class SubscriptionCard extends StatelessWidget {
+  const SubscriptionCard({super.key});
+  @override
+  Widget build(BuildContext context) => StreamBuilder<Account?>(
+        stream: deps.profiles.watchAccount(Me.uid),
+        builder: (context, s) {
+          final a = s.data;
+          final end = a?.expiresAt;
+          if (a == null || a.status != AccountStatus.active) return const SizedBox.shrink();
+          final left = end == null ? null : daysLeft(end, DateTime.now());
+          final pay = AppEnv.showPayment;
+          return Panel(
+            key: const Key('subscription-card'),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Icon(Symbols.verified_user_rounded, color: (left ?? 99) <= 3 ? C.goldInk : C.green),
+                const SizedBox(width: 8),
+                Text(pay ? 'اشتراكك' : 'تفعيل الحساب', style: tt(context).titleMedium),
+              ]),
+              const SizedBox(height: 6),
+              Text(
+                end == null
+                    ? 'حسابك مفعّل.'
+                    : 'مفعّل حتى ${dateText(end)} ${end.year}، ${switch (left!) {
+                        <= 0 => 'وينتهي اليوم',
+                        1 => 'باقٍ يوم واحد',
+                        2 => 'باقٍ يومان',
+                        < 11 => 'باقٍ $left أيام',
+                        _ => 'باقٍ $left يوماً',
+                      }}.',
+                key: const Key('subscription-end'),
+                style: tt(context).bodyLarge,
+              ),
+              if (pay && end != null) ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  key: const Key('subscription-renew'),
+                  onPressed: () => showSheet<void>(context,
+                      title: 'جدّد اشتراكك',
+                      builder: (c) => FutureBuilder<Plan>(
+                            future: deps.profiles.plan(),
+                            builder: (c, p) => Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                              child: p.hasData
+                                  ? PlanPayment(plan: p.data!, claimedAt: a.claimedAt)
+                                  : const Center(child: CircularProgressIndicator()),
+                            ),
+                          )),
+                  icon: const Icon(Symbols.autorenew_rounded),
+                  label: const Text('جدّد الاشتراك'),
+                ),
+              ],
+            ]),
+          );
+        },
+      );
 }
 
 /// Shown instead of the app while FeedTech has suspended this business (users/{uid}.suspended, set by the
@@ -439,13 +629,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
       'name': p.name,
       'area': p.area.isEmpty ? Me.area : p.area,
       'gov': p.gov.isEmpty ? govOf(p.area) : p.gov,
-      'kind': p.kind,
+      'kinds': p.kinds,
       'years': p.years,
       'about': p.about,
       'materials': p.materials,
       'logo': p.logo,
     };
   }
+
+  // A draft saved before several kinds were allowed has `kind` instead.
+  List<String> get _kinds => sortedKinds([for (final k in (v['kinds'] as List?) ?? [v['kind'] ?? 'trader']) '$k']);
 
   String? _fieldError(String key) => _shown.contains(key) ? _problemOf(key) : null;
   final _shown = <String>{};
@@ -460,8 +653,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
   BusinessInput get _input => BusinessInput(
         company: (v['company'] as String).trim(),
         name: (v['name'] as String).trim(),
-        kind: v['kind'] as String,
-        role: kinds[v['kind']]?.role ?? 'both',
+        kinds: _kinds,
+        role: roleOf(_kinds),
         area: v['area'] as String? ?? '',
         gov: v['gov'] as String? ?? '',
         materials: List<String>.from(v['materials'] as List),
@@ -540,11 +733,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
             },
           ),
           const SizedBox(height: 8),
-          Options<String>(
-            header: 'من أنت؟',
-            items: [for (final k in kinds.entries) Opt(k.key, k.value.label, sub: k.value.sub, icon: k.value.icon)],
-            selected: v['kind'] as String?,
-            onSelect: (k) => set('kind', k),
+          KindsPicker(
+            header: 'من أنت؟ (واحد أو أكثر)',
+            selected: _kinds,
+            // At least one stays chosen.
+            onChanged: (l) => l.isEmpty ? Haptic.warn() : set('kinds', l),
           ),
           Section(header: 'المنتجات التي تتعاملون فيها', inset: 66, children: [
             for (final c in Catalog.all)
