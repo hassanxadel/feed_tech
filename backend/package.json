@@ -1,0 +1,13 @@
+{
+  "name": "feedtech-backend",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 \"test/*.test.mjs\"",
+    "test:emulators": "firebase emulators:exec --only auth,firestore --project feedtech-prod \"npm test\""
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

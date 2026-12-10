@@ -48,6 +48,10 @@ tool/node_modules/
 tool/seed.rules
 tool/firebase.seed.json
 functions/node_modules/
+backend/node_modules/
+backend/.netlify/
+backend/.env
+backend/*-debug.log
 
 # Secrets: keep them outside the project, never commit them
 *firebase-adminsdk*.json
@@ -61,6 +65,7 @@ key.properties
 *.mobileprovision
 .env
 .env.*
+!.env.example
 
 # Settings and notes of AI coding tools
 CLAUDE.md

@@ -1,0 +1,10 @@
+# Netlify site for the FeedTech backend. In Netlify, set the site's "Base directory" to backend.
+# Netlify installs package.json's dependencies itself; nothing to build.
+[build]
+  publish = "public"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+  # firebase-admin is loaded from node_modules rather than bundled.
+  external_node_modules = ["firebase-admin"]

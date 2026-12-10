@@ -1,0 +1,28 @@
+# The daily subscription job (backend/src/cron.mjs): ends subscriptions that passed their date and sends the
+# WhatsApp + in-app reminders 3 days before an end and on the day. Free on GitHub Actions.
+# Egypt is UTC+2 in winter and UTC+3 in summer, so it runs at 07:00 and 08:00 UTC: the backend skips a run before
+# 10:00 Cairo, and every reminder is recorded, so the later run never sends one twice.
+# Settings → Secrets and variables → Actions: secret CRON_SECRET (same as Netlify's), variable BACKEND_URL.
+name: Daily subscription job
+
+on:
+  schedule:
+    - cron: '0 7 * * *'
+    - cron: '0 8 * * *'
+  workflow_dispatch: # Actions → Daily subscription job → Run workflow (runs at once, whatever the hour)
+
+permissions: {}
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call /cron/daily
+        env:
+          BACKEND_URL: ${{ vars.BACKEND_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && '?force=1' || '' }}
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 120 \
+            -H "x-cron-secret: $CRON_SECRET" "$BACKEND_URL/cron/daily$FORCE"
