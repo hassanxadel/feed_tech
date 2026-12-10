@@ -53,7 +53,9 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
   late Stream<Account?> _account = deps.profiles.watchAccount(widget.uid);
   Future<void>? _verified; // badges: other businesses' profiles, readable once the account is active
   Timer? _expiry;
-  late final Activity _activity = Activity(widget.uid, onNew: _arrived)..start();
+  // Made on first use in the market: a pending account never gets there, and dispose must not start one after sign-out.
+  Activity? _activityOrNull;
+  Activity get _activity => _activityOrNull ??= Activity(widget.uid, onNew: _arrived)..start();
   late final StreamSubscription<bool> _switch;
   final _reminders = SelfReminders();
   bool _pushStarted = false;
@@ -97,7 +99,7 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
     _switch.cancel();
     _reminders.stop();
     deps.push.stop();
-    _activity.dispose();
+    _activityOrNull?.dispose();
     super.dispose();
   }
 

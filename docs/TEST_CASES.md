@@ -1343,10 +1343,11 @@ Before each integration test nobody is signed in and the app has no drafts; the 
   2. Type a phone number, then the code, then the password twice
   3. Answer: name, factory owner and trader, company, city, photo from the gallery
   4. Finish without papers
-  5. Staff activate the account
-  6. Sign out and sign in again with the same phone and password
+  5. On the waiting screen, tap "تسجيل الخروج", then sign in again
+  6. Staff activate the account
+  7. Sign out and sign in again with the same phone and password
 - **Test data:** A random Egyptian mobile number, code 123456, password feed1234, السادات (المنوفية), a generated photo
-- **Expected result:** Before activation only "فعّل حسابك" shows, and the account is pending. The database holds the profile with every answer (kinds factory and trader, role both), the photo and the phone number (in the private part). After activation the home screen opens by itself. Signing in opens the same account.
+- **Expected result:** Before activation only "فعّل حسابك" shows, also after signing out and in again, and the account is pending. The database holds the profile with every answer (kinds factory and trader, role both), the photo and the phone number (in the private part). After activation the home screen opens by itself. Signing in opens the same account.
 - **Test:** `integration_test/flows/auth_flows.dart`, "TC-INT-001 a new business: phone, WhatsApp code, password, several kinds, waits for activation, signs in again"
 
 ### TC-INT-002: a buyer posts a request through every step and matching sellers are told

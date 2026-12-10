@@ -49,12 +49,22 @@ void authFlows() {
     final profile = (await emu.get('users/$uid'))!;
     expect(profile['company'], company);
     expect(profile['name'], 'مختبر آلي');
-    expect((profile['kinds'], profile['kind'], profile['role']), (['factory', 'trader'], 'factory', 'both'));
+    expect(profile['kinds'], ['factory', 'trader']); // a list: records compare lists by identity
+    expect((profile['kind'], profile['role']), ('factory', 'both'));
     expect((profile['area'], profile['gov']), ('السادات', 'المنوفية'));
     expect(profile['logo'], isA<String>(), reason: 'the profile photo is saved');
     expect((await emu.get('photos/${(profile['logo'] as String).split('.').first}'))?['owner'], uid);
     expect((await emu.get('users/$uid/private/contact'))?['phone'], toE164(phone));
     expect((await emu.get('accounts/$uid'))?['accountStatus'], 'pending');
+
+    // Signing out while waiting (this once crashed the app), then in again: still waiting.
+    await t.ensureVisible(find.text('تسجيل الخروج'));
+    await t.tap(find.text('تسجيل الخروج'));
+    await pumpUntil(t, byKey('login-phone'));
+    await type(t, 'login-phone', phone);
+    await type(t, 'login-password', testPassword);
+    await tap(t, 'login-submit');
+    await pumpUntil(t, find.text('فعّل حسابك'));
 
     // Staff activate it (backend/ /admin/activate): the market opens by itself.
     final now = DateTime.now();

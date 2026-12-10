@@ -56,6 +56,12 @@ Why: a query on `accountStatus` and `expiresAt` together needs a composite index
 accounts and filters the dates in code (`backend/src/cron.mjs`, marked as a shortcut to replace with the index past
 a few thousand accounts).
 
+**12. The app crashed when a waiting business signed out.**
+Why: the market's live counters (`Activity`) were created on first use, and a pending account never uses them, so
+the first use was in `dispose()`, after sign-out, where reading the signed-in user failed. The broken widget tree
+then stopped every later screen (found by the emulator tests). Change: `ProfileGate` creates them only in the
+market and disposes them only if they exist; TC-INT-001 now signs out from the waiting screen and back in.
+
 ## Decisions to know about
 
 - **Payment details only on the web app.** Google Play and the App Store do not allow pointing to a payment outside
