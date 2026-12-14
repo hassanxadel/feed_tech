@@ -50,9 +50,11 @@ test('the app could have written every demo document: firestore.rules accept the
   const docs = demoDocs(contact), now = serverTimestamp();
   const tomorrow = new Date(Date.now() + 23 * 3600e3);
   const dbs = Object.fromEntries(users.map((u) => [u.uid, env.authenticatedContext(u.uid,
-    { email: loginName(u.phone), firebase: { sign_in_provider: 'password' } }).firestore()]));
+    { email: loginName(u.phone), phoneVerified: true, firebase: { sign_in_provider: 'password' } }).firestore()]));
   dbs[STAFF] = env.authenticatedContext(STAFF, { role: 'manager', firebase: { sign_in_provider: 'password' } }).firestore();
   await admin.doc(`admins/${STAFF}`).set({ role: 'manager', name: 'x', disabled: false });
+  // Active accounts, as activate-existing.mjs left them in production: the rules let only those into the market.
+  for (const u of users) await admin.doc(`accounts/${u.uid}`).set({ accountStatus: 'active' });
 
   const done = new Set();
   /** One action of [uid] in the app: a batch of [path, fields] (new) and [path, fields, 'update']. */
@@ -116,7 +118,7 @@ test('the app could have written every demo document: firestore.rules accept the
   assert.deepEqual([...done].sort(), Object.keys(docs).sort());
   // The result is the same market, apart from the times, what was read, and the demo's contact number.
   const apart = (d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v instanceof Date || v?.toDate || ['read', 'phone', 'days'].includes(k) ? '·' : v]));
-  for (const [p, d] of Object.entries(await all())) if (p !== `admins/${STAFF}`) assert.deepEqual(apart(d), apart(docs[p]), p);
+  for (const [p, d] of Object.entries(await all())) if (p !== `admins/${STAFF}` && !p.startsWith('accounts/')) assert.deepEqual(apart(d), apart(docs[p]), p);
 });
 
 const run = (script, args = [], extra = {}) => {
