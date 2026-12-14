@@ -3,7 +3,7 @@
 // the same after a Blaze upgrade.
 
 import { createAccount, resetPassword, sendWelcome } from './account.mjs';
-import { decide, signedIn } from './admin.mjs';
+import { decide, papersNotice, signedIn } from './admin.mjs';
 import { cronAllowed, daily } from './cron.mjs';
 import { sendOtp, verifyOtp } from './otp.mjs';
 import { ApiError, log } from './util.mjs';
@@ -18,6 +18,7 @@ const ROUTES = {
   'POST /admin/activate': { cors: 'admin', run: (d, r) => decide(d, r.headers.authorization, 'activate', r.json) },
   'POST /admin/renew': { cors: 'admin', run: (d, r) => decide(d, r.headers.authorization, 'renew', r.json) },
   'POST /admin/reject': { cors: 'admin', run: (d, r) => decide(d, r.headers.authorization, 'reject', r.json) },
+  'POST /admin/papers-notice': { cors: 'admin', run: (d, r) => papersNotice(d, r.headers.authorization, r.json) },
   'GET /cron/daily': {
     cors: null,
     run: (d, r) => {

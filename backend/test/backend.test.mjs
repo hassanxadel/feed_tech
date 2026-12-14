@@ -348,6 +348,33 @@ describe('daily job', () => {
   });
 });
 
+describe('papers notice', () => {
+  /** What the dashboard writes for a verification decision (firestore.rules check it there). */
+  async function decided(uid, status, reason) {
+    const log = db.collection('activity').doc();
+    await log.set({ by: 'staff', kind: 'verification', action: status === 'approved' ? 'verify' : 'reject', target: uid, at: new Date() });
+    await db.doc(`verification/${uid}`).set({ status, decidedBy: 'staff', adminLog: log.id, ...(reason ? { rejectReason: reason } : {}) });
+    return log.id;
+  }
+
+  test('a saved approval or refusal is told on WhatsApp once, with the reason; only staff may ask', async () => {
+    const d = deps(), b = await business(d), h = await staff('manager');
+    let log = await decided(b.uid, 'approved');
+    assert.equal((await call(d, 'POST', '/admin/papers-notice', { uid: b.uid, log }, await staff('none'))).status, 403);
+    assert.deepEqual((await call(d, 'POST', '/admin/papers-notice', { uid: b.uid, log }, h)).json, { ok: true, whatsapp: 'sent' });
+    assert.deepEqual((await call(d, 'POST', '/admin/papers-notice', { uid: b.uid, log }, h)).json, { ok: true, whatsapp: 'already-sent' });
+    const stale = log;
+    log = await decided(b.uid, 'rejected', 'صورة غير واضحة');
+    assert.equal((await call(d, 'POST', '/admin/papers-notice', { uid: b.uid, log: stale }, h)).status, 409);
+    assert.equal((await call(d, 'POST', '/admin/papers-notice', { uid: b.uid, log }, h)).status, 200);
+    const sent = d.sender.sent.filter((m) => m.to === b.phone).map((m) => [m.template, m.values]);
+    assert.deepEqual(sent.slice(-2), [
+      ['feedtech_papers_verified', ['محمود', '01000000000']],
+      ['feedtech_papers_rejected', ['محمود', 'صورة غير واضحة', '01000000000']],
+    ]);
+  });
+});
+
 describe('transport', () => {
   test('CORS: the app site on account routes, the admin site on staff routes, nobody else', async () => {
     const d = deps();

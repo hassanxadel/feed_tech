@@ -2,7 +2,7 @@
 
 Every message the backend sends starts a conversation, so each one must be an **approved template** in
 WhatsApp Manager. The names must match `TEMPLATES` in `src/messages.mjs`; the variables are filled in the order
-shown. Language: **Arabic (`ar`)** for all five.
+shown. Language: **Arabic (`ar`)** for all seven.
 
 Meta's rules these texts follow:
 
@@ -118,3 +118,40 @@ The refusal reason stays in the dashboard's log; it is never sent.
 | `{{3}}` price | `1,800` |
 | `{{4}}` InstaPay link | `https://ipn.eg/S/hassanxadel48/instapay/7omJnS` |
 | `{{5}}` InstaPay handle | `hassanxadel48@instapay` |
+
+---
+
+## 6. `feedtech_papers_verified` (UTILITY): staff approved the verification papers
+
+```
+أهلاً {{1}}، راجعنا البطاقة الضريبية والسجل التجاري وتم توثيق حسابك على فيد تك.
+علامة "موثّق" بقت ظاهرة جنب اسمك وعلى إعلاناتك وعروضك.
+لو عندك أي استفسار كلمنا على {{2}}.
+فريق فيد تك
+```
+
+| Variable | Sample |
+|---|---|
+| `{{1}}` name | `محمد` |
+| `{{2}}` support | `01000000000` |
+
+---
+
+## 7. `feedtech_papers_rejected` (UTILITY): papers refused, or the badge removed
+
+```
+أهلاً {{1}}، بخصوص توثيق حسابك على فيد تك: محتاجين منك مستندات جديدة.
+السبب: {{2}}
+ارفع البطاقة الضريبية والسجل التجاري من التطبيق (حسابي ← توثيق النشاط). لو محتاج مساعدة كلمنا على {{3}}.
+فريق فيد تك
+```
+
+| Variable | Sample |
+|---|---|
+| `{{1}}` name | `محمد` |
+| `{{2}}` reason | `صورة غير واضحة` |
+| `{{3}}` support | `01000000000` |
+
+The dashboard sends both through `POST /admin/papers-notice` after the decision is saved (once per decision; a failed
+message never undoes the decision).
+

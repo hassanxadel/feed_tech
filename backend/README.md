@@ -82,7 +82,7 @@ to your test numbers.
 ### 2. The templates
 
 1. **business.facebook.com/wa/manage/message-templates** → **Create template**.
-2. For each of the five templates in [templates.md](templates.md): the category it says (Authentication or Utility),
+2. For each of the seven templates in [templates.md](templates.md): the category it says (Authentication or Utility),
    the exact name, language **Arabic**, the body exactly as written, the samples from its table → **Submit**.
    For `feedtech_welcome`, header **Image**, sample: upload `web/wa/plan.png`.
 3. Approval takes from minutes to a day. A template Meta moves to **Marketing** costs 18 times more: edit the text

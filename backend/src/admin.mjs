@@ -99,3 +99,36 @@ export async function decide(d, header, action, { uid, reason = '' }) {
   log('info', `admin.${action}`, { uid, by: staff.uid, whatsapp });
   return { ok: true, until: r.until?.toISOString() ?? null, whatsapp };
 }
+
+/**
+ * POST /admin/papers-notice {uid, log}: the WhatsApp message for a verification decision the dashboard has just
+ * saved itself (firestore.rules check it): verified, or refused / badge removed with the reason. [log] is the
+ * decision's activity entry; only the latest decision is told, and each one once.
+ */
+export async function papersNotice(d, header, { uid, log: logId }) {
+  const staff = await staffOf(d, header);
+  if (typeof uid !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(uid)) throw new ApiError(400, 'bad-uid');
+  if (typeof logId !== 'string' || !/^[A-Za-z0-9]{1,40}$/.test(logId)) throw new ApiError(400, 'bad-log');
+  const [v, user, entry] = await d.db.getAll(d.db.doc(`verification/${uid}`), d.db.doc(`users/${uid}`), d.db.doc(`activity/${logId}`));
+  const r = v.data() ?? {}, e = entry.data() ?? {};
+  if (r.adminLog !== logId || e.target !== uid || e.kind !== 'verification' || !['approved', 'rejected'].includes(r.status)) {
+    throw new ApiError(409, 'not-latest');
+  }
+  try {
+    await d.db.doc(`papersNotices/${logId}`).create({ uid, by: staff.uid, at: FieldValue.serverTimestamp() });
+  } catch {
+    return { ok: true, whatsapp: 'already-sent' };
+  }
+  const phone = phoneOfLogin((await d.auth.getUser(uid).catch(() => null))?.email);
+  if (!phone) throw new ApiError(404, 'no-account');
+  const plan = await loadPlan(d), u = user.data() ?? {}, person = u.name || u.company || '';
+  let whatsapp = 'sent';
+  try {
+    if (r.status === 'approved') await d.messages.papersVerified(phone, person, plan);
+    else await d.messages.papersRejected(phone, person, r.rejectReason || '', plan);
+  } catch {
+    whatsapp = 'failed';
+  }
+  log('info', 'admin.papers-notice', { uid, by: staff.uid, status: r.status, whatsapp });
+  return { ok: true, whatsapp };
+}

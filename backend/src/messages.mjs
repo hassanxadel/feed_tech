@@ -14,6 +14,8 @@ export const TEMPLATES = {
   active: 'feedtech_account_active', // utility: active until a date (activation and renewal)
   rejected: 'feedtech_account_rejected', // utility: polite refusal with the support contact
   reminder: 'feedtech_renew_reminder', // utility: the subscription ends on a date
+  papersVerified: 'feedtech_papers_verified', // utility: the papers were checked, the badge is on
+  papersRejected: 'feedtech_papers_rejected', // utility: papers refused (or badge removed), with the reason
 };
 
 const text = (v) => ({ type: 'text', text: String(v) });
@@ -31,6 +33,8 @@ export function messagesFor(sender) {
       ]),
     active: (to, name, until, plan) => sender.send(to, TEMPLATES.active, [body(name, arabicDate(until), plan.support)]),
     rejected: (to, name, plan) => sender.send(to, TEMPLATES.rejected, [body(name, plan.support)]),
+    papersVerified: (to, name, plan) => sender.send(to, TEMPLATES.papersVerified, [body(name, plan.support)]),
+    papersRejected: (to, name, reason, plan) => sender.send(to, TEMPLATES.papersRejected, [body(name, reason, plan.support)]),
     reminder: (to, name, until, plan) =>
       sender.send(to, TEMPLATES.reminder, [body(name, arabicDate(until), money(plan.price), plan.instapayUrl, plan.instapayHandle)]),
   };
