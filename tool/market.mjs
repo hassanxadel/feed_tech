@@ -6,6 +6,15 @@ import { fileURLToPath } from 'node:url';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
+/** A sample paper (tool/samples, watermarked "test data") as the app stores a page: the JPEG and its size. */
+export function samplePage(file) {
+  const jpeg = readFileSync(join(root, 'tool/samples', file));
+  // The size is in the first start-of-frame marker (FFC0..FFC2): height then width, after the precision byte.
+  let i = 2;
+  while (!(jpeg[i] === 0xff && jpeg[i + 1] >= 0xc0 && jpeg[i + 1] <= 0xc2)) i += 2 + jpeg.readUInt16BE(i + 2);
+  return { bytes: jpeg, width: jpeg.readUInt16BE(i + 7), height: jpeg.readUInt16BE(i + 5), sizeBytes: jpeg.length };
+}
+
 // ── Places: read from the app's own list so there is one source ─────────────
 const placesSrc = readFileSync(join(root, 'lib/core/constants/egypt_places.dart'), 'utf8');
 export const places = {};

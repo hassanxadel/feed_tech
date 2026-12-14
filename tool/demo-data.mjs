@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import search from '../functions/search.js';
 import text from '../functions/text.js';
-import { DAY, P, dayKey, dayStart, daysAhead, govOf, hoursAgo, now, products, r50, root, trend } from './market.mjs';
+import { DAY, P, dayKey, dayStart, daysAhead, govOf, hoursAgo, now, products, r50, root, samplePage, trend } from './market.mjs';
 
 const { dayLabel, perTon, searchTokens, tons } = text;
 
@@ -194,6 +194,16 @@ export function demoDocs(contact) {
   const note = (id, to, from, type, kind, target, hours, extra) =>
     put(`notifications/${id}`, { to, from, type, kind, target, ...extra, read: hours > 8, at: hoursAgo(hours) });
 
+  // Verification papers as the app sends them (one page each, the sample papers), and their review.
+  const papers = (uid, at, review = {}) => {
+    const n = uid.slice(-2);
+    put(`verification/${uid}`, { status: 'pending', taxNumber: `${n}4-718-2${n}`, registerNumber: `3${n}17`,
+      pages: { taxCard: 1, commercialRegister: 1 }, submittedAt: at, ...review });
+    for (const [type, file] of [['taxCard', 'tax-card.jpg'], ['commercialRegister', 'register.jpg']]) {
+      put(`verification/${uid}/files/${type}_1`, { type, page: 1, ...samplePage(file), uploadedAt: at });
+    }
+  };
+
   // Photos: each account's own places, as the app numbers them.
   const places = {};
   const photo = (uid, name) => {
@@ -208,7 +218,7 @@ export function demoDocs(contact) {
       materials: [...new Set([...mine, ...u.trades])], logo: `${u.uid}_logo.demo`, gallery: u.gallery.map((p) => photo(u.uid, p)),
       createdAt: new Date(dayStart(u.joined).getTime() + 11 * 3600e3) });
     put(`users/${u.uid}/private/contact`, { phone: contact });
-    if (u.badge === 'waiting') put(`moderation/${u.uid}`, { papers: 'sent', papersAt: hoursAgo(20) });
+    if (u.badge === 'waiting') papers(u.uid, hoursAgo(20));
   }
   decisions.forEach(([uid, action, days, reason], i) => {
     const log = `demo-log-${i + 1}`, at = new Date(dayStart(days).getTime() + 13 * 3600e3);
@@ -216,8 +226,8 @@ export function demoDocs(contact) {
       targetName: U[uid].company, ...(reason ? { reason } : {}), at });
     note(`${uid}_${log}`, uid, STAFF, action === 'verify' ? 'verified' : 'papers', 'verification', uid, (now - at) / 3600e3, reason ? { reason } : {});
     if (action !== 'verify') return; // every refused one was verified later
-    Object.assign(docs[`users/${uid}`], { verified: true, adminLog: log });
-    put(`moderation/${uid}`, { papers: 'approved', papersAt: new Date(at.getTime() - 2 * DAY), adminLog: log });
+    Object.assign(docs[`users/${uid}`], { verified: true, verifiedAt: at, adminLog: log });
+    papers(uid, new Date(at.getTime() - 2 * DAY), { status: 'approved', decidedAt: at, decidedBy: STAFF, adminLog: log });
   });
 
   for (const [i, a] of ads.entries()) {

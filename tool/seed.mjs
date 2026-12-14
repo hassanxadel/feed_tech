@@ -1,7 +1,7 @@
 // Fills Firestore with realistic Egyptian demo data: the 20-product catalogue, sellers and factories,
 // ads published today with 30 days of price history, requests, negotiations, orders, price requests,
 // notifications and the home banners. For the admin dashboard: a year of sign-ups and market history,
-// subscriptions, businesses waiting for verification (with sample papers on the Storage emulator), past
+// subscriptions, businesses waiting for verification (with sample papers, Firestore Blobs as the app writes them), past
 // decisions in the activity log, and the monthly fee (settings/app).
 //
 //   cd tool && npm install && node seed.mjs --emulator  (local emulators: firebase emulators:start)
@@ -25,9 +25,11 @@ import {
   connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signInAnonymously, signInWithEmailAndPassword, signOut,
 } from 'firebase/auth';
 import {
-  Timestamp, collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, setDoc, writeBatch,
+  Bytes, Timestamp, collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, setDoc, writeBatch,
 } from 'firebase/firestore';
-import { DAY, P, dayKey, dayStart, daysAhead, govOf, hoursAgo, now, pick, places, products, r50, rand, root, trend } from './market.mjs';
+import {
+  DAY, P, dayKey, dayStart, daysAhead, govOf, hoursAgo, now, pick, places, products, r50, rand, root, samplePage, trend,
+} from './market.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const EMU = process.argv.includes('--emulator');
@@ -52,7 +54,6 @@ if (!opts.includes('FirebaseOptions web')) {
 const web = opts.slice(opts.indexOf('FirebaseOptions web'));
 const val = (k) => web.match(new RegExp(`${k}: '([^']+)'`))[1];
 const PROJECT = val('projectId');
-const BUCKET = val('storageBucket');
 const app = initializeApp({ apiKey: val('apiKey'), appId: val('appId'), projectId: val('projectId'), authDomain: val('authDomain') });
 const db = getFirestore(app);
 const auth = getAuth(app);
@@ -146,7 +147,6 @@ const papersPlan = {
 
 // ── Writer ──────────────────────────────────────────────────────────────────
 const ops = [];
-const papersOnFile = []; // businesses whose papers get sample files
 const put = (path, data) => ops.push([path, data]);
 const newId = (col) => doc(collection(db, col)).id;
 
@@ -171,7 +171,9 @@ async function cleanUp(demo) {
     await each(col, async (d) => { for (const s of ['offers', 'quotes']) del.push(...await sub(d.ref, s)); del.push(d.ref.path); });
   }
   await each('users', async (d) => {
-    if (/^(seller|buyer|member)_/.test(d.id) || isDemo(d.id)) del.push(`moderation/${d.id}`); // rewritten below
+    if (/^(seller|buyer|member)_/.test(d.id) || isDemo(d.id)) { // rewritten below
+      del.push(`moderation/${d.id}`, ...await sub(doc(db, `verification/${d.id}`), 'files'), `verification/${d.id}`);
+    }
     if (/^(seller|buyer|member)_/.test(d.id)) { del.push(...await sub(d.ref, 'private'), d.ref.path); return; }
     if (isDemo(d.id)) return; // the test accounts are rewritten
     // The papers status and staff reasons moved from the public profile to the private moderation/{uid}.
@@ -247,11 +249,22 @@ function build(buyerUid, sellerUid) {
       createdAt: ts(c.createdAt),
     });
     put(`users/${c.id}/private/contact`, { phone: c.phone });
-    // The review record (private to the business and staff). The test buyer has none, to show the invitation.
-    if (plan) put(`moderation/${c.id}`, { papers: plan[0], papersAt: ts(sentAt), ...(plan[3] ? { papersReason: plan[3] } : {}) });
-    else if (c.verified) put(`moderation/${c.id}`, { papers: 'approved', papersAt: ts(sentAt) });
     // Past decisions, as the dashboard writes them.
     const decidedAt = new Date(sentAt.getTime() + (3 + rand() * 30) * 3600e3);
+    // The papers and their review (private to the business and staff). The test buyer has none, to show the invitation.
+    if (plan || c.verified) {
+      const status = plan?.[0] === 'sent' ? 'pending' : plan?.[0] ?? 'approved';
+      put(`verification/${c.id}`, {
+        status, taxNumber: `${100 + Math.floor(rand() * 900)}-${100 + Math.floor(rand() * 900)}-${100 + Math.floor(rand() * 900)}`,
+        registerNumber: `${10000 + Math.floor(rand() * 90000)}`, pages: { taxCard: 1, commercialRegister: 1 }, submittedAt: ts(sentAt),
+        ...(status === 'pending' ? {} : { decidedAt: ts(new Date(Math.min(decidedAt.getTime(), now.getTime() - 3600e3))), decidedBy: 'seed' }),
+        ...(plan?.[3] ? { rejectReason: plan[3] } : {}),
+      });
+      for (const [type, file] of [['taxCard', 'tax-card.jpg'], ['commercialRegister', plan?.[2] === 'sideways' ? 'register-sideways.jpg' : 'register.jpg']]) {
+        const pg = samplePage(file);
+        put(`verification/${c.id}/files/${type}_1`, { type, page: 1, ...pg, bytes: Bytes.fromUint8Array(pg.bytes), uploadedAt: ts(sentAt) });
+      }
+    }
     if (c.verified) {
       log({ byName: 'منى رشدي', role: 'manager', kind: 'verification', action: 'verify', target: c.id, targetName: c.company }, decidedAt);
     } else if (plan?.[0] === 'rejected') {
@@ -259,7 +272,6 @@ function build(buyerUid, sellerUid) {
         new Date(Math.min(decidedAt.getTime(), now.getTime() - 3600e3)));
     }
   }
-  papersOnFile.push(...all.filter((c) => c.verified || papersPlan[c.id]).map((c) => ({ uid: c.id, sideways: papersPlan[c.id]?.[2] === 'sideways' })));
 
   // Ads: published today (still live), with a price for most of the last 30 days behind them.
   const ads = [];
@@ -508,22 +520,6 @@ function build(buyerUid, sellerUid) {
   return { ads: ads.length, history: ads.reduce((n, a) => n + a.history.length, 0), pastOrders, subs };
 }
 
-/** Uploads the sample papers (tool/samples, watermarked "test data") to the Storage emulator. */
-async function uploadPapers() {
-  const put1 = async (uid, key, file, type) => {
-    const name = encodeURIComponent(`verification/${uid}/${key}`);
-    const res = await fetch(`http://127.0.0.1:9199/v0/b/${BUCKET}/o?uploadType=media&name=${name}`, {
-      method: 'POST', headers: { Authorization: 'Bearer owner', 'Content-Type': type }, body: readFileSync(join(here, 'samples', file)),
-    });
-    if (!res.ok) throw new Error(`storage emulator: ${res.status} ${await res.text()}`);
-  };
-  for (const [i, p] of papersOnFile.entries()) {
-    await put1(p.uid, 'register', p.sideways ? 'register-sideways.jpg' : 'register.jpg', 'image/jpeg');
-    await put1(p.uid, 'taxCard', i % 2 ? 'tax-card.jpg' : 'tax-card.pdf', i % 2 ? 'image/jpeg' : 'application/pdf');
-  }
-  return papersOnFile.length;
-}
-
 /** The two test accounts' uids, created on the emulator. */
 async function testAccounts() {
   const uid = async (phone) => {
@@ -587,7 +583,6 @@ try {
     await commitAll(ops);
     console.log(`   ${products.length} products, ${stats.ads} ads, ${stats.history} price updates, ${sellers.length} sellers, ${buyers.length} factories, `
       + `${members.length} other businesses + 2 test accounts, ${stats.pastOrders} past orders, ${stats.subs} subscriptions`);
-    console.log(`   sample papers for ${await uploadPapers()} businesses on the Storage emulator`);
   }
 } finally {
   console.log('4/4 Restoring the real security rules…');

@@ -64,7 +64,7 @@ export async function findDemo() {
     await query(c, 'parties', 'array-contains-any', uids, (d) =>
       d.get('isTestData') === true || d.get('parties').every((p) => demo.has(p)) ? add(d) : kept.set(d.ref.path, 'a deal with a real user'));
   }
-  for (const d of await db.getAll(...uids.map((u) => db.doc(`moderation/${u}`)))) if (d.exists) add(d);
+  for (const d of await db.getAll(...uids.flatMap((u) => [db.doc(`moderation/${u}`), db.doc(`verification/${u}`)]))) if (d.exists) add(d);
   for (const [c, field, why] of [['notifications', 'from', 'sent to a real user'], ['activity', 'target', 'a real staff decision'],
     ['subscriptions', 'uid', 'recorded by real staff']]) {
     await query(c, field, 'in', uids, (d) => { if (!mine.has(d.ref.path)) kept.set(d.ref.path, why); });
@@ -73,7 +73,7 @@ export async function findDemo() {
   // Subcollections: deleting a document leaves them behind. An account deleted in the app has no document any more.
   for (const u of await db.getAll(...uids.map((u) => db.doc(`users/${u}`)))) if (u.exists) add(u);
   const parents = [...mine.values()].filter((r) => ['negotiations', 'orders'].includes(r.parent.id));
-  for (const ref of [...parents, ...uids.map((u) => db.doc(`users/${u}`))]) {
+  for (const ref of [...parents, ...uids.flatMap((u) => [db.doc(`users/${u}`), db.doc(`verification/${u}`)])]) {
     for (const c of await ref.listCollections()) (await c.select().get()).docs.forEach(add);
   }
   return { mine: [...mine.values()], kept: [...kept] };

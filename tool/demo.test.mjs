@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { deleteField, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { Bytes, deleteField, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -69,15 +69,20 @@ test('the app could have written every demo document: firestore.rules accept the
   const without = (d, ...keys) => Object.fromEntries(Object.entries(d).filter(([k]) => !keys.includes(k)));
 
   for (const u of users) {
-    await act(u.uid, [`users/${u.uid}`, without(docs[`users/${u.uid}`], 'verified', 'adminLog')], [`users/${u.uid}/private/contact`, { phone: e164(u.phone) }]);
+    await act(u.uid, [`users/${u.uid}`, without(docs[`users/${u.uid}`], 'verified', 'verifiedAt', 'adminLog')], [`users/${u.uid}/private/contact`, { phone: e164(u.phone) }]);
     for (const [p, d] of at(`photos/${u.uid}_`)) await act(u.uid, [p, d]);
     for (const [p, d] of at(`users/${u.uid}/searches/`)) await act(u.uid, [p, d]);
-    if (docs[`moderation/${u.uid}`]) await act(u.uid, [`moderation/${u.uid}`, { papers: 'sent', papersAt: now }]);
+    const v = docs[`verification/${u.uid}`]; // the papers and their pages, in one batch
+    if (v) {
+      await act(u.uid, [`verification/${u.uid}`, { status: 'pending', ...without(v, 'status', 'decidedAt', 'decidedBy', 'adminLog'), submittedAt: now }],
+        ...at(`verification/${u.uid}/files/`).map(([p, d]) => [p, { ...d, bytes: Bytes.fromUint8Array(d.bytes), uploadedAt: now }]));
+    }
   }
   for (const [p, d] of at('activity/')) {
     const log = p.split('/')[1], yes = d.action === 'verify', uid = d.target;
-    await act(STAFF, [p, { ...d, at: now }], [`users/${uid}`, { verified: yes, adminLog: log }, 'update'],
-      [`moderation/${uid}`, { papers: yes ? 'approved' : 'rejected', papersReason: yes ? deleteField() : d.reason, adminLog: log }, 'update'], note(`${uid}_${log}`));
+    await act(STAFF, [p, { ...d, at: now }], [`users/${uid}`, { verified: yes, verifiedAt: yes ? now : deleteField(), adminLog: log }, 'update'],
+      [`verification/${uid}`, { status: yes ? 'approved' : 'rejected', decidedAt: now, decidedBy: STAFF,
+        rejectReason: yes ? deleteField() : d.reason, adminLog: log }, 'update'], note(`${uid}_${log}`));
   }
   for (const [p, d] of at('ads/')) {
     const id = p.split('/')[1], first = docs[`priceHistory/${id}-1`];
@@ -188,7 +193,9 @@ test('seed, seed again and cleanup leave the catalogue, staff and real users exa
     await put('orders/live', { parties: ['demo01', 'demo05'] });
     await put('orders/live/contacts/demo01', { phone: contact });
     await put('notifications/live', { to: 'demo05', from: 'real' });
-    await put('moderation/demo03', { papers: 'approved' });
+    await put('moderation/demo03', { suspendReason: 'x' });
+    await put('verification/demo03', { status: 'pending' });
+    await put('verification/demo03/files/taxCard_1', { type: 'taxCard' });
     await admin.doc('prices/ddgs').update({ 'days.2026-01-01': 17000 });
   };
   const mixed = { 'negotiations/mixed': { parties: ['real', 'demo05'] }, 'negotiations/mixed/steps/a': { by: 'real' },
