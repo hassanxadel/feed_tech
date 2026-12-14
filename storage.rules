@@ -1,7 +1,8 @@
 rules_version = '2';
-// Verification papers: verification/{uid}/register and verification/{uid}/taxCard, a photo or a PDF.
-// Only the business itself and FeedTech staff (custom claim role = owner | manager, see firestore.rules)
-// can open them. Product and profile photos are still stored compressed in Firestore (/photos).
+// Verification papers, only when FeatureFlags.papersInStorage is on (Cloud Storage needs the Blaze plan; by default
+// the papers are Firestore Blobs, see firestore.rules verification/). verification/{uid}/{type}_{page}.jpg: a JPEG
+// already shrunk and watermarked on the phone (lib/features/profile/data/paper_image.dart).
+// Only the business itself and FeedTech staff (custom claim role = owner | manager, see firestore.rules) open them.
 service firebase.storage {
   match /b/{bucket}/o {
     // As isAdmin() in firestore.rules: a disabled staff account loses access at once.
@@ -12,11 +13,12 @@ service firebase.storage {
     match /verification/{uid}/{name} {
       allow read: if request.auth != null
         && (request.auth.uid == uid || isStaff());
-      allow create, update: if request.auth != null && request.auth.uid == uid && name in ['register', 'taxCard']
-        // Same limits as Validate.file in lib/core/utils/validators.dart (Limits.maxPaperBytes, paperTypes).
-        && request.resource.size > 0 && request.resource.size <= 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/(jpeg|png)|application/pdf');
-      allow delete: if request.auth != null && request.auth.uid == uid; // account deletion
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && name.matches('(taxCard|commercialRegister)_[12][.]jpg')
+        // paperMaxBytes in paper_image.dart, as the Firestore rule.
+        && request.resource.size > 0 && request.resource.size <= 921600
+        && request.resource.contentType == 'image/jpeg';
+      allow delete: if request.auth != null && request.auth.uid == uid; // re-sending fewer pages, account deletion
     }
   }
 }

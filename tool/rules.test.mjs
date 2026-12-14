@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
-  Timestamp, arrayUnion, collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, orderBy, query, serverTimestamp, setDoc,
+  Bytes, Timestamp, arrayUnion, collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, orderBy, query, serverTimestamp, setDoc,
   updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { getBytes, ref, uploadString } from 'firebase/storage';
@@ -45,6 +45,17 @@ const user = as(U1, { phoneVerified: true }).firestore(), pending = as(U2).fires
 const owner = as(OWNER, { role: 'owner' }).firestore(), manager = as(MGR, { role: 'manager' }).firestore();
 const offManager = as(OFF, { role: 'manager' }).firestore(), fakeOwner = as(FAKE, { role: 'owner' }).firestore();
 
+// Verification papers as the app sends them (verification_store.dart): the request and its pages in one batch.
+const PAPERS = { taxNumber: '123-456-789', registerNumber: '40213', pages: { taxCard: 1, commercialRegister: 1 } };
+const page = (type, n, at = serverTimestamp(), size = 1000) => ({ type, page: n, bytes: Bytes.fromUint8Array(new Uint8Array(size)),
+  width: 1600, height: 1200, sizeBytes: size, uploadedAt: at });
+function sendPapers(db, uid, { request = {}, pages = [page('taxCard', 1), page('commercialRegister', 1)], ids } = {}) {
+  const b = writeBatch(db);
+  b.set(doc(db, `verification/${uid}`), { status: 'pending', ...PAPERS, submittedAt: serverTimestamp(), ...request });
+  pages.forEach((p, i) => b.set(doc(db, `verification/${uid}/files/${ids?.[i] ?? `${p.type}_${p.page}`}`), p));
+  return b.commit();
+}
+
 /** A staff write with its activity entry in the same batch, as the dashboard does it. */
 function logged(db, by, role, kind, action, target, write) {
   const b = writeBatch(db);
@@ -62,10 +73,12 @@ before(async () => {
     await put(`admins/${MGR}`, { role: 'manager', name: 'm', disabled: false });
     await put(`admins/${OFF}`, { role: 'manager', name: 'off', disabled: true });
     await put(`users/${U1}`, { company: 'one', name: 'اسم' });
-    await put(`moderation/${U1}`, { papers: 'rejected', papersReason: 'old' });
+    await put(`verification/${U1}`, { status: 'rejected', taxNumber: '100', registerNumber: '200',
+      pages: { taxCard: 1, commercialRegister: 1 }, submittedAt: Timestamp.now(), rejectReason: 'old' });
     await put(`users/${U1}/private/contact`, { phone: '+201000000901' });
     await put(`users/${U2}`, { company: 'two', name: 'اسم' });
-    await put(`moderation/${U2}`, { papers: 'sent', papersAt: Timestamp.now() });
+    await put(`verification/${U2}`, { status: 'pending', ...PAPERS, submittedAt: Timestamp.now() });
+    await put(`verification/${U2}/files/taxCard_1`, page('taxCard', 1, Timestamp.now()));
     await put(`users/${U2}/private/contact`, { phone: '+201000000902' });
     await put(`users/${SUS}`, { company: 'three', suspended: true });
     await put(`moderation/${SUS}`, { suspendReason: 'x' });
@@ -78,7 +91,7 @@ before(async () => {
     await put(`activity/${id('verif')}`, { kind: 'verification', action: 'verify', target: U2, by: MGR, at: Timestamp.now() });
     await put(`subscriptions/${id('sub')}`, { uid: U2, months: 1, monthly: 1800, amount: 1800, cancelled: false });
     const st = c.storage();
-    await uploadString(ref(st, `verification/${U2}/register`), 'paper', 'raw', { contentType: 'image/png' });
+    await uploadString(ref(st, `verification/${U2}/taxCard_1.jpg`), 'paper', 'raw', { contentType: 'image/jpeg' });
   });
 });
 after(async () => {
@@ -86,8 +99,9 @@ after(async () => {
   await env.withSecurityRulesDisabled(async (c) => {
     const db = c.firestore();
     const mine = (d) => d.id.includes(run) || JSON.stringify(d.data()).includes(run);
-    const subs = { users: ['private', 'searches'], negotiations: ['steps'], orders: ['contacts'], accounts: ['staff'] };
-    for (const col of ['accounts', 'users', 'moderation', 'admins', 'activity', 'subscriptions', 'ads', 'requests', 'notifications',
+    const subs = { users: ['private', 'searches'], negotiations: ['steps'], orders: ['contacts'], accounts: ['staff'],
+      verification: ['files'] };
+    for (const col of ['accounts', 'users', 'moderation', 'verification', 'admins', 'activity', 'subscriptions', 'ads', 'requests', 'notifications',
       'priceHistory', 'priceRequests', 'negotiations', 'orders', 'photos', 'prices']) {
       for (const d of (await getDocs(collection(db, col))).docs.filter(mine)) {
         for (const sub of subs[col] ?? []) {
@@ -199,42 +213,68 @@ describe('an app user calling the database directly gets nothing of the dashboar
     await assertFails(getDocs(query(collectionGroup(user, 'private'), orderBy('phone'))));
     await assertSucceeds(getDoc(doc(user, `users/${U1}/private/contact`))); // their own
   });
-  test("sees its own review record, not anyone else's, and cannot list who is waiting", async () => {
-    await assertSucceeds(getDoc(doc(user, `moderation/${U1}`)));
-    await assertFails(getDoc(doc(user, `moderation/${U2}`)));
-    await assertFails(getDocs(query(collection(user, 'moderation'), where('papers', '==', 'sent'))));
+  test("sees its own papers, not anyone else's, and cannot list who is waiting", async () => {
+    await assertSucceeds(getDoc(doc(user, `verification/${U1}`)));
+    await assertFails(getDoc(doc(user, `verification/${U2}`)));
+    await assertFails(getDoc(doc(user, `verification/${U2}/files/taxCard_1`)));
+    await assertFails(getDocs(collection(user, `verification/${U2}/files`)));
+    await assertFails(getDocs(query(collection(user, 'verification'), where('status', '==', 'pending'))));
+    await assertFails(getDocs(query(collectionGroup(user, 'files'), where('type', '==', 'taxCard'))));
+    await assertSucceeds(getDocs(collection(user, `verification/${U1}/files`))); // their own
   });
-  test('cannot verify itself, write a reason, or lift a suspension', async () => {
+  test('cannot verify itself, write a decision, or lift a suspension', async () => {
     await assertFails(updateDoc(doc(user, `users/${U1}`), { verified: true }));
-    await assertFails(updateDoc(doc(user, `moderation/${U1}`), { papers: 'approved' }));
-    await assertFails(updateDoc(doc(user, `moderation/${U1}`), { papersReason: 'x' }));
+    await assertFails(updateDoc(doc(user, `verification/${U1}`), { status: 'approved' }));
+    await assertFails(sendPapers(user, U1, { request: { status: 'approved' } }));
+    await assertFails(sendPapers(user, U1, { request: { decidedBy: U1 } }));
+    await assertFails(sendPapers(user, U1, { request: { rejectReason: 'x' } }));
+    await assertFails(sendPapers(user, U1, { request: { verified: true } }));
     await assertFails(updateDoc(doc(suspended, `users/${SUS}`), { suspended: false }));
     await assertFails(updateDoc(doc(suspended, `moderation/${SUS}`), { suspendReason: deleteField() }));
-    // Sending the papers again clears the old refusal reason.
-    await assertFails(updateDoc(doc(user, `moderation/${U1}`), { papers: 'sent', papersAt: serverTimestamp() }));
-    await assertSucceeds(setDoc(doc(user, `moderation/${U1}`),
-      { papers: 'sent', papersAt: serverTimestamp(), papersReason: deleteField() }, { merge: true }));
+  });
+  test('sends papers again after a refusal: numbers, at most 2 pages each, at most 900 KB a page, all in one batch', async () => {
+    await assertFails(sendPapers(user, U1, { request: { taxNumber: 'abc' } }));
+    await assertFails(sendPapers(user, U1, { request: { registerNumber: '' } }));
+    await assertFails(sendPapers(user, U1, { request: { pages: { taxCard: 3, commercialRegister: 1 } } }));
+    await assertFails(sendPapers(user, U1, { request: { pages: { taxCard: 1, other: 1 } } }));
+    await assertFails(sendPapers(user, U1, { pages: [page('taxCard', 2)] })); // a back the request does not announce
+    await assertFails(sendPapers(user, U1, { pages: [page('other', 1)] }));
+    await assertFails(sendPapers(user, U1, { pages: [page('taxCard', 1)], ids: ['commercialRegister_1'] }));
+    await assertFails(sendPapers(user, U1, { pages: [page('taxCard', 1, serverTimestamp(), 921601)] })); // over 900 KB
+    await assertFails(sendPapers(user, U1, { pages: [{ ...page('taxCard', 1), sizeBytes: 1 }] }));
+    await assertFails(sendPapers(user, U1, { pages: [{ ...page('taxCard', 1), width: 4000 }] }));
+    await assertSucceeds(sendPapers(user, U1, {
+      request: { pages: { taxCard: 2, commercialRegister: 1 } },
+      pages: [page('taxCard', 1, serverTimestamp(), 921600), page('taxCard', 2), page('commercialRegister', 1)] }));
+    // A page on its own, later, is refused: staff never see a set that changed under them.
+    await assertFails(setDoc(doc(user, `verification/${U1}/files/taxCard_1`), page('taxCard', 1)));
+    await assertSucceeds(deleteDoc(doc(user, `verification/${U1}/files/taxCard_2`))); // a page no longer sent
+  });
+  test('cannot write papers for someone else', async () => {
+    await assertFails(sendPapers(user, U2));
+    await assertFails(setDoc(doc(user, `verification/${U2}/files/taxCard_1`), page('taxCard', 1)));
   });
   test('cannot fake a staff action or change the fee', async () => {
     await assertFails(logged(user, U1, 'owner', 'verification', 'verify', U1, (b, log) => {
-      b.update(doc(user, `users/${U1}`), { verified: true, adminLog: log });
-      b.set(doc(user, `moderation/${U1}`), { papers: 'approved', adminLog: log }, { merge: true });
+      b.update(doc(user, `users/${U1}`), { verified: true, verifiedAt: serverTimestamp(), adminLog: log });
+      b.set(doc(user, `verification/${U1}`), { status: 'approved', decidedAt: serverTimestamp(), decidedBy: U1,
+        rejectReason: deleteField(), adminLog: log }, { merge: true });
     }));
     await assertFails(setDoc(doc(user, 'settings/app'), { fee: 1, updatedAt: serverTimestamp() }));
   });
   test('a role claim without a staff profile is not enough', async () => {
     await assertFails(getDoc(doc(fakeOwner, 'settings/app')));
   });
-  test('Storage: opens only its own papers, and only photos or PDFs', async () => {
-    const st = as(U1).storage();
-    await assertFails(getBytes(ref(st, `verification/${U2}/register`)));
-    await assertSucceeds(uploadString(ref(st, `verification/${U1}/register`), 'x', 'raw', { contentType: 'application/pdf' }));
-    await assertFails(uploadString(ref(st, `verification/${U1}/register`), 'x', 'raw', { contentType: 'text/html' }));
-    await assertFails(uploadString(ref(st, `verification/${U1}/other`), 'x', 'raw', { contentType: 'image/png' }));
-    await assertFails(uploadString(ref(st, `verification/${U2}/register`), 'x', 'raw', { contentType: 'image/png' }));
-    await assertFails(uploadString(ref(st, `verification/${U1}/register`), 'x'.repeat(5 * 1024 * 1024 + 1), 'raw',
-      { contentType: 'application/pdf' })); // over 5 MB
+  test('Storage (papersInStorage): opens only its own papers, writes only its own JPEG pages', async () => {
+    const st = as(U1).storage(), jpeg = { contentType: 'image/jpeg' };
+    await assertFails(getBytes(ref(st, `verification/${U2}/taxCard_1.jpg`)));
+    await assertSucceeds(uploadString(ref(st, `verification/${U1}/taxCard_1.jpg`), 'x', 'raw', jpeg));
+    await assertFails(uploadString(ref(st, `verification/${U1}/taxCard_1.jpg`), 'x', 'raw', { contentType: 'application/pdf' }));
+    await assertFails(uploadString(ref(st, `verification/${U1}/taxCard_3.jpg`), 'x', 'raw', jpeg));
+    await assertFails(uploadString(ref(st, `verification/${U2}/taxCard_1.jpg`), 'x', 'raw', jpeg));
+    await assertFails(uploadString(ref(st, `verification/${U1}/taxCard_1.jpg`), 'x'.repeat(921601), 'raw', jpeg)); // over 900 KB
   });
+
 });
 
 describe('head manager: numbers and verification only', () => {
@@ -245,21 +285,29 @@ describe('head manager: numbers and verification only', () => {
     await assertFails(getDocs(collection(manager, 'activity')));
     await assertFails(getDoc(doc(manager, `activity/${id('acct')}`)));
     await assertSucceeds(getDocs(query(collectionGroup(manager, 'private'), orderBy('phone'))));
-    await assertSucceeds(getBytes(ref(as(MGR, { role: 'manager' }).storage(), `verification/${U2}/register`)));
-    await assertSucceeds(getDocs(query(collection(manager, 'moderation'), where('papers', '==', 'sent'))));
+    await assertSucceeds(getBytes(ref(as(MGR, { role: 'manager' }).storage(), `verification/${U2}/taxCard_1.jpg`)));
+    await assertSucceeds(getDocs(query(collection(manager, 'verification'), where('status', '==', 'pending'))));
+    await assertSucceeds(getDocs(collection(manager, `verification/${U2}/files`)));
   });
   test('verifies with a log entry, never without one, and the badge always matches the decision', async () => {
-    const decide = (target, verified, papers, reason) => (b, log) => {
-      b.update(doc(manager, `users/${U2}`), { verified, adminLog: log });
-      b.set(doc(manager, `moderation/${U2}`), { papers, papersReason: reason ?? deleteField(), adminLog: log }, { merge: true });
+    const decide = (target, verified, status, reason, over = {}) => (b, log) => {
+      b.update(doc(manager, `users/${U2}`), { verified, verifiedAt: verified ? serverTimestamp() : deleteField(), adminLog: log });
+      b.set(doc(manager, `verification/${U2}`), { status, decidedAt: serverTimestamp(), decidedBy: MGR,
+        rejectReason: reason ?? deleteField(), adminLog: log, ...over }, { merge: true });
     };
     await assertFails(updateDoc(doc(manager, `users/${U2}`), { verified: true }));
     await assertFails(logged(manager, MGR, 'manager', 'verification', 'verify', U1, decide(U2, true, 'approved'))); // log names another account
     await assertFails(logged(manager, MGR, 'manager', 'verification', 'verify', U2, decide(U2, true, 'rejected', 'x'))); // mismatch
     await assertFails(logged(manager, MGR, 'manager', 'verification', 'verify', U2, // badge without the decision
       (b, log) => b.update(doc(manager, `users/${U2}`), { verified: true, adminLog: log })));
-    await assertSucceeds(logged(manager, MGR, 'manager', 'verification', 'reject', U2, decide(U2, false, 'rejected', 'غير واضحة')));
+    await assertFails(logged(manager, MGR, 'manager', 'verification', 'reject', U2, decide(U2, false, 'rejected'))); // no reason
+    await assertFails(logged(manager, MGR, 'manager', 'verification', 'verify', U2, // signed as someone else
+      decide(U2, true, 'approved', undefined, { decidedBy: OWNER })));
+    await assertFails(logged(manager, MGR, 'manager', 'verification', 'verify', U2, // changes the papers
+      decide(U2, true, 'approved', undefined, { taxNumber: '1' })));
+    await assertSucceeds(logged(manager, MGR, 'manager', 'verification', 'reject', U2, decide(U2, false, 'rejected', 'صورة غير واضحة')));
     await assertSucceeds(logged(manager, MGR, 'manager', 'verification', 'verify', U2, decide(U2, true, 'approved')));
+    await assertFails(sendPapers(pending, U2)); // verified: the badge stays tied to the papers staff checked
   });
   test('cannot suspend, change the fee, record a subscription or read staff profiles', async () => {
     await assertFails(logged(manager, MGR, 'manager', 'account', 'suspend', U1, (b, log) => {
@@ -583,7 +631,7 @@ test('only a phone login counts as a phone number', async () => {
 });
 
 test('Storage: a disabled manager cannot open papers with an old sign-in', async () => {
-  const paper = (uid, role) => getBytes(ref(as(uid, { role }).storage(), `verification/${U2}/register`));
+  const paper = (uid, role) => getBytes(ref(as(uid, { role }).storage(), `verification/${U2}/taxCard_1.jpg`));
   await assertFails(paper(OFF, 'manager'));
   await assertFails(paper(FAKE, 'owner')); // no staff profile
   await assertSucceeds(paper(MGR, 'manager'));
@@ -701,9 +749,10 @@ describe('notifications written by phones (Spark plan)', () => {
   test('staff decisions tell the business, with the reason on file', async () => {
     const TYPE = { verify: 'verified', reject: 'papers', revoke: 'revoked' };
     const decide = (db, by, role, action, reason, noteOver = {}) => logged(db, by, role, 'verification', action, U2, (b, log) => {
-      b.update(doc(db, `users/${U2}`), { verified: action === 'verify', adminLog: log });
-      b.set(doc(db, `moderation/${U2}`), { papers: action === 'verify' ? 'approved' : 'rejected',
-        papersReason: reason ?? deleteField(), adminLog: log }, { merge: true });
+      b.update(doc(db, `users/${U2}`), { verified: action === 'verify',
+        verifiedAt: action === 'verify' ? serverTimestamp() : deleteField(), adminLog: log });
+      b.set(doc(db, `verification/${U2}`), { status: action === 'verify' ? 'approved' : 'rejected', decidedAt: serverTimestamp(),
+        decidedBy: by, rejectReason: reason ?? deleteField(), adminLog: log }, { merge: true });
       b.set(doc(db, `notifications/${U2}_${log}`),
         { ...note(by, U2, TYPE[action], 'verification', U2, reason ? { reason } : {}), ...noteOver });
     });
@@ -767,7 +816,7 @@ describe('switched-off features (papers, subscriptions) and the notification swi
     b.set(doc(db, `users/${N}/private/contact`), { phone: '+201000000905' });
     b.set(doc(db, `accounts/${N}`), { accountStatus: 'pending', createdAt: serverTimestamp(), statusUpdatedAt: serverTimestamp() });
     await assertSucceeds(b.commit());
-    assert.equal((await assertSucceeds(getDoc(doc(db, `moderation/${N}`)))).exists(), false);
+    assert.equal((await assertSucceeds(getDoc(doc(db, `verification/${N}`)))).exists(), false);
     await assertFails(setDoc(doc(db, `ads/${id('plainad')}`), ad(N, { company: 'شركة بلا أوراق' })));
     await assertSucceeds(logged(manager, MGR, 'manager', 'activation', 'activate', N, (bb, log) => bb.set(doc(manager, `accounts/${N}`), {
       accountStatus: 'active', activatedAt: serverTimestamp(), activatedBy: MGR, expiresAt: null, statusUpdatedAt: serverTimestamp(),

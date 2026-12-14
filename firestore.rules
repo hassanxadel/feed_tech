@@ -227,9 +227,9 @@ service cloud.firestore {
       allow write: if isOwner();
     }
 
-    // Company profiles are public to signed-in users; the phone number and push tokens live in /private, and
-    // the review record (papers status, refusal and suspension reasons) in moderation/{uid}. The profile only
-    // shows the outcome, set by staff with a log entry: `verified` (the badge) and `suspended`.
+    // Company profiles are public to signed-in users; the phone number and push tokens live in /private, the
+    // papers and their review in verification/{uid}, the suspension reason in moderation/{uid}. The profile only
+    // shows the outcome, set by staff with a log entry: `verified` + `verifiedAt` (the badge) and `suspended`.
     // kinds: one or more of factory, trader, supplier (a business may be several). kind = the first, role = what
     // they allow (buy, sell or both), kept for matching and for app versions that know a single kind.
     function userKeys() {
@@ -248,6 +248,7 @@ service cloud.firestore {
     }
     function userAfter(uid) { return getAfter(/databases/$(database)/documents/users/$(uid)).data; }
     function modAfter(uid) { return getAfter(/databases/$(database)/documents/moderation/$(uid)).data; }
+    function verAfter(uid) { return getAfter(/databases/$(database)/documents/verification/$(uid)).data; }
     function pushTopics() { return ['requests', 'offers', 'prices', 'orders', 'ads', 'searches', 'account']; }
     match /users/{uid} {
       allow read: if reader() || (signedIn() && me() == uid);
@@ -256,8 +257,10 @@ service cloud.firestore {
       allow update: if (signedIn() && me() == uid && phoneVerified() && resource.data.get('suspended', false) != true
           && updateKeys(userKeys()) && profileOk(request.resource.data))
         // Verify, reject or remove the badge (owner or head manager), with the decision in moderation/{uid}.
-        || (isAdmin() && changesOnly(['verified', 'adminLog']) && logged(uid)
-          && request.resource.data.verified == (modAfter(uid).papers == 'approved'))
+        || (isAdmin() && changesOnly(['verified', 'verifiedAt', 'adminLog']) && logged(uid)
+          && request.resource.data.verified == (verAfter(uid).status == 'approved')
+          && ((request.resource.data.verified == true && request.resource.data.get('verifiedAt', null) == request.time)
+            || (request.resource.data.verified == false && !('verifiedAt' in request.resource.data))))
         // Suspend or reactivate (owner only), with the reason in moderation/{uid}.
         || (isOwner() && changesOnly(['suspended', 'adminLog']) && logged(uid) && request.resource.data.suspended is bool
           && request.resource.data.suspended == ('suspendReason' in modAfter(uid)));
@@ -297,24 +300,66 @@ service cloud.firestore {
           && text(request.resource.data.filters, 'materialId', 60) && text(request.resource.data.filters, 'sort', 20);
       }
     }
-    // A business's review record, readable by that business and staff only: papers = 'sent' (waiting) |
-    // 'approved' | 'rejected', papersAt, papersReason (why refused or why the badge was removed) and
-    // suspendReason. The papers themselves are in Cloud Storage (storage.rules).
+    // ── Verification papers (lib/features/profile/data/verification_store.dart) ──
+    // verification/{uid}: the review; files/{type}_{page}: one photo each, a JPEG of at most 900 KB as a Blob.
+    // Sensitive: only the business itself and the owner or head manager read them, never another business
+    // (and there is no collection-group rule, so no query reaches them either).
+    function paperNumber(d, key) { return str(d, key, 1, 30) && d[key].matches('[0-9][0-9 /-]*'); }
+    function paperPages(n) { return n is int && n >= 1 && n <= 2; }
+    // At sign-up the papers may go before the profile exists.
+    function notVerified(uid) {
+      let u = /databases/$(database)/documents/users/$(uid);
+      return !exists(u) || get(u).data.get('verified', false) != true;
+    }
+    match /verification/{uid} {
+      allow read: if (signedIn() && me() == uid) || isAdmin();
+      // The business sends its papers, or sends them again while not verified (pending or refused). Never once
+      // it has the badge: the badge stays tied to the papers staff checked.
+      allow create, update: if (signedIn() && me() == uid && (active() || signingUp())
+          && notVerified(uid)
+          && (resource == null || resource.data.get('status', 'none') in ['none', 'pending', 'rejected'])
+          && createKeys(['status', 'taxNumber', 'registerNumber', 'pages', 'submittedAt'],
+            ['status', 'taxNumber', 'registerNumber', 'pages', 'submittedAt'])
+          && request.resource.data.status == 'pending' && request.resource.data.submittedAt == request.time
+          && paperNumber(request.resource.data, 'taxNumber') && paperNumber(request.resource.data, 'registerNumber')
+          && request.resource.data.pages is map
+          && request.resource.data.pages.keys().hasOnly(['taxCard', 'commercialRegister'])
+          && paperPages(request.resource.data.pages.get('taxCard', 0))
+          && paperPages(request.resource.data.pages.get('commercialRegister', 0)))
+        // Staff (owner or head manager) approve, refuse with a reason, or take the badge back (refused again),
+        // signed with their uid, together with users/{uid}.verified and an activity entry.
+        || (isAdmin() && modChanges(['status', 'decidedAt', 'decidedBy', 'rejectReason', 'adminLog']) && logged(uid)
+          && request.resource.data.decidedBy == me() && request.resource.data.decidedAt == request.time
+          && ((request.resource.data.status == 'approved' && !('rejectReason' in request.resource.data))
+            || (request.resource.data.status == 'rejected' && str(request.resource.data, 'rejectReason', 1, 300)))
+          && userAfter(uid).get('verified', false) == (request.resource.data.status == 'approved'));
+      allow delete: if signedIn() && me() == uid; // account deletion
+
+      match /files/{fileId} {
+        allow read: if (signedIn() && me() == uid) || isAdmin();
+        // Only together with the request, in the same batch: staff never see half a set.
+        allow create, update: if signedIn() && me() == uid
+          && verAfter(uid).status == 'pending' && verAfter(uid).submittedAt == request.time
+          && createKeys(['type', 'page', 'bytes', 'width', 'height', 'sizeBytes', 'uploadedAt'],
+            ['type', 'page', 'bytes', 'width', 'height', 'sizeBytes', 'uploadedAt'])
+          && request.resource.data.type in ['taxCard', 'commercialRegister'] && request.resource.data.page in [1, 2]
+          && fileId == request.resource.data.type + '_' + string(request.resource.data.page)
+          && request.resource.data.page <= verAfter(uid).pages[request.resource.data.type]
+          && request.resource.data.bytes is bytes && request.resource.data.bytes.size() <= 921600
+          && request.resource.data.sizeBytes == request.resource.data.bytes.size()
+          && num(request.resource.data, 'width', 1, 1600) && num(request.resource.data, 'height', 1, 1600)
+          && request.resource.data.uploadedAt == request.time;
+        allow delete: if signedIn() && me() == uid; // a page no longer sent, or account deletion
+      }
+    }
+
     function modChanges(keys) {
       return resource == null ? request.resource.data.keys().hasOnly(keys) : changesOnly(keys);
     }
     match /moderation/{uid} {
       allow read: if (signedIn() && me() == uid) || isAdmin();
-      // The business sends its papers (again after a refusal, which clears the old reason).
-      allow create, update: if ((active() || signingUp()) && me() == uid && modChanges(['papers', 'papersAt', 'papersReason'])
-          && request.resource.data.papers == 'sent' && request.resource.data.papersAt == request.time
-          && !('papersReason' in request.resource.data))
-        // Staff decide, together with users/{uid}.verified.
-        || (isAdmin() && modChanges(['papers', 'papersReason', 'adminLog']) && logged(uid)
-          && request.resource.data.papers in ['approved', 'rejected'] && text(request.resource.data, 'papersReason', 300)
-          && userAfter(uid).get('verified', false) == (request.resource.data.papers == 'approved'))
-        // The owner suspends or reactivates, together with users/{uid}.suspended.
-        || (isOwner() && modChanges(['suspendReason', 'adminLog']) && logged(uid)
+      // The owner suspends or reactivates, together with users/{uid}.suspended. (Papers: verification/{uid}.)
+      allow create, update: if (isOwner() && modChanges(['suspendReason', 'adminLog']) && logged(uid)
           && text(request.resource.data, 'suspendReason', 300)
           && userAfter(uid).get('suspended', false) == ('suspendReason' in request.resource.data));
       allow delete: if signedIn() && me() == uid; // account deletion
@@ -569,14 +614,14 @@ service cloud.firestore {
           && r.status == 'answered' && r.answeredAt == request.time && r.sellerId == me() && n.to == r.buyerId
           && n.company == r.get('sellerCompany', '') && n.materialId == r.materialId && n.price == r.price;
       }
-      // A staff decision, with its reason from moderation/{uid} and its activity entry.
+      // A staff decision on the papers, with its reason from verification/{uid} and its activity entry.
       function staffDecision(n) {
-        let m = modAfter(n.to);
+        let m = verAfter(n.to);
         let log = getAfter(/databases/$(database)/documents/activity/$(m.adminLog)).data;
         return isAdmin() && n.kind == 'verification' && n.target == n.to && id == n.to + '_' + m.adminLog
           && onlyKeys(n, ['reason']) && log.by == me() && log.target == n.to && log.at == request.time
           && n.type == {'verify': 'verified', 'reject': 'papers', 'revoke': 'revoked'}[log.action]
-          && n.get('reason', '') == m.get('papersReason', '');
+          && n.get('reason', '') == m.get('rejectReason', '');
       }
       function reminderToSelf(n) {
         return n.to == me() && onlyKeys(n, ['title', 'text']) && str(n, 'title', 1, 120) && str(n, 'text', 1, 500)
