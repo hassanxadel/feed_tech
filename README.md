@@ -385,7 +385,6 @@ feed_tech/
 - [ ] Two-step sign-in for staff
 - [ ] With Firebase's Blaze plan (already built, switched off):
   - [ ] Notifications that reach the phone while the app is closed
-  - [ ] Uploading and reviewing verification papers
   - [ ] Subscriptions in the dashboard
   - [ ] Managing staff accounts from the dashboard
 

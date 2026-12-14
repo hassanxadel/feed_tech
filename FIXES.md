@@ -2,6 +2,48 @@
 
 Each entry: the issue, why it mattered, and what changed. Newest work first.
 
+## Verification papers on the free plan (14 Dec 2026)
+
+### Problems found and fixed
+
+**1. Papers could never be sent on the free plan.**
+Why: they went to Cloud Storage, which a Spark project cannot use, so `FeatureFlags.papers` stayed off and staff could
+only give the badge by hand. Change: each page is shrunk and watermarked on the phone and stored in Firestore
+(`verification/{uid}/files`, at most 900 KB); the papers are on for everyone. The Cloud Storage version is kept
+behind `FeatureFlags.papersInStorage`.
+
+**2. The demo test failed after the activation rules.**
+Why: the rules now require the `phoneVerified` claim and an active `accounts/{uid}`, and the test's demo users had
+neither, while production has both since the rollout. Change: the test gives them both, as production does.
+
+**3. "Higher in the market" was promised but not true.**
+Why: the market order never looked at the badge. Change: at the same price a verified seller comes first (cheapest
+and nearest sorts); the sign-up and papers screens promise exactly that, no more.
+
+**4. A business saw its own new badge only after restarting the app.**
+Why: the list of verified businesses is read once per session. Change: your own badge follows your profile live.
+Other businesses still see it from their next start (written as a shortcut in `lib/features/profile/domain/me.dart`).
+
+**5. The negotiation and order lists and the contact card had no badge.**
+Why: they printed the company name directly instead of the shared badge. Change: they show `VerifiedBadge` like the
+other places.
+
+**6. On a long form, "what is missing" appeared out of sight.**
+Why: the message was placed under the last field of a scrolling list, so on the papers form (and the papers step
+of sign-up) a tap on the button only gave a vibration. Change: the message now shows right above the button, on
+every sign-up step and on the papers screen. Found by the phone test.
+
+### Decisions to know about
+
+- **A verified business cannot send new papers.** The badge stays tied to the papers staff checked. To accept new
+  ones, staff remove the verification (with a reason); the business then sends again.
+- **Removing the badge is a refusal with a reason**, so the business sees why and can send new papers.
+- **Nothing is lost once "أرسل للمراجعة" is tapped:** the request and all its pages are one Firestore batch, which the
+  phone keeps and finishes after the app is closed or the network returns. Photos chosen but not sent yet are not
+  kept; the business picks them again.
+- **The old review fields stay:** `moderation/{uid}` still holds `papers`, `papersAt` and `papersReason` from before;
+  nothing reads them and nothing deleted them. The demo shows the new queue after `tool/seed-demo-prod.mjs` runs again.
+
 ## Problems found and fixed
 
 **1. Old accounts would have been locked out by the new password rule.**

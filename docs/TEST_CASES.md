@@ -11,11 +11,11 @@ when they differ: **a new, renamed or removed test is changed here too.**
 | Input checks | 7 |  |  | 7 |
 | Phone and WhatsApp links | 9 |  |  | 9 |
 | Arabic text | 4 |  |  | 4 |
-| Profile and papers | 2 | 4 | 1 | 7 |
+| Profile and papers | 7 | 9 | 2 | 18 |
 | Ad expiry and renewal | 2 |  | 1 | 3 |
 | Market prices | 6 |  |  | 6 |
 | Smart matching | 8 |  |  | 8 |
-| Search, filters and sorting | 8 |  | 1 | 9 |
+| Search, filters and sorting | 9 |  | 1 | 10 |
 | Negotiation and orders | 9 |  | 1 | 10 |
 | Publishing ads and requests | 5 |  |  | 5 |
 | Hidden prices | 1 |  | 1 | 2 |
@@ -31,7 +31,7 @@ when they differ: **a new, renamed or removed test is changed here too.**
 | Empty and error states |  | 4 |  | 4 |
 | Today's prices |  | 2 |  | 2 |
 | Contact buttons |  | 7 |  | 7 |
-| **All** | **85** | **54** | **12** | **151** |
+| **All** | **91** | **59** | **13** | **163** |
 
 - **Unit** tests check one rule or calculation, without a screen.
 - **Widget** tests use one real screen with stand-ins for the server and the phone.
@@ -839,6 +839,60 @@ No preparation is needed for the unit tests.
 - **Expected result:** Every field as stored and 1 month by default; price 0 when missing
 - **Test:** `test/unit/account_test.dart`, "TC-UNIT-085 the plan reads config/subscription and tolerates missing fields"
 
+### TC-UNIT-086: sharp papers pass the blur check, out-of-focus ones do not
+
+- **Type / feature:** Unit / Profile and papers
+- **Preconditions:** None
+- **Steps:** Measure the sharpness of a sharp and an out-of-focus page, and of the sample papers
+- **Test data:** Generated pages 1400×1980, one blurred by 6 px; tool/samples/register.jpg and tax-card.jpg (on the computer)
+- **Expected result:** Sharp pages and the samples pass with room to spare; the blurred page is refused as blurry
+- **Test:** `test/unit/paper_image_test.dart`, "TC-UNIT-086 sharp papers pass the blur check, out-of-focus ones do not"
+
+### TC-UNIT-087: a photo narrower than 1000 px, or cropped below it, is refused as too small
+
+- **Type / feature:** Unit / Profile and papers
+- **Preconditions:** None
+- **Steps:** Prepare a narrow photo, and a wide one cropped to a narrow part
+- **Test data:** 900 px wide; 1400 px cropped to its left half
+- **Expected result:** Both are refused as too small, with the Arabic message
+- **Test:** `test/unit/paper_image_test.dart`, "TC-UNIT-087 a photo narrower than 1000 px, or cropped below it, is refused as too small"
+
+### TC-UNIT-088: a 12 MP photo comes out at most 1600 px, upright, without metadata, and under 900 KB
+
+- **Type / feature:** Unit / Profile and papers
+- **Preconditions:** None
+- **Steps:** Prepare a phone photo lying on its side, with location data
+- **Test data:** 4000×3000, EXIF orientation 6 and GPS
+- **Expected result:** At most 1600 px on the long side, upright, no EXIF left, under 900 KB (about 220 KB)
+- **Test:** `test/unit/paper_image_test.dart`, "TC-UNIT-088 a 12 MP photo comes out at most 1600 px, upright, without metadata, and under 900 KB"
+
+### TC-UNIT-089: quarter turns and the crop are applied in that order
+
+- **Type / feature:** Unit / Profile and papers
+- **Preconditions:** None
+- **Steps:** Turn a photo a quarter and crop it
+- **Test data:** A photo with a marked corner; 1 turn, crop to the right half
+- **Expected result:** The crop is taken from the turned photo
+- **Test:** `test/unit/paper_image_test.dart`, "TC-UNIT-089 quarter turns and the crop are applied in that order"
+
+### TC-UNIT-090: pure noise that cannot be made small enough is shrunk until it fits the hard cap
+
+- **Type / feature:** Unit / Profile and papers
+- **Preconditions:** None
+- **Steps:** Prepare a page that JPEG cannot compress
+- **Test data:** Random noise 1600×1600
+- **Expected result:** The quality steps down, then the page shrinks until it is within 900 KB
+- **Test:** `test/unit/paper_image_test.dart`, "TC-UNIT-090 pure noise that cannot be made small enough is shrunk until it fits the hard cap"
+
+### TC-UNIT-091: at the same price a verified seller comes first, in the price and the near sort
+
+- **Type / feature:** Unit / Search, filters and sorting
+- **Preconditions:** None
+- **Steps:** Sort three ads by price, by nearest and by newest
+- **Test data:** Two ads at 25,000 (one verified seller, older), one at 24,000
+- **Expected result:** Cheapest first; at the same price the verified seller first; newest ignores the badge
+- **Test:** `test/unit/ad_search_test.dart`, "TC-UNIT-091 at the same price a verified seller comes first, in the price and the near sort"
+
 ## Widget tests
 
 Before each widget test the saved drafts are empty and the server is a stand-in that records what it is asked to save.
@@ -1329,6 +1383,52 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Expected result:** A "تواصل معنا على واتساب" button
 - **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-054 the support number opens a WhatsApp chat"
 
+### TC-WIDGET-055: the draft asks for each front page and both numbers, and sends western digits
+
+- **Type / feature:** Widget / Profile and papers
+- **Preconditions:** Stand-ins for the server
+- **Steps:** Fill the papers draft step by step and send it
+- **Test data:** Pages for both fronts and a tax card back; numbers ١٢٣-٤٥٦-٧٨٩ and " 40213 "
+- **Expected result:** Says what is missing in order (front page, then the number); sends 123-456-789 and 40213 with the three pages
+- **Test:** `test/widget/verification_test.dart`, "TC-WIDGET-055 the draft asks for each front page and both numbers, and sends western digits"
+
+### TC-WIDGET-056: the profile shows each status: not sent, under review, refused with the reason, verified
+
+- **Type / feature:** Widget / Profile and papers
+- **Preconditions:** Stand-ins for the server
+- **Steps:** Show the verification card for each review status
+- **Test data:** none; pending; rejected with "صورة غير واضحة"; approved
+- **Expected result:** لم يتم الرفع / قيد المراجعة / مرفوض with "السبب: …" / تم التوثيق ✓; an upload or re-upload button except when verified
+- **Test:** `test/widget/verification_test.dart`, "TC-WIDGET-056 the profile shows each status: not sent, under review, refused with the reason, verified"
+
+### TC-WIDGET-057: framing: corners crop, the turn buttons turn, and the frame comes back
+
+- **Type / feature:** Widget / Profile and papers
+- **Preconditions:** None
+- **Steps:** Open the framing screen, drag a corner, turn right, drag the opposite corner, use the photo
+- **Test data:** A 400×300 photo
+- **Expected result:** One quarter turn; turning resets the crop; the crop follows the last drag
+- **Test:** `test/widget/verification_test.dart`, "TC-WIDGET-057 framing: corners crop, the turn buttons turn, and the frame comes back"
+
+### TC-WIDGET-058: the badge: your own follows your profile at once, others on the contact card
+
+- **Type / feature:** Widget / Profile and papers
+- **Preconditions:** Signed in as a verified business
+- **Steps:** Check your own badge, then show a contact card of a verified business
+- **Test data:** Own profile verified; the other business in the verified list
+- **Expected result:** Your own badge shows without a restart; the contact card shows the "موثّق" badge beside "رقم …"
+- **Test:** `test/widget/verification_test.dart`, "TC-WIDGET-058 the badge: your own follows your profile at once, others on the contact card"
+
+### TC-WIDGET-059: what is missing shows above the send button and goes once the form changes
+
+- **Type / feature:** Widget / Profile and papers
+- **Preconditions:** Stand-ins for the server
+- **Steps:** Open the papers screen, tap "أرسل للمراجعة" with nothing added, then type in the tax number
+- **Test data:** The number 1
+- **Expected result:** "أضف صورة البطاقة الضريبية" shows beside the button (in sight however far the form is
+  scrolled) and disappears as soon as the form changes; nothing is sent
+- **Test:** `test/widget/verification_test.dart`, "TC-WIDGET-059 what is missing shows above the send button and goes once the form changes"
+
 ## Integration tests
 
 Before each integration test nobody is signed in and the app has no drafts; the photo picker returns a generated picture.
@@ -1437,12 +1537,13 @@ Before each integration test nobody is signed in and the app has no drafts; the 
 ### TC-INT-009: a business edits its profile and sends its papers for verification
 
 - **Type / feature:** Integration / Profile and papers
-- **Preconditions:** A trader; verification papers switched on (they need the emulators' file storage)
+- **Preconditions:** A trader
 - **Steps:**
   1. Edit the company name and the description and save
-  2. Open the verification, add both papers from the gallery and send them
-- **Test data:** A new name and description; two generated pictures
-- **Expected result:** The profile is saved; both files are stored in the trader's own folder and wait for review.
+  2. Open the verification, add both papers from the gallery (framed as they are), type both numbers, send
+- **Test data:** A new name and description; two generated pages; numbers ١٢٣-٤٥٦-٧٨٩ and 40213
+- **Expected result:** The profile is saved; the request waits for review with the numbers in western digits, and one
+  page of each paper is stored under the trader's own verification record.
 - **Test:** `integration_test/flows/account_flows.dart`, "TC-INT-009 a business edits its profile and sends its papers for verification"
 
 ### TC-INT-010: sign out asks first, returns to the sign-in screen and forgets unfinished forms
@@ -1478,3 +1579,19 @@ Before each integration test nobody is signed in and the app has no drafts; the 
 - **Test data:** Code 123456, password new12345
 - **Expected result:** The home screen opens on the same account.
 - **Test:** `integration_test/flows/auth_flows.dart`, "TC-INT-012 a forgotten password: the WhatsApp code, a new password, and straight in"
+
+### TC-INT-013: papers with a large photo: under review, refused with a reason, sent again, approved, and the badge everywhere
+
+- **Type / feature:** Integration / Profile and papers
+- **Preconditions:** An active supplier with an ad, and a factory with an agreed negotiation and a confirmed order with it
+- **Steps:**
+  1. حسابي shows "لم يتم الرفع"; open it and send with nothing: the form says what is missing
+  2. Add the tax card front (a 3200×2400 photo) and back, the register front, and both numbers; send
+  3. Staff refuse with "صورة غير واضحة" (written as the dashboard writes it)
+  4. Send again without the back; staff approve
+  5. Sign in as the factory: the market card, the ad, the negotiation, the order and its contact card
+- **Test data:** Generated pages; numbers ٢٢٠-٤١٥-٩٠٣ and 18452
+- **Expected result:** "قيد المراجعة" with three stored pages (the large one 1600×1200); then "مرفوض" with the reason;
+  after sending again only the two new pages are stored and the old reason is gone; then "تم التوثيق ✓" and the
+  badge in every place listed. The stored sizes are printed (FEEDTECH_SIZE).
+- **Test:** `integration_test/flows/account_flows.dart`, "TC-INT-013 papers with a large photo: under review, refused with a reason, sent again, approved, and the badge everywhere"

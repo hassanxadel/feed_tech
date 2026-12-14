@@ -25,26 +25,26 @@ unit-tested in `test/unit/admin_stats_test.dart`. Rules: `firestore.rules`, `sto
 | Staff accounts (المشرفون) | ✓ | |
 
 The role is a **custom claim** on the sign-in account (`role: owner` or `role: manager`). Only the server can set it
-(`tool/admins.mjs` or the staff Cloud Functions). Firestore and Storage rules check the claim *and* the staff profile
+(`tool/admins.mjs` or the staff Cloud Functions). Firestore (and Storage) rules check the claim *and* the staff profile
 `admins/{uid}`, so a disabled account loses access at once. Every change a staff member makes is written together
 with its `activity` entry; the rules refuse the change without it, and nobody can edit or delete the log.
 
 There is no sign-up page. Sessions end when the browser window closes, or after 30 minutes without activity.
 
 ## 1. What works on the free (Spark) plan, and what needs Blaze
-Works now: the dashboard, sign-in, all numbers, the accounts, giving and removing the "موثّق" badge, suspension, the
-activity log.
+Works now: the dashboard, sign-in, all numbers, the accounts, verification papers and the "موثّق" badge (the papers
+are stored in Firestore, see "Verification" below), suspension, the activity log.
 
 Built but switched off until **Blaze** (`lib/core/env/feature_flags.dart`; [PRODUCTION.md](PRODUCTION.md), "Running on
 Spark", says how to turn them on):
-- **Verification papers** (السجل التجاري، البطاقة الضريبية): uploaded to Cloud Storage and reviewed in طلبات التوثيق.
 - **Subscriptions**: المشتركون, the monthly fee and the revenue numbers.
 - **Staff accounts from the dashboard**: adding or disabling the head manager and temporary passwords are Cloud
   Functions. The script in step 3 does the same without them.
 
 ## 2. After upgrading to Blaze
-1. Firebase console → **Storage** → Get started → production mode → location `europe-west1` (or the closest).
-2. Deploy the Storage rules and the functions:
+1. Only if the papers should move to Cloud Storage (`FeatureFlags.papersInStorage`; nothing needs it): Firebase
+   console → **Storage** → Get started → production mode → location `europe-west1` (or the closest).
+2. Deploy the functions (and the Storage rules, if step 1 was done):
    ```
    firebase deploy --only storage,functions --project feedtech-prod
    ```
@@ -126,21 +126,52 @@ WhatsApp messages and the backend all read, so a new price needs no app update. 
 InstaPay link and handle, support number, the WhatsApp header image) is edited in the Firebase console, same document.
 
 ## Verification
-1. In the app (حسابي → التوثيق, or at sign-up) a business uploads both papers as a photo or a PDF (up to 5 MB).
-   It sees: لم يتم الرفع / قيد المراجعة / تم التوثيق ✓ / مرفوض (with the reason and a re-upload button).
-2. The dashboard's **طلبات التوثيق** lists them oldest first; the sidebar shows how many are waiting.
-3. The review page shows both papers large (zoom, rotate, open full size; PDFs in the browser's viewer).
-   **توثيق الحساب** adds the badge to the profile, ads and offers; **رفض المستندات** asks for a reason. Either way
-   the business gets a notification, and the decision goes into the log. **إزالة التوثيق** (with a reason) is
-   available later on the business's page.
+1. In the app a business sends its **البطاقة الضريبية** and **السجل التجاري**: a front and, if needed, a back of each
+   (camera or gallery), and both numbers. It can do it at sign-up ("وثّق نشاطك", or "تخطي الآن") or later from
+   حسابي, which shows لم يتم الرفع / قيد المراجعة / تم التوثيق ✓ / مرفوض (with the reason and a re-upload button).
+   The account works the same without them.
+2. The dashboard's **طلبات التوثيق** lists the waiting ones oldest first; the sidebar shows how many are waiting.
+3. The review page shows the name, the business, its roles, the phone, both numbers and every page side by side
+   (zoom, rotate, full screen). The pages load only when a request is opened.
+   **توثيق الحساب** gives the badge on the profile, ads, market cards, negotiations, orders and contact cards;
+   **رفض المستندات** needs a reason (صورة غير واضحة / المستند منتهي الصلاحية / البيانات غير مطابقة لبيانات الحساب /
+   مستند ناقص, or written). Either way the business gets a notification in the app, a WhatsApp message once the
+   backend and its templates are live (`feedtech_papers_verified`, `feedtech_papers_rejected` in
+   [backend/templates.md](../backend/templates.md)), and the decision goes into the log. **إزالة التوثيق** (with a
+   reason) is on the business's page; the business can then send new papers.
+4. A verified business cannot send papers again: the badge stays tied to the papers staff checked. To accept new
+   ones, remove the verification first.
 
-Papers are stored at `verification/{uid}/register` and `…/taxCard` in Storage; only that business and staff can
-open them, and they are deleted with the account.
+### How the papers are stored (free Spark plan)
+Before anything is sent, the phone turns each photo upright, drops all its metadata (location, camera), lets the
+business crop and turn it, refuses it with a clear message when it is narrower than 1000 px or blurry, shrinks it to
+at most 1600 px on the long side, stamps "للتوثيق على فيد تك فقط" across it, and saves it as a JPEG of quality 75
+(lower steps down to 45 while it is over 700 KB, then smaller, never over 900 KB). Typical result: 150 to 350 KB.
 
-Where the status lives: the public profile `users/{uid}` carries only the outcome (`verified`), which
-every app user may read. The review itself (`papers`: sent / approved / rejected, when they were sent, the refusal
-reason) is in `moderation/{uid}`, which only that business and staff can read. A staff
-decision writes both documents and the log entry in one batch, and the rules check that they agree.
+- `verification/{uid}`: the request and its review: `status` (pending, approved, rejected), `taxNumber`,
+  `registerNumber`, `pages` (how many of each), `submittedAt`, `decidedAt`, `decidedBy`, `rejectReason`.
+- `verification/{uid}/files/{type}_{page}`: one page each, `bytes` (the JPEG), `width`, `height`, `sizeBytes`,
+  `uploadedAt`. Sending again replaces all of them in one batch.
+- `users/{uid}` (public): only `verified` and `verifiedAt`.
+
+Only the business itself and the owner or head manager can read the papers (not other businesses, not even through
+a query); a business can never approve itself, sign a decision or touch the badge. `tool/rules.test.mjs` checks this.
+Before 14 Dec 2026 the review was kept in `moderation/{uid}` (`papers`, `papersAt`, `papersReason`); those old fields
+are left where they are and no longer read.
+
+**How many businesses fit in Firestore's free 1 GiB** (shared with everything else, product photos included):
+
+| Per business | Pages | Size | Businesses per GiB |
+|---|---:|---:|---:|
+| Typical: fronts only | 2 | 2 × 250 KB = 0.5 MB | about 2,100 |
+| Fronts and one back | 3 | 3 × 250 KB = 0.75 MB | about 1,400 |
+| Every page at the 350 KB aim | 4 | 1.4 MB | about 750 |
+| Every page at the 900 KB limit (never in practice) | 4 | 3.6 MB | about 290 |
+
+(1 GiB = 1,048,576 KB; Firestore adds a few hundred bytes per document.) Refused and re-sent papers replace the old
+pages, so they do not add up. Reading a request costs 1 read per page, against 50,000 free reads a day. If the space
+ever runs short: turn on `FeatureFlags.papersInStorage` after moving to Blaze (Storage has its own 5 GB), or delete
+the pages of long-verified businesses (the badge and the numbers stay).
 
 ## Account activation and the monthly subscription
 A business proves its phone with a WhatsApp code, chooses a password, fills in its profile, then waits until it pays
@@ -185,7 +216,7 @@ python -m http.server 8095 --directory build/admin_emu
 ```
 The seed creates `owner@feedtech.test` (سامي فؤاد) and `manager@feedtech.test` (منى رشدي, asked to change the
 password at first sign-in) on the emulator only (passwords in `tool/seed.mjs`, `EMU_STAFF`), sample papers
-watermarked "نموذج تجريبي", a year of history and subscriptions. The customer app against the same emulators:
+watermarked "نموذج تجريبي" (stored as the app stores them), a year of history and subscriptions. The customer app against the same emulators:
 `flutter build web --release --pwa-strategy=none --dart-define=EMULATOR=true -o build/web_emu` (test accounts
 01000000001 and 01000000002, PIN 123456).
 
