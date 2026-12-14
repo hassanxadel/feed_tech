@@ -21,7 +21,6 @@ import 'package:test_api/src/backend/invoker.dart'; // ignore: implementation_im
 
 import 'package:feedtech/app/di.dart';
 import 'package:feedtech/core/data/drafts.dart';
-import 'package:feedtech/core/env/feature_flags.dart';
 import 'package:feedtech/core/utils/validators.dart';
 import 'package:feedtech/core/widgets/step_flow.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
@@ -64,7 +63,6 @@ void setUpDevice() {
 /// Call first in the group of workflow tests: the real app on the Firebase emulators.
 void setUpHarness() {
   setUpAll(_startFirebase);
-  tearDownAll(() => FeatureFlags.papers = false); // as in the app, for the widget tests that follow
   setUp(() async {
     _created.clear();
     await FirebaseAuth.instance.signOut();
@@ -139,7 +137,6 @@ Future<void> _startFirebase() async {
     prices: d.prices,
     banners: d.banners,
   );
-  FeatureFlags.papers = true; // the emulators have Storage, so the papers stay tested while they are off in the app
 }
 
 /// One test = one `testWidgets`, named with its test-case id from docs/TEST_CASES.md.
@@ -426,6 +423,24 @@ Future<void> next(WidgetTester tester) async {
   }, why: 'the form to leave step $before');
 }
 
+/// Closes whatever is open on top of the tabs.
+Future<void> backToTabs(WidgetTester tester) async {
+  appNavigator.currentState?.popUntil((r) => r.isFirst);
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
+/// With --dart-define=SHOTS=true, marks the screen in the log (FEEDTECH_SHOT name) and holds it for a moment, so a
+/// watcher on the computer can take a picture (adb screencap). Off in normal runs.
+Future<void> shot(WidgetTester tester, String name) async {
+  if (!const bool.fromEnvironment('SHOTS')) return;
+  await tester.pump(const Duration(milliseconds: 600)); // animations end
+  debugPrint('FEEDTECH_SHOT $name');
+  final end = DateTime.now().add(const Duration(seconds: 3));
+  while (DateTime.now().isBefore(end)) {
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+}
+
 /// Vertical position of a widget, to check the order of cards in a list.
 double topOf(WidgetTester tester, String key) => tester.getTopLeft(byKey(key).first).dy;
 
@@ -444,10 +459,11 @@ Future<void> waitAbove(WidgetTester tester, String upper, String lower, {require
 
 // ── The phone's photo picker ─────────────────────────────────────────────────
 
-/// Stands in for the camera and gallery screens (system screens a Flutter test cannot tap):
-/// every pick returns a small green PNG, as if the user chose a photo.
+/// Stands in for the camera and gallery screens (system screens a Flutter test cannot tap): a pick returns the
+/// next photo in [queue] (papers need a real-looking page, test/support/paper_photos.dart), else a small green PNG.
 class FakePhotoPicker extends ImagePickerPlatform {
   static Uint8List? _png;
+  static final queue = <Uint8List>[];
 
   static Future<Uint8List> png() async {
     if (_png != null) return _png!;
@@ -459,5 +475,7 @@ class FakePhotoPicker extends ImagePickerPlatform {
 
   @override
   Future<XFile?> getImageFromSource({required ImageSource source, ImagePickerOptions options = const ImagePickerOptions()}) async =>
-      XFile.fromData(await png(), mimeType: 'image/png', name: 'test-photo.png');
+      queue.isNotEmpty
+          ? XFile.fromData(queue.removeAt(0), mimeType: 'image/jpeg', name: 'paper.jpg')
+          : XFile.fromData(await png(), mimeType: 'image/png', name: 'test-photo.png');
 }

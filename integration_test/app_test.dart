@@ -21,6 +21,7 @@ import '../test/unit/formatters_test.dart' as formatters;
 import '../test/unit/kinds_test.dart' as kinds;
 import '../test/unit/market_rules_test.dart' as market_rules;
 import '../test/unit/notifications_test.dart' as notifications;
+import '../test/unit/paper_image_test.dart' as paper_image;
 import '../test/unit/phone_test.dart' as phone;
 import '../test/unit/photos_test.dart' as photos;
 import '../test/unit/prices_test.dart' as prices;
@@ -33,6 +34,7 @@ import '../test/widget/market_test.dart' as market;
 import '../test/widget/papers_flag_test.dart' as papers_flag;
 import '../test/widget/request_form_test.dart' as request_form;
 import '../test/widget/sign_up_test.dart' as sign_up;
+import '../test/widget/verification_test.dart' as verification;
 import 'flows/account_flows.dart';
 import 'flows/auth_flows.dart';
 import 'flows/buyer_flows.dart';
@@ -63,6 +65,7 @@ void main() {
     group('papers_flag', papers_flag.main);
     group('request_form', request_form.main);
     group('sign_up', sign_up.main);
+    group('verification', verification.main);
   }
   if (wanted.contains('unit')) {
     group('ad_search', ad_search.main);
@@ -73,6 +76,7 @@ void main() {
     group('kinds', kinds.main);
     group('market_rules', market_rules.main);
     group('notifications', notifications.main);
+    group('paper_image', paper_image.main);
     group('phone', phone.main);
     group('photos', photos.main);
     group('prices', prices.main);

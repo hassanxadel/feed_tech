@@ -136,7 +136,7 @@ class Emu {
   // ── Cleanup ────────────────────────────────────────────────────────────────
 
   /// Deletes everything that belongs to the test users [uids]: their documents in every collection the app
-  /// writes, subcollections included, their papers in Storage and their sign-in accounts.
+  /// writes, subcollections included (their papers too), and their sign-in accounts.
   Future<void> deleteUsers(Iterable<String> uids) async {
     for (final uid in uids) {
       final doomed = <String>{};
@@ -158,11 +158,13 @@ class Emu {
       }
       doomed.addAll(await list('users/$uid/private'));
       doomed.addAll(await list('users/$uid/searches'));
-      doomed.addAll(['users/$uid', 'moderation/$uid']);
+      doomed.addAll(await list('verification/$uid/files'));
+      doomed.addAll(['users/$uid', 'moderation/$uid', 'verification/$uid']);
       for (final p in doomed) {
         await delete(p);
       }
-      for (final f in await files('verification/$uid/')) {
+      // Papers sent to Cloud Storage by older builds (FeatureFlags.papersInStorage); no emulator, nothing to do.
+      for (final f in await files('verification/$uid/').catchError((Object _) => <String>[])) {
         await deleteFile(f);
       }
       await deleteAccount(uid).catchError((Object _) {}); // already gone (deleted in the app) is fine
