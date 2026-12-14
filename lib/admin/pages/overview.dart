@@ -94,7 +94,7 @@ class _OverviewPageState extends State<OverviewPage> {
     ];
     final liveAds = s.ads.where((a) => timeOrNull(a.data()['expiresAt'])?.isAfter(now) ?? false).length;
     final verified = users.where((u) => u['verified'] == true).length;
-    final waiting = s.users.keys.where((uid) => s.reviewOf(uid)['papers'] == 'sent').length;
+    final waiting = s.users.keys.where((uid) => s.reviewOf(uid)['status'] == 'pending').length;
     final newSubs = newSubscribersIn(s.subs, p.months), newSubsBefore = newSubscribersIn(s.subs, before.months);
     final revenue = revenueIn(s.subs, p.months), revenueBefore = revenueIn(s.subs, before.months);
     final paying = subscribersIn(s.subs, p.months).length;

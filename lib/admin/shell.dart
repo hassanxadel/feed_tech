@@ -402,8 +402,8 @@ class _ShellState extends State<_Shell> {
     goTo = _go;
     if (Section.verification.shown) {
       _waitingSub = db
-          .collection('moderation')
-          .where('papers', isEqualTo: 'sent')
+          .collection('verification')
+          .where('status', isEqualTo: 'pending')
           .snapshots()
           .listen((q) => setState(() => _waiting = q.size), onError: (Object e) => debugPrint('queue badge: $e'));
     }

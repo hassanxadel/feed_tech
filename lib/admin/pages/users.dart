@@ -43,7 +43,7 @@ class _UsersPageState extends State<UsersPage> {
     bool keep(MapEntry<String, Json> e) {
       final u = e.value;
       final ok = switch (_filter) {
-        1 => s.reviewOf(e.key)['papers'] == 'sent',
+        1 => s.reviewOf(e.key)['status'] == 'pending',
         2 => u['verified'] == true,
         3 => u['verified'] != true,
         4 => s.accountOf(e.key).shown != 'active',
@@ -161,7 +161,7 @@ class UserPage extends StatefulWidget {
 
 class _UserPageState extends State<UserPage> {
   late final _doc = db.doc('users/${widget.uid}').snapshots();
-  late final _review = db.doc('moderation/${widget.uid}').snapshots();
+  late final _review = db.doc('verification/${widget.uid}').snapshots();
   late int _tab = widget.tab;
   late Future<List<Json>> _history = historyOf(widget.uid);
 
@@ -234,14 +234,14 @@ class _UserPageState extends State<UserPage> {
             ]),
           ),
         ]),
-        if (review['papers'] == 'rejected' && (review['papersReason'] ?? '') != '') ...[
+        if (review['status'] == 'rejected' && (review['rejectReason'] ?? '') != '') ...[
           const SizedBox(height: 8),
-          Text('سبب رفض المستندات: ${review['papersReason']}', style: tt(context).bodySmall),
+          Text('سبب رفض المستندات: ${review['rejectReason']}', style: tt(context).bodySmall),
         ],
         const Divider(height: 28),
         Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
           PaperActions(uid: uid, user: u, review: review, onDone: _reloadHistory),
-          if (FeatureFlags.papers && review['papers'] == 'sent')
+          if (FeatureFlags.papers && review['status'] == 'pending')
             TextButton.icon(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => VerifyPage(uid: uid))),
               icon: const Icon(Symbols.fact_check_rounded),
@@ -329,10 +329,7 @@ class _UserPageState extends State<UserPage> {
             ]),
           ),
         ]),
-      4 => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          for (final k in paperKeys)
-            Padding(padding: const EdgeInsets.only(bottom: 16), child: DocViewer(key: ValueKey('$k ${review['papersAt']}'), uid: uid, paper: k)),
-        ]),
+      4 => PapersViewer(key: ValueKey('${review['submittedAt']}'), uid: uid),
       5 => Box(
           title: 'الاشتراكات',
           subtitle: 'الاشتراك الملغي يبقى في السجل ولا يُحسب في الأرقام',

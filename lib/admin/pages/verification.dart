@@ -20,7 +20,7 @@ Widget paperTag(Json u, Json? review) => switch (papersStatus(u, review)) {
     };
 
 /// The verification decisions a staff member can take on [user] in its current state ([review]: its
-/// moderation/{uid} record).
+/// verification/{uid} record).
 class PaperActions extends StatelessWidget {
   const PaperActions({super.key, required this.uid, required this.user, required this.review, this.onDone});
   final String uid;
@@ -41,13 +41,12 @@ class PaperActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final papers = review['papers'];
+    final status = review['status'];
     final name = company(user);
     // Without uploads, staff check the papers outside the app and can verify any business.
-    final canVerify =
-        papers == 'sent' || ((papers == 'rejected' || !FeatureFlags.papers) && user['verified'] != true);
-    final canReject = papers == 'sent';
-    final canRevoke = user['verified'] == true && papers != 'sent';
+    final canVerify = status == 'pending' || (!FeatureFlags.papers && user['verified'] != true);
+    final canReject = status == 'pending';
+    final canRevoke = user['verified'] == true && status != 'pending';
     if (!canVerify && !canReject && !canRevoke) {
       return Text('لم يرفع صاحب الحساب المستندات بعد.', style: tt(context).bodySmall);
     }
@@ -114,7 +113,7 @@ typedef _Waiting = ({String uid, Json user, Json review});
 
 class _QueuePageState extends State<QueuePage> {
   // Waiting review records, each with its business's public profile.
-  final _waiting = db.collection('moderation').where('papers', isEqualTo: 'sent').snapshots().asyncMap((q) async {
+  final _waiting = db.collection('verification').where('status', isEqualTo: 'pending').snapshots().asyncMap((q) async {
     final users = await Future.wait([for (final d in q.docs) db.doc('users/${d.id}').get()]);
     return <_Waiting>[
       for (final (i, d) in q.docs.indexed)
@@ -143,8 +142,8 @@ class _QueuePageState extends State<QueuePage> {
           }
           if (!snap.hasData) return const LoadingBox();
           final rows = snap.data!.toList()
-            ..sort((a, b) => (timeOrNull(a.review['papersAt']) ?? DateTime(3000))
-                .compareTo(timeOrNull(b.review['papersAt']) ?? DateTime(3000)));
+            ..sort((a, b) => (timeOrNull(a.review['submittedAt']) ?? DateTime(3000))
+                .compareTo(timeOrNull(b.review['submittedAt']) ?? DateTime(3000)));
           return AdminPage(
             title: 'طلبات التوثيق',
             subtitle:
@@ -169,8 +168,8 @@ class _QueuePageState extends State<QueuePage> {
                           Col('صاحب الحساب', (d) => Text((d.user['name'] ?? '') as String)),
                           Col('النوع', (d) => Text(kindName(d.user))),
                           Col('المحافظة', (d) => Text(govName(d.user))),
-                          Col('أرسل المستندات', (d) => Text(dmyHm(timeOrNull(d.review['papersAt'])))),
-                          Col('ينتظر منذ', (d) => Text(sinceText(timeOrNull(d.review['papersAt'])))),
+                          Col('أرسل المستندات', (d) => Text(dmyHm(timeOrNull(d.review['submittedAt'])))),
+                          Col('ينتظر منذ', (d) => Text(sinceText(timeOrNull(d.review['submittedAt'])))),
                           Col('', (_) => const Icon(Symbols.chevron_left_rounded, color: C.muted)),
                         ],
                       ),
@@ -200,7 +199,7 @@ class VerifyPage extends StatefulWidget {
 
 class _VerifyPageState extends State<VerifyPage> {
   late final _user = db.doc('users/${widget.uid}').snapshots();
-  late final _review = db.doc('moderation/${widget.uid}').snapshots();
+  late final _review = db.doc('verification/${widget.uid}').snapshots();
   late final Future<String> _phone =
       db.doc('users/${widget.uid}/private/contact').get().then((d) => localPhone(d.data()?['phone'] as String?));
   late Future<List<Json>> _history = historyOf(widget.uid, papersOnly: true);
@@ -232,13 +231,15 @@ class _VerifyPageState extends State<VerifyPage> {
         KeyValue('صاحب الحساب', (u['name'] ?? '') as String),
         FutureBuilder(future: _phone, builder: (context, p) => KeyValue('الهاتف', p.data ?? '…', ltr: true)),
         KeyValue('النوع', kindName(u)),
+        KeyValue('رقم التسجيل الضريبي', (review['taxNumber'] ?? '—') as String, ltr: true),
+        KeyValue('رقم السجل التجاري', (review['registerNumber'] ?? '—') as String, ltr: true),
         KeyValue('المكان', placeLabel(u['area'] as String?, u['gov'] as String?)),
         KeyValue('تاريخ التسجيل', dmy(timeOrNull(u['createdAt']))),
         const SizedBox(height: 10),
         Align(alignment: AlignmentDirectional.centerStart, child: paperTag(u, review)),
-        if (review['papers'] == 'rejected' && (review['papersReason'] ?? '') != '') ...[
+        if (review['status'] == 'rejected' && (review['rejectReason'] ?? '') != '') ...[
           const SizedBox(height: 6),
-          Text('سبب الرفض السابق: ${review['papersReason']}', style: tt(context).bodySmall),
+          Text('سبب الرفض السابق: ${review['rejectReason']}', style: tt(context).bodySmall),
         ],
       ]),
     );
@@ -261,12 +262,13 @@ class _VerifyPageState extends State<VerifyPage> {
       ),
     );
     final docs = [
-      for (final k in paperKeys)
-        Padding(padding: const EdgeInsets.only(bottom: 16), child: DocViewer(key: ValueKey('$k ${review['papersAt']}'), uid: widget.uid, paper: k)),
+      Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: PapersViewer(key: ValueKey('${review['submittedAt']}'), uid: widget.uid)),
     ];
     return AdminPage(
       title: 'مراجعة مستندات $name',
-      subtitle: 'أُرسلت ${dmyHm(timeOrNull(review['papersAt']))}',
+      subtitle: 'أُرسلت ${dmyHm(timeOrNull(review['submittedAt']))}',
       actions: [
         OutlinedButton.icon(
           onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => UserPage(uid: widget.uid))),

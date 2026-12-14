@@ -4,7 +4,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:feedtech/admin/stats.dart';
@@ -12,7 +11,7 @@ import 'package:feedtech/features/catalog/domain/product.dart';
 import 'package:feedtech/core/data/firebase.dart';
 import 'package:feedtech/features/catalog/data/firebase_catalog_repository.dart';
 import 'package:feedtech/features/notifications/data/notify.dart';
-import 'package:feedtech/features/profile/domain/business.dart' show papers, PapersStatus, AuthFailure;
+import 'package:feedtech/features/profile/domain/business.dart' show PapersStatus, AuthFailure;
 import 'package:feedtech/core/constants/app_constants.dart';
 import 'package:feedtech/core/data/backend.dart';
 import 'package:feedtech/core/constants/egypt_places.dart';
@@ -22,10 +21,10 @@ export 'package:feedtech/core/data/firebase.dart' show db, Json, Doc, QDoc, watc
 export 'package:feedtech/core/utils/phone.dart' show localPhone;
 export 'package:feedtech/features/profile/domain/business.dart' show papers, PapersStatus;
 
-/// A business's papers status from the raw profile and its private review record.
+/// A business's papers status from the raw profile and its review record (verification/{uid}).
 PapersStatus papersStatus(Json user, Json? review) => user['verified'] == true
     ? PapersStatus.verified
-    : switch (review?['papers']) { 'sent' => PapersStatus.review, 'rejected' => PapersStatus.rejected, _ => PapersStatus.none };
+    : switch (review?['status']) { 'pending' => PapersStatus.review, 'rejected' => PapersStatus.rejected, _ => PapersStatus.none };
 
 /// Used only until the owner saves the fee once (tool/admins.mjs also creates settings/app with it).
 const defaultFee = 1800;
@@ -234,18 +233,24 @@ Future<Map<String, String>> loadPhones() async {
   return {for (final d in s.docs) d.reference.parent.parent!.id: (d.data()['phone'] ?? '') as String};
 }
 
-/// Verify, reject, or remove the badge. The business is told in the same batch, or by the Cloud Functions on Blaze.
-/// The badge goes on the public profile; the decision and its reason stay in the private moderation/{uid}.
-Future<void> decidePapers(String uid, String name, {required String action, String reason = ''}) {
+/// Verify, reject, or remove the badge. The business is told in the app in the same batch, then on WhatsApp.
+/// The badge (verified, verifiedAt) goes on the public profile; the decision, signed by this staff member, and its
+/// reason stay in the private verification/{uid}. A removed badge counts as refused, so the business can send
+/// its papers again.
+Future<void> decidePapers(String uid, String name, {required String action, String reason = ''}) async {
   final approve = action == 'verify';
   final b = db.batch();
   final log = addLog(b, kind: 'verification', action: action, target: uid, targetName: name, reason: reason);
-  b.update(db.doc('users/$uid'), {'verified': approve, 'adminLog': log});
+  final now = FieldValue.serverTimestamp();
+  b.update(db.doc('users/$uid'),
+      {'verified': approve, 'verifiedAt': approve ? now : FieldValue.delete(), 'adminLog': log});
   b.set(
-      db.doc('moderation/$uid'),
+      db.doc('verification/$uid'),
       {
-        'papers': approve ? 'approved' : 'rejected',
-        'papersReason': approve ? FieldValue.delete() : reason.trim(),
+        'status': approve ? 'approved' : 'rejected',
+        'decidedAt': now,
+        'decidedBy': Staff.me.uid,
+        'rejectReason': approve ? FieldValue.delete() : reason.trim(),
         'adminLog': log,
       },
       SetOptions(merge: true));
@@ -255,7 +260,14 @@ Future<void> decidePapers(String uid, String name, {required String action, Stri
       kind: 'verification',
       target: uid,
       figures: {if (!approve) 'reason': reason.trim()});
-  return b.commit();
+  await b.commit();
+  // And on WhatsApp, through the backend (backend/src/admin.mjs). Extra: the decision is saved either way.
+  try {
+    final token = await FirebaseAuth.instance.currentUser!.getIdToken();
+    await Backend().post('/admin/papers-notice', {'uid': uid, 'log': log}, idToken: token);
+  } catch (e) {
+    debugPrint('papers notice: $e');
+  }
 }
 
 /// A business's logged decisions, newest first ([papersOnly]: only verification decisions). The head manager
@@ -267,22 +279,6 @@ Future<List<Json>> historyOf(String uid, {bool papersOnly = false}) async {
   DateTime at(Json e) => timeOrNull(e['at']) ?? DateTime(2000);
   return list..sort((a, b) => at(b).compareTo(at(a)));
 }
-
-// ── Documents ───────────────────────────────────────────────────────────────
-
-/// A paper in Cloud Storage: its download link and type, or null when it was never uploaded.
-Future<({String url, String type, DateTime? at})?> paperFile(String uid, String key) async {
-  final ref = FirebaseStorage.instance.ref('verification/$uid/$key');
-  try {
-    final meta = await ref.getMetadata();
-    return (url: await ref.getDownloadURL(), type: meta.contentType ?? '', at: meta.updated);
-  } on FirebaseException catch (e) {
-    if (e.code == 'object-not-found') return null;
-    rethrow;
-  }
-}
-
-List<String> get paperKeys => papers.keys.toList();
 
 // ── Subscriptions ───────────────────────────────────────────────────────────
 
@@ -399,7 +395,7 @@ class Snapshot {
       : subs = [for (final d in subDocs) subOf(d.data())];
   final DateTime at;
   final Map<String, Json> users;
-  final Map<String, Json> reviews; // moderation/{uid}: papers status and staff reasons
+  final Map<String, Json> reviews; // verification/{uid} without its pages: status, numbers, decision
   final Map<String, AccountRec> accounts; // accounts/{uid}: activation
   final Map<String, String> phones;
   final List<QDoc> subDocs, ads, requests, negotiations, orders;
@@ -421,7 +417,7 @@ class Snapshot {
   static Future<Snapshot> _load() async {
     if (Catalog.all.isEmpty) await FirebaseCatalogRepository().load();
     final r = await Future.wait([
-      for (final c in ['users', 'subscriptions', 'ads', 'requests', 'negotiations', 'orders', 'moderation', 'accounts'])
+      for (final c in ['users', 'subscriptions', 'ads', 'requests', 'negotiations', 'orders', 'verification', 'accounts'])
         db.collection(c).get(),
     ]);
     return Snapshot._(
@@ -454,10 +450,10 @@ String materialName(Object? id) => id is String ? Catalog.byId(id).name : '';
 
 /// Reasons offered when refusing papers (a written one is always possible too).
 const rejectReasons = [
-  'صورة المستند غير واضحة',
+  'صورة غير واضحة',
   'المستند منتهي الصلاحية',
-  'الاسم في المستند لا يطابق اسم النشاط في الحساب',
-  'المستند المرفوع ليس السجل التجاري أو البطاقة الضريبية',
+  'البيانات غير مطابقة لبيانات الحساب',
+  'مستند ناقص',
 ];
 
 // ── Staff accounts (Cloud Functions, Blaze plan) ────────────────────────────
