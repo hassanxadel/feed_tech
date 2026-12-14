@@ -81,11 +81,13 @@ class StepFlow extends StatelessWidget {
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                children: [child, FieldError(error, tick: errorTick)],
+                children: [child],
               ),
             ),
           ]),
           bottomNavigationBar: BottomActions(children: [
+            // Above the button, not under the form: on a long step it would be out of sight.
+            if (error != null) FieldError(error, tick: errorTick),
             FilledButton(
               key: const Key('step-next'),
               onPressed: busy

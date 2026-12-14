@@ -3,9 +3,13 @@
 
 /// Not const, so a test can turn one on.
 abstract final class FeatureFlags {
-  /// Uploading the commercial register and tax card. Needs Cloud Storage. While off, staff still give and
-  /// remove the "موثّق" badge from a business's page in the dashboard.
-  static bool papers = false;
+  /// Uploading the tax card and commercial register for the "موثّق" badge. Free: the photos are kept in
+  /// Firestore. While off, staff still give and remove the badge from a business's page in the dashboard.
+  static bool papers = true;
+
+  /// After a Blaze upgrade only: new paper photos go to Cloud Storage instead of Firestore
+  /// (lib/features/profile/data/verification_store.dart). Pages already sent stay where they are.
+  static bool papersInStorage = false;
 
   /// The monthly subscription in the dashboard: payments recorded by activate and renew (backend/), the price,
   /// and each business's payment history. Reminders before an end come from backend/ /cron/daily.

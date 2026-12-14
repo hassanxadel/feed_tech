@@ -165,15 +165,19 @@ class FakePush implements PushService {
 
 class FakeProfiles implements ProfileRepository {
   final created = <BusinessInput>[];
-  final uploaded = <Map<String, PaperFile>>[];
+  final submitted = <(String, String, List<PaperPage>)>[];
   Review? review;
+  PaperReview? papers;
 
   @override
   Future<void> create(BusinessInput input) async => created.add(input);
   @override
-  Future<void> uploadPapers(Map<String, PaperFile> files, {void Function(double)? onProgress}) async => uploaded.add(files);
+  Future<void> submitPapers(String taxNumber, String registerNumber, List<PaperPage> pages) async =>
+      submitted.add((taxNumber, registerNumber, pages));
   @override
   Stream<Review?> watchReview() => Stream.value(review);
+  @override
+  Stream<PaperReview?> watchPapers() => Stream.value(papers);
   Account? account = const Account(AccountStatus.active);
   @override
   Stream<Account?> watchAccount(String uid) => Stream.value(account);

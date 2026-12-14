@@ -73,28 +73,43 @@ class BusinessInput {
 /// What the business sees about its papers on its profile.
 enum PapersStatus { none, review, verified, rejected }
 
-/// The private review record (`moderation/{uid}`), seen only by the business and staff.
+/// The private moderation record (`moderation/{uid}`), seen only by the business and staff.
 class Review {
-  const Review({this.papers, this.papersReason, this.suspendReason});
-  final String? papers; // sent | approved | rejected
-  final String? papersReason, suspendReason;
+  const Review({this.suspendReason});
+  final String? suspendReason;
 }
 
-PapersStatus papersStatus(Business b, Review? r) => b.verified
+/// The review of the papers (`verification/{uid}`), seen only by the business and staff.
+class PaperReview {
+  const PaperReview({this.status = 'none', this.reason = '', this.taxNumber = '', this.registerNumber = ''});
+  final String status; // none | pending | approved | rejected
+  final String reason, taxNumber, registerNumber;
+
+  factory PaperReview.fromMap(Map<String, dynamic> m) => PaperReview(
+        status: (m['status'] as String?) ?? 'none',
+        reason: (m['rejectReason'] as String?) ?? '',
+        taxNumber: (m['taxNumber'] as String?) ?? '',
+        registerNumber: (m['registerNumber'] as String?) ?? '',
+      );
+}
+
+PapersStatus papersStatus(Business b, PaperReview? r) => b.verified
     ? PapersStatus.verified
-    : switch (r?.papers) { 'sent' => PapersStatus.review, 'rejected' => PapersStatus.rejected, _ => PapersStatus.none };
+    : switch (r?.status) { 'pending' => PapersStatus.review, 'rejected' => PapersStatus.rejected, _ => PapersStatus.none };
 
-/// A chosen paper: a photo (JPEG/PNG) or a PDF.
-class PaperFile {
-  const PaperFile(this.bytes, this.type, [this.name = '']);
+/// One page of a paper, ready to send: a watermarked JPEG without metadata (paper_image.dart).
+class PaperPage {
+  const PaperPage(this.type, this.page, this.bytes, {required this.width, required this.height});
+  final String type; // a key of [papers]
+  final int page; // 1 front, 2 back
   final Uint8List bytes;
-  final String type; // MIME type
-  final String name;
-  bool get isPdf => type == 'application/pdf';
+  final int width, height;
+  String get id => '${type}_$page';
 }
 
-/// The papers, in the order they are asked for.
-const papers = {'register': 'السجل التجاري', 'taxCard': 'البطاقة الضريبية'};
+/// The papers, in the order they are asked for; each has a front and, if needed, a back.
+const papers = {'taxCard': 'البطاقة الضريبية', 'commercialRegister': 'السجل التجاري'};
+const maxPages = 2;
 
 /// A sign-in or backend call that failed, with the reason code (see authMessage) and, from the backend,
 /// figures such as retryAfter (seconds) or attemptsLeft.
@@ -144,8 +159,10 @@ abstract class ProfileRepository {
   Future<void> removeFromGallery(String photoId);
 
   Stream<Review?> watchReview();
-  Future<void> uploadPapers(Map<String, PaperFile> files, {void Function(double)? onProgress});
-  Future<void> sendPapers();
+  Stream<PaperReview?> watchPapers();
+
+  /// Sends every page and both numbers for review in one go, replacing what was sent before.
+  Future<void> submitPapers(String taxNumber, String registerNumber, List<PaperPage> pages);
 
   /// Ids of verified businesses (badges), loaded once per session.
   Future<Set<String>> verifiedIds();

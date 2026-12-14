@@ -4,21 +4,20 @@
 // hidden login name. New accounts are made by the backend (backend/) after a WhatsApp code proves the phone:
 // it gives them the phoneVerified claim the security rules require. Accounts made before keep their 6-digit PIN.
 //
-// Verification: the commercial register and the tax card (a photo or a PDF) go to Cloud Storage under
-// verification/{uid}/, which only the business and FeedTech staff can open (storage.rules). Staff decide in
-// the admin dashboard (lib/admin). moderation/{uid} (business + staff only): papers = sent | approved |
-// rejected, papersAt, papersReason, suspendReason. users/{uid} (public) has only verified and suspended.
+// Verification: photos of the tax card and commercial register (verification_store.dart) and the review in
+// verification/{uid}: status none | pending | approved | rejected, the two numbers, rejectReason, decidedBy.
+// Only the business and FeedTech's owner and head manager can read them; staff decide in the admin dashboard
+// (lib/admin). users/{uid} (public) has only verified, verifiedAt and suspended; moderation/{uid} the suspension.
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 
 import 'package:feedtech/core/data/backend.dart';
+import 'package:feedtech/features/profile/data/verification_store.dart';
 import 'package:feedtech/core/data/drafts.dart';
 import 'package:feedtech/core/data/firebase.dart';
 import 'package:feedtech/core/constants/app_constants.dart';
 import 'package:feedtech/core/data/photo_store.dart';
-import 'package:feedtech/core/env/feature_flags.dart';
 import 'package:feedtech/features/profile/domain/account.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
@@ -112,7 +111,7 @@ class FirebaseProfileRepository implements ProfileRepository {
 
   DocumentReference<Json> get _me => db.doc('users/$authUid');
   DocumentReference<Json> _review(String uid) => db.doc('moderation/$uid');
-  Reference _paper(String uid, String key) => FirebaseStorage.instance.ref('verification/$uid/$key');
+  final _store = VerificationFileStore.current;
 
   Json _fields(BusinessInput v) => {
         'company': v.company.trim(),
@@ -181,34 +180,15 @@ class FirebaseProfileRepository implements ProfileRepository {
   @override
   Stream<Review?> watchReview() => liveOne(_review(authUid), (d) {
         final r = d.data()!;
-        return Review(
-          papers: r['papers'] as String?,
-          papersReason: r['papersReason'] as String?,
-          suspendReason: r['suspendReason'] as String?,
-        );
+        return Review(suspendReason: r['suspendReason'] as String?);
       });
 
   @override
-  Future<void> uploadPapers(Map<String, PaperFile> files, {void Function(double)? onProgress}) async {
-    final total = files.values.fold<int>(0, (n, f) => n + f.bytes.length);
-    var done = 0;
-    for (final e in files.entries) {
-      final task = _paper(authUid, e.key).putData(e.value.bytes, SettableMetadata(contentType: e.value.type));
-      final sub = task.snapshotEvents.listen((s) => onProgress?.call((done + s.bytesTransferred) / total));
-      try {
-        await task;
-      } finally {
-        await sub.cancel();
-      }
-      done += e.value.bytes.length;
-    }
-  }
+  Stream<PaperReview?> watchPapers() => liveOne(db.doc('verification/$authUid'), (d) => PaperReview.fromMap(d.data()!));
 
-  /// Puts the business in the review queue; a new sending clears an old refusal reason.
   @override
-  Future<void> sendPapers() => _review(authUid).set(
-      {'papers': 'sent', 'papersAt': FieldValue.serverTimestamp(), 'papersReason': FieldValue.delete()},
-      SetOptions(merge: true));
+  Future<void> submitPapers(String taxNumber, String registerNumber, List<PaperPage> pages) =>
+      _store.submit(authUid, taxNumber, registerNumber, pages);
 
   /// Badges are extra: if the read fails, the app still opens, just without them.
   @override
@@ -231,11 +211,8 @@ class FirebaseProfileRepository implements ProfileRepository {
     }
     deleting = true;
     try {
+      await _store.remove(user.uid); // the papers first: they are the most sensitive
       await _deleteData(user.uid);
-      // The papers in Cloud Storage. A missing file is not an error.
-      if (FeatureFlags.papers) {
-        await Future.wait([for (final k in papers.keys) _paper(user.uid, k).delete().then((_) {}, onError: (Object _) {})]);
-      }
       await Drafts.clearAll();
       await user.delete();
     } finally {

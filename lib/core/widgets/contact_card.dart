@@ -21,10 +21,12 @@ const whatsappInk = Color(0xFF075E54);
 const whatsappFill = Color(0xFFD9F7E5); // #25D366 at about 17% on white
 
 class ContactCard extends StatefulWidget {
-  const ContactCard({super.key, required this.name, required this.phone, required this.message, this.unavailable});
+  const ContactCard(
+      {super.key, required this.name, required this.phone, required this.message, this.unavailable, this.uid});
 
-  /// Whose number it is: "رقم {name}".
+  /// Whose number it is: "رقم {name}", with the "موثّق" badge when [uid] is verified.
   final String name;
+  final String? uid;
 
   /// The number as stored (+20…). Missing or unreadable turns both buttons off and shows [unavailable].
   final String? phone;
@@ -87,7 +89,7 @@ class _ContactCardState extends State<ContactCard> {
         );
     return Panel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('رقم ${widget.name}', style: tt(context).bodyMedium),
+        CompanyName(widget.uid, 'رقم ${widget.name}', style: tt(context).bodyMedium),
         if (on)
           Text(localPhone(widget.phone),
               style: tt(context).headlineSmall, textDirection: TextDirection.ltr, textAlign: TextAlign.end)

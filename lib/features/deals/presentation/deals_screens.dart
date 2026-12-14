@@ -244,6 +244,7 @@ class NegotiationsScreen extends StatelessWidget {
                   key: ValueKey('deal-${d.id}'),
                   icon: commodityIcon(Catalog.byId(d.materialId).icon),
                   title: '${d.otherCompany(uid)} · ${Catalog.nameOf(d.materialId)}',
+                  trailing: Verified.has(d.otherId(uid)) ? const VerifiedBadge() : null,
                   subtitle: '${perTon(d.price)} · ${tons(d.qty)} · ${switch (d.status) {
                     DealStatus.negotiating => d.turnOf(uid) ? 'دورك للرد' : 'بانتظار رده',
                     DealStatus.agreed => 'تم الاتفاق',
@@ -501,6 +502,7 @@ class _ContactState extends State<_Contact> {
             padding: const EdgeInsets.only(bottom: 12),
             child: ContactCard(
               name: o.otherCompany(Me.uid),
+              uid: o.otherId(Me.uid),
               phone: s.data,
               message: contactMessage('طلبية $product - ${tons(o.qty)} (طلبية رقم ${o.ref})'),
               unavailable: s.hasError
@@ -534,6 +536,7 @@ class OrdersScreen extends StatelessWidget {
                   key: ValueKey('order-${o.id}'),
                   icon: commodityIcon(Catalog.byId(o.materialId).icon),
                   title: '${o.otherCompany(uid)} · ${tons(o.qty)} ${Catalog.nameOf(o.materialId)}',
+                  trailing: Verified.has(o.otherId(uid)) ? const VerifiedBadge() : null,
                   subtitle: 'الطلبية ${orderLabels[o.status] ?? o.status} · ${fmt(o.total)} جنيه',
                   badge: o.status == 'new' && o.isSeller(uid) ? 1 : 0,
                   onTap: () => open(context, OrderScreen(id: o.id)),

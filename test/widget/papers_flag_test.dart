@@ -1,4 +1,4 @@
-// Papers for the "موثّق" badge (FeatureFlags.papers): off, sign-up and the profile work without them.
+// Papers for the "موثّق" badge (FeatureFlags.papers, on by default): off, sign-up and the profile work without them.
 
 import 'dart:convert';
 
@@ -15,7 +15,7 @@ import 'package:feedtech/features/profile/presentation/verification_screens.dart
 import '../support/fakes.dart';
 
 void main() {
-  tearDown(() => FeatureFlags.papers = false);
+  tearDown(() => FeatureFlags.papers = true);
 
   // A sign-up left at the photo step, the last one everybody has.
   setUp(() => SharedPreferences.setMockInitialValues({
@@ -24,6 +24,7 @@ void main() {
       }));
 
   testWidgets('TC-WIDGET-010 off: sign-up ends at the photo and creates the account', (tester) async {
+    FeatureFlags.papers = false;
     final f = useFakes();
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         const MethodChannel('dev.fluttercommunity.plus/connectivity'), (_) async => ['wifi']);
@@ -33,7 +34,7 @@ void main() {
     await tester.tap(find.text('ابدأ دون صورة'));
     await settle(tester);
     expect(f.profiles.created.single.company, 'الشرق للحبوب');
-    expect(f.profiles.uploaded, isEmpty);
+    expect(f.profiles.submitted, isEmpty);
     await tester.pump(const Duration(seconds: 10)); // the welcome message leaves
   });
 
@@ -45,7 +46,8 @@ void main() {
     await tester.tap(find.text('تخطَّ هذه الخطوة'));
     await settle(tester);
     expect(find.text('خطوة 6 من 6'), findsOneWidget);
-    expect(find.byType(PapersPicker), findsOneWidget);
+    expect(find.byType(PapersForm), findsOneWidget);
+    expect(find.text('تخطي الآن'), findsWidgets);
     expect(f.profiles.created, isEmpty);
   });
 

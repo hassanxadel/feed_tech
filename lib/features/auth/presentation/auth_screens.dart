@@ -525,7 +525,8 @@ Future<void> askStrongerPassword(BuildContext context) async {
 }
 
 /// First-time profile, one question per step: name, who you are, business name, place,
-/// then two optional steps: a profile photo or logo, and (FeatureFlags.papers) the papers for the "موثّق" badge.
+/// then two optional steps: a profile photo or logo, and (FeatureFlags.papers) "وثّق نشاطك": the papers and their
+/// numbers for the "موثّق" badge, which "تخطي الآن" leaves for later (the account works the same without them).
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
   @override
@@ -536,7 +537,14 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
   final _steps = FeatureFlags.papers ? 6 : 5;
   bool _busy = false;
   Uint8List? _photo; // kept out of the draft: photos are too big for it
-  final _papers = <String, PaperFile>{};
+  late final _papers = PapersDraft()..addListener(_papersChanged); // kept out of the draft too
+  void _papersChanged() => setState(() => error = null); // like set(): a fixed answer clears the message
+  @override
+  void dispose() {
+    _papers.dispose();
+    super.dispose();
+  }
+
   @override
   String get draftKey => 'signup';
   @override
@@ -553,7 +561,7 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
       3 => Validate.text(v['company'] as String,
           required: _factory ? 'اكتب اسم المصنع' : 'اكتب اسم المحل أو الشركة', min: 2, max: Limits.company),
       4 => v['area'] == null ? 'اختر المحافظة والمدينة' : null,
-      6 => sendPapers && missingPaper(_papers) != null ? 'أضف ${missingPaper(_papers)} أيضاً' : null,
+      6 => sendPapers ? _papers.missing() : null,
       _ => null,
     };
     if (fail(missing)) return;
@@ -562,13 +570,11 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
     var papersFailed = false;
     final ok = await attempt(context, () async {
       final logo = _photo == null ? null : await savePhoto(_photo!, logo: true);
-      // The papers go first, so the new profile can say they were sent. If they fail, the account is
+      // The papers go first (in one batch, verification_store.dart). If they fail, the account is
       // still created and the papers can be sent again from the profile.
-      var sent = false;
       if (sendPapers) {
         try {
-          await deps.profiles.uploadPapers(_papers);
-          sent = true;
+          await _papers.submit();
         } catch (e, st) {
           reportError(e, st, reason: 'papers upload at sign-up');
           papersFailed = true;
@@ -584,7 +590,6 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
         logo: logo,
         materials: const [],
       ));
-      if (sent) await deps.profiles.sendPapers();
     });
     if (!mounted) return;
     setState(() => _busy = false);
@@ -612,7 +617,7 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
 
   @override
   Widget build(BuildContext context) {
-    final last = step == _steps, anyPaper = _papers.isNotEmpty;
+    final last = step == _steps, anyPaper = _papers.started;
     return StepFlow(
       title: 'حساب جديد',
       step: step,
@@ -625,7 +630,7 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
       nextLabel: switch (step) {
         5 when last => _photo == null ? 'ابدأ دون صورة' : 'ابدأ',
         5 => _photo == null ? 'تخطَّ هذه الخطوة' : 'التالي',
-        6 => anyPaper ? 'أرسل الأوراق وابدأ' : 'ابدأ دون توثيق',
+        6 => anyPaper ? 'أرسل للمراجعة وابدأ' : 'تخطي الآن',
         _ => 'التالي',
       },
       onNext: () => _next(sendPapers: anyPaper),
@@ -633,7 +638,7 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
           ? TextButton(
               key: const Key('signup-skip-papers'),
               onPressed: _busy ? null : () => _next(sendPapers: false),
-              child: const Text('ابدأ دون توثيق'))
+              child: const Text('تخطي الآن'))
           : null,
       onBack: step == 1 ? () => deps.auth.signOut() : back,
       child: switch (step) {
@@ -711,9 +716,9 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
                   child: const Text('احذف الصورة')),
           ]),
         _ => Column(children: [
-            const Ask('وثّق حسابك (اختياري)',
-                hint: 'السجل التجاري والبطاقة الضريبية، صورة أو PDF. يمكنك إرسالهما لاحقاً من حسابك.'),
-            PapersPicker(files: _papers, onPick: (k, f) => setState(() => _papers[k] = f)),
+            const Ask('وثّق نشاطك',
+                hint: 'صوّر البطاقة الضريبية والسجل التجاري واكتب رقميهما. حسابك يعمل بدونها، ويمكنك إرسالها لاحقاً من حسابك.'),
+            PapersForm(draft: _papers),
           ]),
       },
     );

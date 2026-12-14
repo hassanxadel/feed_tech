@@ -175,10 +175,13 @@ List<Ad> searchAds(
   int near(Ad a) => myArea.isNotEmpty && a.area == myArea ? 0 : (myGov.isNotEmpty && a.gov == myGov ? 1 : 2);
   int byPrice(Ad a, Ad b) => (a.price ?? 1 << 30).compareTo(b.price ?? 1 << 30);
   int byNew(Ad a, Ad b) => b.publishedAt.compareTo(a.publishedAt);
+  // At the same price a verified seller comes first: one of the benefits the papers screen promises.
+  int byBadge(Ad a, Ad b) => (isVerified(a.sellerId) ? 0 : 1).compareTo(isVerified(b.sellerId) ? 0 : 1);
+  int samePrice(Ad a, Ad b) => byBadge(a, b) != 0 ? byBadge(a, b) : byNew(a, b);
   out.sort((a, b) => switch (f.sort) {
         AdSort.newest => byNew(a, b),
-        AdSort.price => byPrice(a, b) != 0 ? byPrice(a, b) : byNew(a, b),
-        AdSort.near => near(a) != near(b) ? near(a).compareTo(near(b)) : (byPrice(a, b) != 0 ? byPrice(a, b) : byNew(a, b)),
+        AdSort.price => byPrice(a, b) != 0 ? byPrice(a, b) : samePrice(a, b),
+        AdSort.near => near(a) != near(b) ? near(a).compareTo(near(b)) : (byPrice(a, b) != 0 ? byPrice(a, b) : samePrice(a, b)),
       });
   return out;
 }

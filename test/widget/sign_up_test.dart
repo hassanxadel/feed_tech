@@ -111,8 +111,12 @@ void main() {
     await next(t);
     expect(f.profiles.created, isEmpty);
     await next(t); // the photo is optional
+    expect(find.text('وثّق نشاطك'), findsOneWidget);
+    expect(f.profiles.created, isEmpty);
+    await next(t); // and so are the papers: "تخطي الآن"
 
     final b = f.profiles.created.single;
+    expect(f.profiles.submitted, isEmpty);
     expect([b.name, b.company, b.kinds, b.role], ['محمود', 'مصنع النور', ['factory'], 'buy']);
     expect([b.area, b.gov, b.logo], ['السادات', 'المنوفية', null]);
     expect(await Drafts.load('signup'), isNull);
@@ -135,7 +139,8 @@ void main() {
     await typeIn(t, 'place-search', 'السادات');
     await tapKey(t, 'city-المنوفية-السادات');
     await next(t);
-    await next(t);
+    await next(t); // no photo
+    await next(t); // no papers
     final b = f.profiles.created.single;
     expect([b.kinds, b.kind, b.role], [['factory', 'trader'], 'factory', 'both']);
     await messageLeaves(t);

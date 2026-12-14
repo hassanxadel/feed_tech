@@ -81,4 +81,19 @@ void main() {
     expect(f.toJson(withDay: false).containsKey('deliverBy'), isFalse);
     expect(AdFilters.fromJson(const {'sort': 'nonsense'}).sort, AdSort.price);
   });
+
+  test('TC-UNIT-091 at the same price a verified seller comes first, in the price and the near sort', () {
+    final same = [
+      testAd(id: 'plain', price: 25000, age: const Duration(hours: 1)),
+      testAd(id: 'badge', price: 25000, sellerId: 'v', age: const Duration(hours: 3)),
+      testAd(id: 'cheaper', price: 24000, age: const Duration(hours: 2)),
+    ];
+    List<String> order(AdSort sort) => searchAds(same, AdFilters(sort: sort),
+            now: now, productName: name, isVerified: (s) => s == 'v', myArea: '', myGov: '')
+        .map((a) => a.id)
+        .toList();
+    expect(order(AdSort.price), ['cheaper', 'badge', 'plain']); // the price still decides first
+    expect(order(AdSort.near), ['cheaper', 'badge', 'plain']);
+    expect(order(AdSort.newest), ['plain', 'cheaper', 'badge']); // newest ignores the badge
+  });
 }

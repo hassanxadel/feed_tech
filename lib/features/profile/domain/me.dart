@@ -28,10 +28,10 @@ abstract final class Me {
   }
 }
 
-/// Verified businesses (the "موثّق" badge), loaded once per session with the catalogue.
-/// shortcut: a business verified while someone has the app open gets its badge on their screens after
+/// Verified businesses (the "موثّق" badge): your own live from your profile, the others loaded once per session.
+/// shortcut: another business verified while someone has the app open gets its badge on their screens after
 /// their next start; read `users/{uid}.verified` live if that ever matters.
 abstract final class Verified {
   static var ids = <String>{};
-  static bool has(String? uid) => ids.contains(uid);
+  static bool has(String? uid) => uid != null && uid.isNotEmpty && uid == Me.uid ? Me.verified : ids.contains(uid);
 }
