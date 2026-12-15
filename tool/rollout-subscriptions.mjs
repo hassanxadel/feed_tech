@@ -4,6 +4,8 @@
 //   2. every active business with no end date gets one free month (expiresAt = today + 1 month), then pays like
 //      everyone else; demo accounts (isTestData) keep no end date
 //   3. config/subscription, the plan, is created if missing (the owner edits it later in the dashboard)
+//   4. every phone account gets its phoneIndex/{+20…} entry: with codes sent by hand (docs/MANUAL_OTP.md) the rules
+//      refuse a second account for a number listed there (new accounts write their own)
 //
 // Order: run it BEFORE deploying the new firestore.rules (docs/PRODUCTION.md). A signed-in phone picks up the
 // claim at its next token refresh (within the hour), or at once after signing in again.
@@ -88,6 +90,26 @@ export async function seedPlan(db, { apply = false, supportPhone = '', log = con
   return true;
 }
 
+/** Step 4. Returns the phones that get (or would get) their entry. */
+export async function indexPhones(auth, db, { apply = false, log = console.log } = {}) {
+  const all = [];
+  let page;
+  do {
+    page = await auth.listUsers(1000, page?.pageToken);
+    for (const u of page.users) if (PHONE_LOGIN.test(u.email ?? '')) all.push({ phone: `+${u.email.split('@')[0]}`, uid: u.uid });
+  } while (page.pageToken);
+  const refs = all.map((p) => db.doc(`phoneIndex/${p.phone}`));
+  const have = refs.length ? await db.getAll(...refs) : [];
+  const todo = all.filter((_, i) => !have[i].exists);
+  log(`4. phoneIndex: ${todo.length} phone accounts (${all.length - todo.length} already listed).`);
+  for (let i = 0; apply && i < todo.length; i += 400) {
+    const b = db.batch();
+    for (const p of todo.slice(i, i + 400)) b.create(db.doc(`phoneIndex/${p.phone}`), { uid: p.uid, at: FieldValue.serverTimestamp() });
+    await b.commit();
+  }
+  return todo.map((p) => p.phone);
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { connect, fail, flag, opt } = await import('./admin-connect.mjs');
   const support = opt('support') ?? '';
@@ -98,6 +120,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   await verifyPhones(auth, { apply });
   await freeMonth(db, { apply });
   await seedPlan(db, { apply, supportPhone: support ? `+2${support}` : '' });
+  await indexPhones(auth, db, { apply });
   console.log(apply ? '\n✓ Done.\n' : '\nNothing written. Run again with --apply to write it.\n');
   process.exit(0);
 }

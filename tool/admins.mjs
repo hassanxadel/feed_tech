@@ -12,6 +12,8 @@
 //   node admins.mjs disable --email manager@example.com    (enable to undo)
 //   node admins.mjs list
 //   node admins.mjs move-logins      app users (not staff) whose hidden login name has the old ending get the new one
+//   node admins.mjs user-password --phone 01XXXXXXXXX   an app user who forgot the password, while codes are sent by
+//                    hand (docs/MANUAL_OTP.md): a temporary password, signed out everywhere
 //
 // --project <id>  default: the project in lib/firebase_options.dart (production)
 // --emulator      the local emulators (no key needed). Only there: --password <p> sets a known test password and
@@ -164,7 +166,27 @@ switch (cmd) {
     if (failed) process.exit(1);
     break;
   }
+  case 'user-password': {
+    const local = opt('phone') ?? '';
+    if (!/^01[0125]\d{8}$/.test(local)) fail('--phone needs an Egyptian mobile: 11 digits that start with 01.');
+    const email = `20${local.slice(1)}${LOGIN}`;
+    let user;
+    try { user = await auth.getUserByEmail(email); } catch (e) {
+      if (e.code === 'auth/user-not-found') fail(`No app account for ${local}.`);
+      throw e;
+    }
+    // Easy to type on a phone, and accepted by the app's rule (letters and digits, 8 or more).
+    const abc = 'abcdefghijkmnpqrstuvwxyz', digits = '23456789';
+    const password = [...Array(4)].map(() => abc[randomInt(abc.length)]).join('')
+      + [...Array(4)].map(() => digits[randomInt(digits.length)]).join('');
+    await auth.updateUser(user.uid, { password });
+    await auth.revokeRefreshTokens(user.uid);
+    await log('user-password', user.uid, local);
+    console.log(`\n✓ ${local}: temporary password  ${password}\n  Send it on WhatsApp to ${local} only, from FeedTech's number,`
+      + ' and only if the request came from that same number. They change it in the app: الإعدادات ← كلمة السر.\n');
+    break;
+  }
   default:
-    fail('Usage: node admins.mjs create|reset|disable|enable|list|move-logins ... (see the top of tool/admins.mjs)');
+    fail('Usage: node admins.mjs create|reset|disable|enable|list|move-logins|user-password ... (see the top of tool/admins.mjs)');
 }
 process.exit(0);

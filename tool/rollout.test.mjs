@@ -6,7 +6,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { kindsFor, migrateRoles } from './migrate-roles.mjs';
-import { freeMonth, seedPlan, verifyPhones } from './rollout-subscriptions.mjs';
+import { freeMonth, indexPhones, seedPlan, verifyPhones } from './rollout-subscriptions.mjs';
 
 process.env.FIRESTORE_EMULATOR_HOST ??= '127.0.0.1:8085';
 process.env.FIREBASE_AUTH_EMULATOR_HOST ??= '127.0.0.1:9099';
@@ -16,6 +16,7 @@ const db = getFirestore(app), auth = getAuth(app);
 const run = Date.now().toString(36);
 const id = (x) => `${x}_${run}`;
 const quiet = { log: () => {} };
+const phone = `+2010${String(Date.now()).slice(-8)}`;
 
 before(async () => {
   const put = (p, d) => db.doc(p).set(d);
@@ -30,7 +31,7 @@ before(async () => {
   await put(`accounts/${id('paid')}`, acc(Timestamp.fromDate(new Date('2027-03-01'))));
   await put(`accounts/${id('older')}`, acc(null, 'pending'));
   await db.doc('config/subscription').delete();
-  await auth.createUser({ uid: id('phone'), email: `2010${String(Date.now()).slice(-8)}@phone.feedtech.invalid` });
+  await auth.createUser({ uid: id('phone'), email: `${phone.slice(1)}@phone.feedtech.invalid` });
   await auth.setCustomUserClaims(id('phone'), { keep: 1 });
   await auth.createUser({ uid: id('staff'), email: `staff_${run}@example.com` });
 });
@@ -39,6 +40,7 @@ after(async () => {
     for (const d of (await db.collection(c).get()).docs) if (d.id.includes(run)) await d.ref.delete();
   }
   await db.doc('config/subscription').delete();
+  await db.doc(`phoneIndex/${phone}`).delete();
   await auth.deleteUsers([id('phone'), id('staff')]);
 });
 
@@ -63,7 +65,7 @@ test('migrate-roles adds kinds once, keeps kind and role, and a second run chang
   assert.deepEqual(mine(await migrateRoles(db, { apply: true, ...quiet })), []);
 });
 
-test('the rollout: claims for phone accounts, one free month for active ones, the plan; twice changes nothing', async () => {
+test('the rollout: claims for phone accounts, one free month for active ones, the plan, phoneIndex; twice changes nothing', async () => {
   const now = new Date('2026-12-10T10:00:00Z');
   const phones = await verifyPhones(auth, { apply: true, ...quiet });
   assert.ok(phones.includes(id('phone')) && !phones.includes(id('staff')));
@@ -82,4 +84,8 @@ test('the rollout: claims for phone accounts, one free month for active ones, th
   assert.deepEqual([plan.price, plan.currency, plan.months, plan.supportPhone], [1800, 'EGP', 1, '+201000000000']);
   assert.equal(plan.features.length, 8);
   assert.equal(await seedPlan(db, { apply: true, ...quiet }), false);
+
+  assert.ok((await indexPhones(auth, db, { apply: true, ...quiet })).includes(phone));
+  assert.equal((await db.doc(`phoneIndex/${phone}`).get()).get('uid'), id('phone'));
+  assert.ok(!(await indexPhones(auth, db, { apply: true, ...quiet })).includes(phone));
 });
