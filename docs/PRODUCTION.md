@@ -18,7 +18,7 @@ The project is on Firebase's free Spark plan. It has no Cloud Functions and no C
 | Notifications | The phone that makes a change writes the other side's notification; the security rules check it. Each phone writes its own reminders. They show in the app, and on the phone while the app still runs in the background | Cloud Functions write them and push them to closed apps too |
 | Photos | In Firestore, at most 220 KB each and 40 per account | The same, or moved to Storage |
 | Verification papers | Photos shrunk on the phone and stored in Firestore (one page per document, at most 900 KB; [ADMIN.md](ADMIN.md), "Verification"); reviewed in the dashboard | The same, or `FeatureFlags.papersInStorage` moves new uploads to Storage |
-| Account activation | Staff activate each new business in طلبات التفعيل ([ADMIN.md](ADMIN.md)). An account past its end is blocked at once by the rules, and marked expired when the dashboard opens | The nightly `expireAccounts` function marks them, and `onAccountActivated` pushes "account activated" to closed phones |
+| Account activation | Staff activate each new business in تفعيل الحسابات ([ADMIN.md](ADMIN.md)), after a sign-up code sent by hand ([MANUAL_OTP.md](MANUAL_OTP.md)). An account past its end is blocked at once by the rules, and marked expired when the dashboard opens | The nightly `expireAccounts` function marks them, and `onAccountActivated` pushes "account activated" to closed phones |
 | Subscriptions | `FeatureFlags.subscriptions` is off | Recorded in the dashboard only; the app never mentions them |
 | Staff accounts | `FeatureFlags.staffFunctions` is off: use `tool/admins.mjs` ([ADMIN.md](ADMIN.md)) | Managed in the dashboard |
 
@@ -150,6 +150,10 @@ New accounts prove their phone with a WhatsApp code and pay 1,800 EGP a month (A
 monthly subscription"). The backend that sends the codes and messages is in `backend/`. Go live in this order; each
 script lists what it would do first and writes only with `--apply`.
 
+**Now, on Spark, without the backend:** staff send the codes by hand ([MANUAL_OTP.md](MANUAL_OTP.md),
+`OTP_PROVIDER=manual`, the default). Then skip step 1 and the backend parts of steps 6 and 7, and do MANUAL_OTP.md's
+"One-time setup" with steps 3 to 5 (step 4 also lists every existing number in `phoneIndex`).
+
 1. **Backend, Meta and the daily job:** `backend/README.md`, steps 1 to 5. Keep `WHATSAPP_ALLOWED_TO` = your test
    numbers until step 7.
 2. **The header image:** it is `web/wa/plan.png`, published with the web app in step 5
@@ -163,7 +167,8 @@ script lists what it would do first and writes only with `--apply`.
    ```
 4. **Existing businesses and the plan:** the `phoneVerified` claim for every phone account (the new rules require it
    for profile changes), **one free month** for every active business (then it pays like everyone else; demo accounts
-   keep no end), and the plan document `config/subscription`, with your customer-service WhatsApp number:
+   keep no end), the plan document `config/subscription`, with your customer-service WhatsApp number, and a
+   `phoneIndex` entry for every phone account (no second account for a number):
    ```
    node rollout-subscriptions.mjs
    node rollout-subscriptions.mjs --apply --support 01XXXXXXXXX
@@ -173,7 +178,7 @@ script lists what it would do first and writes only with `--apply`.
    ```
    cd ..
    flutter build web --release --pwa-strategy=none
-   flutter build web --release --pwa-strategy=none -t lib/admin/main.dart -o build/admin
+   flutter build web --release --pwa-strategy=none -t lib/admin/main.dart -o build/admin --dart-define=VAPID_KEY=<key>
    firebase deploy --only hosting,firestore:rules --project feedtech-prod
    ```
 6. **Test with your own numbers** (the test number of step 1 sends only to them): sign up on the web app and on a phone,
@@ -184,6 +189,7 @@ script lists what it would do first and writes only with `--apply`.
    and redeploy. Then publish the phone builds (section 6); they need no extra settings. Old app builds can still
    sign in, but cannot sign up any more.
 
-Flags, for local runs only (`--dart-define=NAME=false`): `OTP_ENABLED` (sign-up without a WhatsApp code; the rules then
+`OTP_PROVIDER=cloudApi` (`--dart-define`) switches the apps from codes sent by hand to the backend (MANUAL_OTP.md,
+"Switching"). Flags, for local runs only (`--dart-define=NAME=false`): `OTP_ENABLED` (sign-up without a WhatsApp code; the rules then
 refuse the profile, so only with the emulators' stand-in), `PAYMENT_GATE_ENABLED` (hides the plan and InstaPay on the
 web app), `BACKEND_URL` (default `https://feedtech-api.netlify.app`).

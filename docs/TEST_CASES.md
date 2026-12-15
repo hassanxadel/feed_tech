@@ -23,7 +23,7 @@ when they differ: **a new, renamed or removed test is changed here too.**
 | Photos | 3 |  |  | 3 |
 | Admin dashboard | 11 |  |  | 11 |
 | Account activation | 5 | 5 |  | 10 |
-| Accounts: sign up, sign in, sign out |  | 11 | 4 | 15 |
+| Accounts: sign up, sign in, sign out |  | 14 | 4 | 18 |
 | Request form |  | 7 | 1 | 8 |
 | Ad form |  | 6 | 1 | 7 |
 | Ad card |  | 3 |  | 3 |
@@ -31,7 +31,7 @@ when they differ: **a new, renamed or removed test is changed here too.**
 | Empty and error states |  | 4 |  | 4 |
 | Today's prices |  | 2 |  | 2 |
 | Contact buttons |  | 7 |  | 7 |
-| **All** | **91** | **59** | **13** | **163** |
+| **All** | **91** | **62** | **13** | **166** |
 
 - **Unit** tests check one rule or calculation, without a screen.
 - **Widget** tests use one real screen with stand-ins for the server and the phone.
@@ -942,14 +942,14 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Expected result:** "اختر المنتج أولاً"; nothing is published
 - **Test:** `test/widget/login_and_forms_test.dart`, "TC-WIDGET-005 product ad: the first step asks for a product before moving on"
 
-### TC-WIDGET-006: sign-up: phone, the WhatsApp code, then a checked password
+### TC-WIDGET-006: sign-up through the backend: phone, the WhatsApp code, then a checked password
 
 - **Type / feature:** Widget / Accounts: sign up, sign in, sign out
 - **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
 - **Steps:** Ask for a code with a short number, then a number in Arabic digits; paste a message with the code; choose a weak password, then two different ones, then the same twice
 - **Test data:** 0101; ٠١٠١٢٣٤٥٦٧٨; "الكود ١٢٣٤٥٦ صالح"; feedtech; feed1234 / feed1235; feed1234 twice
 - **Expected result:** No code for the short number. The code goes to +201012345678, resend waits 60 seconds, the pasted code is confirmed by itself at the 6th digit, each password mistake is explained, then one account is made
-- **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-006 sign-up: phone, the WhatsApp code, then a checked password"
+- **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-006 sign-up through the backend: phone, the WhatsApp code, then a checked password"
 
 ### TC-WIDGET-007: a number that already has an account says so
 
@@ -987,14 +987,14 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Expected result:** "الكود غير صحيح. باقية لك محاولتان."; then the expired message; after 60 seconds "أعد إرسال الكود" sends a new one
 - **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-049 a wrong code says how many tries are left; the timer allows a new code after 60 s"
 
-### TC-WIDGET-050: forgot password: the code, then a new password, then signed in
+### TC-WIDGET-050: forgot password through the backend: the code, a new password, then signed in
 
 - **Type / feature:** Widget / Accounts: sign up, sign in, sign out
 - **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
 - **Steps:** From "نسيت كلمة السر": the number, the code, a new password twice
 - **Test data:** 01012345678, 123456, new12345
 - **Expected result:** The code is asked for a reset, the password is changed with the confirmation token, and the business is signed in with it
-- **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-050 forgot password: the code, then a new password, then signed in"
+- **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-050 forgot password through the backend: the code, a new password, then signed in"
 
 ### TC-WIDGET-051: a factory owner who also trades picks both and can buy and sell
 
@@ -1429,26 +1429,61 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
   scrolled) and disappears as soon as the form changes; nothing is sent
 - **Test:** `test/widget/verification_test.dart`, "TC-WIDGET-059 what is missing shows above the send button and goes once the form changes"
 
+### TC-WIDGET-060: sign-up with a code sent by hand: asked, its live status, a wrong try, then the password
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** Codes sent by hand (docs/MANUAL_OTP.md); stand-ins for the server
+- **Steps:** Type the number and tap "اطلب كود التفعيل"; staff mark the code sent; type a wrong code, then the right one;
+  the password twice
+- **Test data:** 01012345678, 111111, 482913, feed1234
+- **Expected result:** The button says "اطلب كود التفعيل"; the hint says the code comes on WhatsApp from FeedTech's
+  number within minutes and is good for 30 minutes; a new request waits 2 minutes; the status changes by itself from
+  "وصل طلبك إلى فريق فيد تك…" to "أرسلنا لك الكود على واتساب. اكتبه هنا."; the wrong code leaves 4 tries; the
+  password is added to the request's account
+- **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-060 sign-up with a code sent by hand: asked, its live status, a wrong try, then the password"
+
+### TC-WIDGET-061: a request too soon or past the day's 5, or a code not sent yet, says so
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** Codes sent by hand; stand-ins for the server
+- **Steps:** Ask while the 2 minutes run, then once more after the day's 5 requests
+- **Test data:** 01012345678; wait 90 s; 60 minutes until tomorrow
+- **Expected result:** "انتظر 90 ثانية ثم اطلب الكود مرة أخرى."; "طلبت الكود مرات كثيرة. حاول مرة أخرى بعد 60 دقيقة."; no
+  request is made. A try before staff made the code says "لم يُرسل الكود بعد…"
+- **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-061 a request too soon or past the day's 5, or a code not sent yet, says so"
+
+### TC-WIDGET-062: forgot password with codes sent by hand: WhatsApp to customer service
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** Codes sent by hand; the plan has a customer-service number
+- **Steps:** Type the phone number on the sign-in screen and tap "نسيت كلمة السر؟"
+- **Test data:** 01012345678; customer service 01099998888
+- **Expected result:** WhatsApp opens to 201099998888 with "نسيت كلمة السر لحسابي في فيد تك برقم 01012345678"; no code
+  is asked (staff reset it: `node admins.mjs user-password`)
+- **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-062 forgot password with codes sent by hand: WhatsApp to customer service"
+
 ## Integration tests
 
 Before each integration test nobody is signed in and the app has no drafts; the photo picker returns a generated picture.
 
-### TC-INT-001: a new business: phone, WhatsApp code, password, several kinds, waits for activation, signs in again
+### TC-INT-001: a new business: phone, a code sent by hand on WhatsApp, password, several kinds, waits for activation, signs in again
 
 - **Type / feature:** Integration / Accounts: sign up, sign in, sign out
-- **Preconditions:** Signed out; the phone number has no account. On the emulators the backend's part is played by
-  `EmulatorBackend` (integration_test/support/harness.dart): the code is always 123456
+- **Preconditions:** Signed out; the phone number has no account. Codes are sent by hand (docs/MANUAL_OTP.md); staff's
+  part ("ولّد الكود وافتح واتساب", then "اتبعت") is played by `staffSendsCode` (integration_test/support/harness.dart),
+  which writes the code 123456 as the dashboard does
 - **Steps:**
   1. Open the app and tap "أنشئ حساباً جديداً"
-  2. Type a phone number, then the code, then the password twice
+  2. Type a phone number and tap "اطلب كود التفعيل"; staff send the code; type a wrong code, then the right one, then
+     the password twice
   3. Answer: name, factory owner and trader, company, city, photo from the gallery
   4. Finish without papers
   5. On the waiting screen, tap "تسجيل الخروج", then sign in again
   6. Staff activate the account
   7. Sign out and sign in again with the same phone and password
-- **Test data:** A random Egyptian mobile number, code 123456, password feed1234, السادات (المنوفية), a generated photo
-- **Expected result:** Before activation only "فعّل حسابك" shows, also after signing out and in again, and the account is pending. The database holds the profile with every answer (kinds factory and trader, role both), the photo and the phone number (in the private part). After activation the home screen opens by itself. Signing in opens the same account.
-- **Test:** `integration_test/flows/auth_flows.dart`, "TC-INT-001 a new business: phone, WhatsApp code, password, several kinds, waits for activation, signs in again"
+- **Test data:** A random Egyptian mobile number, wrong code 000000, code 123456, password feed1234, السادات (المنوفية), a generated photo
+- **Expected result:** The request is made while signed in anonymously and its status changes by itself to "أرسلنا لك الكود على واتساب. اكتبه هنا." once staff send it. The wrong code leaves 4 tries. The password goes on the same account, which then has phoneVerifications and phoneIndex for its number, and the code is used up. Before activation only "فعّل حسابك" shows, also after signing out and in again, and the account is pending. The database holds the profile with every answer (kinds factory and trader, role both), the photo and the phone number (in the private part). After activation the home screen opens by itself. Signing in opens the same account.
+- **Test:** `integration_test/flows/auth_flows.dart`, "TC-INT-001 a new business: phone, a code sent by hand on WhatsApp, password, several kinds, waits for activation, signs in again"
 
 ### TC-INT-002: a buyer posts a request through every step and matching sellers are told
 
@@ -1569,16 +1604,17 @@ Before each integration test nobody is signed in and the app has no drafts; the 
 - **Expected result:** After the PIN sign-in the app asks once for a stronger password; the new one opens the account, without asking again.
 - **Test:** `integration_test/flows/auth_flows.dart`, "TC-INT-011 an account from before passwords signs in with its PIN and is offered a stronger password once"
 
-### TC-INT-012: a forgotten password: the WhatsApp code, a new password, and straight in
+### TC-INT-012: a forgotten password through the backend: the WhatsApp code, a new password, and straight in
 
 - **Type / feature:** Integration / Accounts: sign up, sign in, sign out
-- **Preconditions:** An active supplier; signed out
+- **Preconditions:** An active supplier; signed out; codes through the backend (`OTP_PROVIDER=cloudApi`; with codes
+  sent by hand, customer service resets passwords: TC-WIDGET-062)
 - **Steps:**
   1. Tap "نسيت كلمة السر؟"
   2. Type the phone number, then the code, then a new password twice
 - **Test data:** Code 123456, password new12345
 - **Expected result:** The home screen opens on the same account.
-- **Test:** `integration_test/flows/auth_flows.dart`, "TC-INT-012 a forgotten password: the WhatsApp code, a new password, and straight in"
+- **Test:** `integration_test/flows/auth_flows.dart`, "TC-INT-012 a forgotten password through the backend: the WhatsApp code, a new password, and straight in"
 
 ### TC-INT-013: papers with a large photo: under review, refused with a reason, sent again, approved, and the badge everywhere
 

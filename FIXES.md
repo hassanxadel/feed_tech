@@ -2,6 +2,50 @@
 
 Each entry: the issue, why it mattered, and what changed. Newest work first.
 
+## Sign-up codes sent by hand on WhatsApp, and staff phone pushes (15 Dec 2026)
+
+docs/MANUAL_OTP.md describes the feature. Related problems found on the way and fixed:
+
+**1. Without the backend, the dashboard could not activate, renew or reject an account.**
+Why: these decisions were written only by the backend (Admin SDK), which is not live on Spark. Change: with
+`OTP_PROVIDER=manual` the dashboard writes the same records itself (`staffDecide` → `_decideHere` in
+`lib/admin/data.dart`, mirroring `backend/src/admin.mjs`), and the rules accept them: a manager may record the payment
+of an activation or renewal it logs, and the in-app notice "renewed" (with its end date) like "activated". The toast
+reminds staff to tell the business on WhatsApp, since nothing sends it.
+
+**2. A new account had no pending `accounts` record and asked the backend for a welcome message.**
+Why: the backend made both when it created the account. Change: in manual mode the profile batch writes the pending
+record (the rules require the phone proof) and the welcome call is skipped.
+
+**3. The phone apps promised "أرسلنا لك تفاصيل التفعيل على واتساب".**
+Why: the text assumed the backend's welcome message. Change: in manual mode they ask the business to contact FeedTech
+on WhatsApp, still without a word about paying (the store rule TC-WIDGET-046 checks).
+
+**4. "نسيت كلمة السر" needed the backend, and the support number could not be read before signing in.**
+Why: password resets went through the backend's WhatsApp code, and `config` was readable only when signed in.
+Change: in manual mode it opens a WhatsApp chat with customer service, whose number is in the public plan
+(`config/subscription` is readable by anyone: it holds only the price and contact details); staff reset with
+`node admins.mjs user-password --phone 01…`.
+
+**5. Numbers that already have an account would not be refused.**
+Why: `phoneIndex` is new and only new profiles write it. Change: step 4 of `tool/rollout-subscriptions.mjs` lists
+every existing phone account (tested in `tool/rollout.test.mjs`).
+
+**6. Two dashboard pages would have had the same name.**
+Why: the account activation page was already called "طلبات التفعيل", the name the new code requests page needs.
+Change: activation is now "تفعيل الحسابات" in the menu, the page and the docs.
+
+**7. The sign-up screen kept listening to its request after the code was accepted.**
+Why: the live status was only stopped when the screen closed, which happens after the profile questions. Change: it
+stops as soon as the code is accepted. (The Firestore emulator showed it: deleting the watched request in the test
+cleanup failed with an error 500.)
+
+**8. Going back from the password step and asking again could never succeed.**
+Why: the rules let `phoneVerifications/{uid}` be created but not replaced, so after a first proof every later right
+code was refused, and the app, which cannot read the code, called it wrong. Found on the Android emulator. Change: the
+same proof (a saved try with a valid, unused code for that phone) may now replace the record, for the same number or
+another; tested in `tool/rules.test.mjs`.
+
 ## Verification papers on the free plan (14 Dec 2026)
 
 ### Problems found and fixed

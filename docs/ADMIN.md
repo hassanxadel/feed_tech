@@ -17,7 +17,8 @@ unit-tested in `test/unit/admin_stats_test.dart`. Rules: `firestore.rules`, `sto
 |---|---|---|
 | Overview, subscribers, accounts, export | ✓ | ✓ |
 | Verify, refuse, remove verification | ✓ | ✓ |
-| Activate or extend an account (طلبات التفعيل), staff note | ✓ | ✓ |
+| Send sign-up codes by hand (طلبات التفعيل, [MANUAL_OTP.md](MANUAL_OTP.md)) | ✓ | ✓ |
+| Activate or extend an account (تفعيل الحسابات), staff note | ✓ | ✓ |
 | Record or cancel a subscription | ✓ | |
 | Suspend, refuse or reactivate an account | ✓ | |
 | Change the monthly fee (الإعدادات) | ✓ | |
@@ -29,7 +30,8 @@ The role is a **custom claim** on the sign-in account (`role: owner` or `role: m
 `admins/{uid}`, so a disabled account loses access at once. Every change a staff member makes is written together
 with its `activity` entry; the rules refuse the change without it, and nobody can edit or delete the log.
 
-There is no sign-up page. Sessions end when the browser window closes, or after 30 minutes without activity.
+There is no sign-up page. Sessions end when the browser window closes, or after 30 minutes without activity. The
+dashboard installed on a staff phone ("Add to Home screen", for the sign-up code pushes) stays signed in.
 
 ## 1. What works on the free (Spark) plan, and what needs Blaze
 Works now: the dashboard, sign-in, all numbers, the accounts, verification papers and the "موثّق" badge (the papers
@@ -100,9 +102,12 @@ to its domains, then build with `--dart-define=RECAPTCHA_KEY=<site key>` (step 6
 
 ## 6. Build and deploy the dashboard
 ```
-flutter build web --release --pwa-strategy=none -t lib/admin/main.dart -o build/admin
+flutter build web --release --pwa-strategy=none -t lib/admin/main.dart -o build/admin --dart-define=VAPID_KEY=<key>
 firebase deploy --only hosting:admin,firestore:rules,firestore:indexes --project feedtech-prod
 ```
+`VAPID_KEY`: the public Web Push key (Firebase console → Project settings → Cloud Messaging → Web Push certificates),
+for the staff phone pushes of [MANUAL_OTP.md](MANUAL_OTP.md). The admin site serves `web/admin-manifest.json` as its
+manifest (a rewrite in `firebase.json`), so it installs as "إدارة فيد تك".
 The customer app is the `app` target (`firebase deploy --only hosting:app`). Both targets are in `.firebaserc`.
 After moving to Blaze, deploy `storage,functions` too and repeat step 2.3 ([PRODUCTION.md](PRODUCTION.md), "Running on Spark").
 
@@ -177,12 +182,17 @@ the pages of long-verified businesses (the badge and the numbers stay).
 A business proves its phone with a WhatsApp code, chooses a password, fills in its profile, then waits until it pays
 the monthly subscription (1,800 EGP, `config/subscription`) and staff activate it.
 
+**Until the backend is live (codes sent by hand, [MANUAL_OTP.md](MANUAL_OTP.md)):** there is no welcome message and
+no WhatsApp from the dashboard. Steps 3 and 4 below save the decision in the app (the business sees it and gets the
+in-app notice) and the toast reminds you to tell the business on WhatsApp yourself. Step 5's daily job does not run;
+the rules still block an ended account at its end time.
+
 1. Right after sign-up the backend sends the WhatsApp welcome: the plan, the price, the InstaPay link and handle
    (texts: `backend/templates.md`). The app shows **فعّل حسابك**. On the web app (feedtech-prod.web.app) it also shows
    the plan, the InstaPay button and **دفعت**; the phone apps only say that the details came on WhatsApp, because
    Google Play and the App Store do not allow pointing to a payment outside them.
 2. The business pays by InstaPay and sends the transfer screenshot on WhatsApp (and on the web may press **دفعت**).
-3. The dashboard's **طلبات التفعيل** opens on **في انتظار الدفع**: name, business, phone, kinds, sign-up date and the
+3. The dashboard's **تفعيل الحسابات** opens on **في انتظار الدفع**: name, business, phone, kinds, sign-up date and the
    **دفعت** flag, those who pressed it first. **تفعيل** makes the account active for one month from now, records a
    payment at the current price, logs it, and tells the business in the app and on WhatsApp ("حسابك اتفعّل، الاشتراك
    سارٍ حتى …"). **رفض** asks for a reason (log only) and sends a polite WhatsApp message with the support number.
