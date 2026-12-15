@@ -1,6 +1,8 @@
 // Reads and writes of the admin dashboard. Every change to a business, a subscription or a setting is
 // written in one batch with its activity entry: firestore.rules refuse the change without it.
 
+import 'dart:math';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -14,6 +16,8 @@ import 'package:feedtech/features/notifications/data/notify.dart';
 import 'package:feedtech/features/profile/domain/business.dart' show PapersStatus, AuthFailure;
 import 'package:feedtech/core/constants/app_constants.dart';
 import 'package:feedtech/core/data/backend.dart';
+import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/core/env/feature_flags.dart';
 import 'package:feedtech/core/constants/egypt_places.dart';
 import 'package:feedtech/core/utils/phone.dart';
 
@@ -220,6 +224,111 @@ Future<void> sweepExpired() async {
   }
 }
 
+// ── Sign-up codes sent by hand (docs/MANUAL_OTP.md) ─────────────────────────
+
+/// How long a code stays good (firestore.rules accept 25 to 35 minutes).
+const otpValidity = Duration(minutes: 30);
+
+/// A request for a sign-up code (otpRequests/{id}), asked from the app while signed in anonymously.
+class OtpReq {
+  OtpReq(this.id, Json d)
+      : phone = (d['phone'] ?? '') as String,
+        status = (d['status'] as String?) ?? 'pending',
+        createdAt = timeOrNull(d['createdAt']),
+        expiresAt = timeOrNull(d['expiresAt']),
+        sentAt = timeOrNull(d['sentAt']);
+  final String id, phone, status;
+  final DateTime? createdAt, expiresAt, sentAt;
+
+  /// Its code was made and has run out, or nobody made one within a day.
+  bool get late =>
+      (expiresAt != null && !expiresAt!.isAfter(DateTime.now())) ||
+      (expiresAt == null && createdAt != null && DateTime.now().difference(createdAt!) > const Duration(days: 1));
+
+  /// Still waiting for staff or for the business: no code yet, or a code not yet used and still good.
+  bool get open => const ['pending', 'emailed', 'coded', 'sent'].contains(status) && !late;
+
+  /// Waiting for staff: nobody has sent its code yet.
+  bool get waiting => open && status != 'sent';
+  String get shown => open ? status : (status == 'verified' || status == 'replaced' ? status : 'expired');
+}
+
+const otpStatusNames = {
+  'pending': 'جديد',
+  'emailed': 'الكود جاهز (بالبريد)',
+  'coded': 'الكود جاهز',
+  'sent': 'اتبعت',
+  'verified': 'تم التفعيل',
+  'replaced': 'طلب أحدث',
+  'expired': 'انتهى',
+};
+
+/// The newest requests first: the page and the badge. shortcut: the newest 300 only; "تنظيف" keeps it short.
+Stream<List<OtpReq>> watchOtpRequests() => db
+    .collection('otpRequests')
+    .orderBy('createdAt', descending: true)
+    .limit(300)
+    .snapshots()
+    .map((q) => [for (final d in q.docs) OtpReq(d.id, d.data())]);
+
+Stream<OtpReq?> watchOtpRequest(String id) =>
+    db.doc('otpRequests/$id').snapshots().map((d) => d.exists ? OtpReq(id, d.data()!) : null);
+
+/// 6 digits from the browser's cryptographic random source (crypto.getRandomValues).
+String newOtpCode() {
+  final r = Random.secure();
+  return [for (var i = 0; i < 6; i++) r.nextInt(10)].join();
+}
+
+/// The message staff send on WhatsApp.
+String otpMessage(String code) =>
+    'كود تفعيل حسابك في فيد تك هو: $code. صالح لمدة ${otpValidity.inMinutes} دقيقة. متشاركهوش مع أي حد.';
+
+/// The request's code: the one already made while it is still good and unused, otherwise a new one, in one
+/// transaction (two staff members, or the Apps Script, never make two). A new code starts the tries again.
+Future<String> codeFor(OtpReq r) => db.runTransaction((t) async {
+      final ref = db.doc('otpSecrets/${r.id}');
+      final s = (await t.get(ref)).data();
+      final ends = timeOrNull(s?['expiresAt']);
+      if (s != null && s['used'] != true && ends != null && ends.isAfter(DateTime.now())) return s['code'] as String;
+      final code = newOtpCode();
+      final until = Timestamp.fromDate(DateTime.now().add(otpValidity));
+      t.set(ref, {
+        'code': code,
+        'phone': r.phone,
+        'expiresAt': until,
+        'attempts': 0,
+        'used': false,
+        'by': Staff.me.uid,
+        'at': FieldValue.serverTimestamp(),
+      });
+      t.delete(db.doc('otpAttempts/${r.id}'));
+      t.update(db.doc('otpRequests/${r.id}'), {'status': 'coded', 'expiresAt': until, 'codeAt': FieldValue.serverTimestamp()});
+      return code;
+    });
+
+/// "اتبعت": the code went out on WhatsApp; the business sees it in the app at once.
+Future<void> markOtpSent(String id) =>
+    db.doc('otpRequests/$id').update({'status': 'sent', 'sentAt': FieldValue.serverTimestamp()});
+
+/// "تنظيف": requests that ended more than a day ago, with their codes and tries. Returns how many.
+Future<int> cleanUpOtp() async {
+  final dayAgo = DateTime.now().subtract(const Duration(days: 1));
+  final old = await db.collection('otpRequests').where('createdAt', isLessThan: Timestamp.fromDate(dayAgo)).get();
+  final done = [for (final d in old.docs) if (!OtpReq(d.id, d.data()).open) d.id];
+  for (var i = 0; i < done.length; i += 150) {
+    final b = db.batch();
+    for (final id in done.skip(i).take(150)) {
+      b
+        ..delete(db.doc('otpRequests/$id'))
+        ..delete(db.doc('otpSecrets/$id'))
+        ..delete(db.doc('otpAttempts/$id'));
+    }
+    await b.commit();
+  }
+  return done.length;
+}
+
 // ── Businesses ──────────────────────────────────────────────────────────────
 
 String company(Json u) => ((u['company'] ?? '') as String).isEmpty ? 'بدون اسم' : u['company'] as String;
@@ -261,6 +370,7 @@ Future<void> decidePapers(String uid, String name, {required String action, Stri
       target: uid,
       figures: {if (!approve) 'reason': reason.trim()});
   await b.commit();
+  if (!AppEnv.usesBackend) return; // codes sent by hand: no backend, staff write on WhatsApp themselves
   // And on WhatsApp, through the backend (backend/src/admin.mjs). Extra: the decision is saved either way.
   try {
     final token = await FirebaseAuth.instance.currentUser!.getIdToken();
@@ -367,9 +477,70 @@ Future<void> saveFee(int from, int to) {
 /// the backend (backend/src/admin.mjs): it checks the staff role, records the payment and the log, and tells the
 /// business in the app and on WhatsApp. False when the decision was saved but the WhatsApp message failed.
 Future<bool> staffDecide(String action, String uid, {String reason = ''}) async {
+  if (!AppEnv.usesBackend) {
+    await _decideHere(action, uid, reason);
+    return false; // no WhatsApp message: staff send it themselves
+  }
   final token = await FirebaseAuth.instance.currentUser!.getIdToken();
   final r = await Backend().post('/admin/$action', {'uid': uid, if (reason.isNotEmpty) 'reason': reason}, idToken: token);
   return r['whatsapp'] != 'failed';
+}
+
+/// Without the backend (codes sent by hand, docs/MANUAL_OTP.md): the same decision as backend/src/admin.mjs, in one
+/// transaction that firestore.rules check: the log entry, the account, the payment record and the in-app notice.
+Future<void> _decideHere(String action, String uid, String reason) async {
+  const from = {'activate': ['pending', 'rejected', 'expired'], 'renew': ['active', 'expired'], 'reject': ['pending', 'expired']};
+  const logged = {'activate': 'activate', 'renew': 'extend', 'reject': 'refuse'};
+  final plan = (await db.doc('config/subscription').get()).data() ?? const <String, Object?>{};
+  final months = (plan['months'] as num?)?.toInt() ?? 1, price = (plan['price'] as num?)?.toInt() ?? 0;
+  if (action != 'reject' && price <= 0) throw const AuthFailure('not-configured');
+  final phone = ((await db.doc('users/$uid/private/contact').get()).data()?['phone'] ?? '') as String;
+  final accRef = db.doc('accounts/$uid'), userRef = db.doc('users/$uid'), log = db.collection('activity').doc();
+  final s = Staff.me, now = FieldValue.serverTimestamp();
+  try {
+    await db.runTransaction((t) async {
+      final acc = await t.get(accRef), user = await t.get(userRef);
+      if (!user.exists) throw const AuthFailure('no-profile');
+      final a = AccountRec(uid, acc.data() ?? const {});
+      if (!from[action]!.contains(a.shown)) throw const AuthFailure('wrong-status');
+      final u = user.data()!, name = company(u);
+      final entry = {'by': s.uid, 'byName': s.name, 'role': s.role, 'kind': 'activation', 'action': logged[action],
+          'target': uid, 'targetName': name, 'at': now};
+      if (action == 'reject') {
+        t.set(log, {...entry, if (reason.trim().isNotEmpty) 'reason': reason.trim()});
+        t.set(accRef, {'accountStatus': 'rejected', 'statusUpdatedAt': now, 'adminLog': log.id}, SetOptions(merge: true));
+        return;
+      }
+      // Renewing a running subscription adds to its end; anything else starts today.
+      final start = action == 'renew' ? a.renewFrom : DateTime.now();
+      final until = Timestamp.fromDate(plusMonths(start, months));
+      t.set(log, {...entry, 'until': until, 'amount': price * months});
+      t.set(
+          accRef,
+          {
+            'accountStatus': 'active',
+            'activatedAt': action == 'renew' && a.activatedAt != null ? Timestamp.fromDate(a.activatedAt!) : now,
+            'activatedBy': s.uid,
+            'expiresAt': until,
+            'statusUpdatedAt': now,
+            'adminLog': log.id,
+          },
+          SetOptions(merge: true));
+      t.set(db.collection('subscriptions').doc(), {
+        'uid': uid, 'company': name, 'name': (u['name'] ?? '') as String, 'phone': phone, 'gov': govName(u),
+        'months': months, 'start': Timestamp.fromDate(start), 'end': until, 'monthly': price, 'amount': price * months,
+        'cancelled': false, 'createdBy': s.uid, 'createdAt': now, 'adminLog': log.id,
+      });
+      if (FeatureFlags.appNotifies) {
+        t.set(db.doc('notifications/${uid}_${log.id}'), {
+          'to': uid, 'from': s.uid, 'type': action == 'renew' ? 'renewed' : 'activated', 'kind': 'account',
+          'target': uid, 'until': until, 'read': false, 'at': now,
+        });
+      }
+    });
+  } on FirebaseException catch (e) {
+    throw AuthFailure(e.code == 'permission-denied' ? 'not-staff' : e.code);
+  }
 }
 
 /// The backend's refusals in staff words (lib/core/data/backend.dart throws them with their code).

@@ -17,7 +17,7 @@
     {
       "target": "app",
       "public": "build/web",
-      "ignore": ["firebase.json", "**/.*"],
+      "ignore": ["firebase.json", "**/.*", "admin-manifest.json"],
       "rewrites": [{ "source": "**", "destination": "/index.html" }],
       "headers": [
         {
@@ -29,8 +29,11 @@
     {
       "target": "admin",
       "public": "build/admin",
-      "ignore": ["firebase.json", "**/.*", "banners/**", "privacy.html", "terms.html", "legal.css", "firebase-messaging-sw.js"],
-      "rewrites": [{ "source": "**", "destination": "/index.html" }],
+      "ignore": ["firebase.json", "**/.*", "banners/**", "privacy.html", "terms.html", "legal.css", "manifest.json"],
+      "rewrites": [
+        { "source": "/manifest.json", "destination": "/admin-manifest.json" },
+        { "source": "**", "destination": "/index.html" }
+      ],
       "headers": [
         {
           "source": "**",

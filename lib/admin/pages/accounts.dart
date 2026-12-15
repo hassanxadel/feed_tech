@@ -1,7 +1,8 @@
-// طلبات التفعيل: businesses waiting to pay ("في انتظار الدفع", those who pressed "دفعت" first), and every account by
+// تفعيل الحسابات: businesses waiting to pay ("في انتظار الدفع", those who pressed "دفعت" first), and every account by
 // its state: active, ending within 7 days (whom to remind), expired, suspended, refused. Activate, renew (+1 month)
 // and reject go through the backend (backend/src/admin.mjs), which records the payment and sends the WhatsApp
-// message; the owner still suspends and reactivates here, and anyone keeps a staff note.
+// message; with codes sent by hand there is no backend, so they are written here (staffDecide) and staff send the
+// WhatsApp message themselves. The owner still suspends and reactivates here, and anyone keeps a staff note.
 
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -10,6 +11,7 @@ import 'package:feedtech/admin/data.dart';
 import 'package:feedtech/admin/stats.dart';
 import 'package:feedtech/admin/ui.dart';
 import 'package:feedtech/core/constants/egypt_places.dart';
+import 'package:feedtech/core/env/app_env.dart';
 
 Widget accountTag(AccountRec? a) => switch (a?.shown ?? 'pending') {
       'active' => Tag(accountStatusNames['active']!, icon: Symbols.check_circle_rounded),
@@ -25,7 +27,9 @@ Widget paidTag(AccountRec a) =>
 Future<void> _decided(BuildContext context, Future<bool> Function() run, String done) async {
   var whatsApp = true;
   if (await act(context, () async => whatsApp = await run(), done: done) && !whatsApp && context.mounted) {
-    toast(context, 'تم الحفظ، لكن لم تصل رسالة واتساب. أبلغ صاحب الحساب بنفسك.', error: true);
+    AppEnv.usesBackend
+        ? toast(context, 'تم الحفظ، لكن لم تصل رسالة واتساب. أبلغ صاحب الحساب بنفسك.', error: true)
+        : toast(context, 'تم الحفظ. أبلغ صاحب الحساب على واتساب بنفسك.');
   }
 }
 
@@ -38,7 +42,7 @@ Future<void> decideActivate(BuildContext context, AccountRec a, String name) asy
       !await confirmDialog(context,
           title: renew ? 'تجديد اشتراك $name شهراً؟' : 'تفعيل $name؟',
           text: 'يصبح الحساب مفعّلاً حتى ${dmy(until)}، وتُسجّل دفعة ${egp(fee)}، '
-              'وتصل لصاحب الحساب رسالة واتساب وإشعار في التطبيق.',
+              '${AppEnv.usesBackend ? 'وتصل لصاحب الحساب رسالة واتساب وإشعار في التطبيق.' : 'ويصل لصاحب الحساب إشعار في التطبيق، وتبلغه أنت على واتساب.'}',
           yes: renew ? 'تجديد' : 'تفعيل')) {
     return;
   }
@@ -51,7 +55,11 @@ Future<void> decideActivate(BuildContext context, AccountRec a, String name) asy
 /// Refuse with a reason (kept in the log); the business gets a polite WhatsApp message with the support contact.
 Future<void> decideReject(BuildContext context, AccountRec a, String name) async {
   final reason = await reasonDialog(context,
-      title: 'رفض $name', yes: 'رفض', intro: 'السبب للسجل الداخلي فقط. تصل لصاحب الحساب رسالة واتساب مهذبة برقم خدمة العملاء.');
+      title: 'رفض $name',
+      yes: 'رفض',
+      intro: AppEnv.usesBackend
+          ? 'السبب للسجل الداخلي فقط. تصل لصاحب الحساب رسالة واتساب مهذبة برقم خدمة العملاء.'
+          : 'السبب للسجل الداخلي فقط. أبلغ صاحب الحساب على واتساب بنفسك.');
   if (reason == null || !context.mounted) return;
   await _decided(context, () => staffDecide('reject', a.uid, reason: reason), 'تم رفض الطلب');
 }
@@ -102,7 +110,7 @@ class _AccountsPageState extends State<AccountsPage> {
         stream: _rows,
         builder: (context, snap) {
           if (snap.hasError) {
-            return AdminPage(title: 'طلبات التفعيل', children: [ErrorBox(retry: () => setState(() => _phones = loadPhones()))]);
+            return AdminPage(title: 'تفعيل الحسابات', children: [ErrorBox(retry: () => setState(() => _phones = loadPhones()))]);
           }
           if (!snap.hasData) return const LoadingBox();
           final all = snap.data!;
@@ -120,7 +128,7 @@ class _AccountsPageState extends State<AccountsPage> {
           final waiting = all.where((r) => _Filter.pending.has(r.account)).length;
           final paid = all.where((r) => _Filter.pending.has(r.account) && r.account.claimedAt != null).length;
           return AdminPage(
-            title: 'طلبات التفعيل',
+            title: 'تفعيل الحسابات',
             subtitle: waiting == 0
                 ? 'لا توجد حسابات في انتظار الدفع'
                 : '$waiting في انتظار الدفع، منهم $paid ضغطوا "دفعت" (أولاً في القائمة)',

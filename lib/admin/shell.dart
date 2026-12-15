@@ -1,5 +1,6 @@
 // The dashboard's frame: sign-in (staff accounts only), the forced password change, the sidebar and
-// top bar, and the automatic sign-out after 30 minutes without activity.
+// top bar, the automatic sign-out after 30 minutes without activity (not in the app installed on a staff phone,
+// which waits for sign-up code requests), and the alert for each new request (lib/admin/alerts.dart).
 
 import 'dart:async';
 
@@ -10,8 +11,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import 'package:feedtech/admin/alerts.dart';
 import 'package:feedtech/admin/data.dart';
 import 'package:feedtech/admin/pages/accounts.dart';
+import 'package:feedtech/admin/pages/otp_requests.dart';
 import 'package:feedtech/admin/pages/activity.dart';
 import 'package:feedtech/admin/pages/overview.dart';
 import 'package:feedtech/admin/pages/settings.dart';
@@ -21,8 +24,9 @@ import 'package:feedtech/admin/pages/users.dart';
 import 'package:feedtech/admin/pages/verification.dart';
 import 'package:feedtech/admin/stats.dart';
 import 'package:feedtech/admin/ui.dart';
-import 'package:feedtech/core/widgets/app_logo.dart';
+import 'package:feedtech/core/env/app_env.dart';
 import 'package:feedtech/core/env/feature_flags.dart';
+import 'package:feedtech/core/widgets/app_logo.dart';
 
 class AdminApp extends StatelessWidget {
   const AdminApp({super.key});
@@ -354,8 +358,9 @@ class _PasswordPageState extends State<PasswordPage> {
 
 enum Section {
   overview('نظرة عامة', Symbols.dashboard_rounded),
+  otp('طلبات التفعيل', Symbols.sms_rounded),
   subscribers('المشتركون', Symbols.workspace_premium_rounded),
-  activation('طلبات التفعيل', Symbols.how_to_reg_rounded),
+  activation('تفعيل الحسابات', Symbols.how_to_reg_rounded),
   verification('طلبات التوثيق', Symbols.verified_user_rounded),
   users('الحسابات', Symbols.group_rounded),
   activity('سجل النشاط', Symbols.history_rounded, ownerOnly: true),
@@ -373,6 +378,7 @@ enum Section {
       switch (this) {
         subscribers => FeatureFlags.subscriptions,
         verification => FeatureFlags.papers,
+        otp => !AppEnv.usesBackend, // with the backend, codes go out by themselves
         _ => true,
       };
 }
@@ -389,8 +395,11 @@ class _Shell extends StatefulWidget {
 class _ShellState extends State<_Shell> {
   Section _at = Section.overview;
   final _navs = {for (final s in Section.values) s: GlobalKey<NavigatorState>()};
-  int _waiting = 0, _pending = 0;
+  int _waiting = 0, _pending = 0, _codes = 0;
   StreamSubscription<QuerySnapshot<Json>>? _waitingSub, _pendingSub;
+  StreamSubscription<List<OtpReq>>? _codesSub;
+  StreamSubscription<String>? _opens;
+  Set<String>? _seen; // requests already listed, so only new ones ring
   var _lastActive = DateTime.now();
   Timer? _idle;
   StreamSubscription<Doc>? _me;
@@ -413,10 +422,16 @@ class _ShellState extends State<_Shell> {
         .where('accountStatus', isEqualTo: 'pending')
         .snapshots()
         .listen((q) => setState(() => _pending = q.size), onError: (Object e) => debugPrint('activation badge: $e'));
+    if (Section.otp.shown) {
+      _codesSub = watchOtpRequests().listen(_codeRequests, onError: (Object e) => debugPrint('code requests: $e'));
+      _opens = requestsFromNotifications().listen(_openRequest);
+      final start = takeStartRequest();
+      if (start != null) WidgetsBinding.instance.addPostFrameCallback((_) => _openRequest(start));
+    }
     sweepExpired().ignore();
     HardwareKeyboard.instance.addHandler(_key);
     _idle = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (DateTime.now().difference(_lastActive) > idleLimit) {
+      if (!installedApp && DateTime.now().difference(_lastActive) > idleLimit) {
         signOutStaff('تم تسجيل خروجك تلقائياً بعد ${idleLimit.inMinutes} دقيقة دون نشاط.');
       }
     });
@@ -437,6 +452,8 @@ class _ShellState extends State<_Shell> {
     _me?.cancel();
     _waitingSub?.cancel();
     _pendingSub?.cancel();
+    _codesSub?.cancel();
+    _opens?.cancel();
     _switch.cancel();
     super.dispose();
   }
@@ -447,6 +464,38 @@ class _ShellState extends State<_Shell> {
   }
 
   void _active([Object? _]) => _lastActive = DateTime.now();
+
+  /// The badge, and for each new request a sound, a message here and, when this tab is not in view, a notification.
+  void _codeRequests(List<OtpReq> list) {
+    setState(() => _codes = list.where((r) => r.waiting).length);
+    final fresh = _seen == null ? const <OtpReq>[] : [for (final r in list) if (!_seen!.contains(r.id) && r.waiting) r];
+    _seen = {...?_seen, for (final r in list) r.id};
+    if (fresh.isEmpty) return;
+    beep();
+    final r = fresh.first, text = 'طلب تفعيل جديد: ${localPhone(r.phone)}';
+    notifyRequest(r.id, 'طلب تفعيل جديد', '${localPhone(r.phone)} · ${dmyHm(r.createdAt ?? DateTime.now())}');
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        backgroundColor: C.green,
+        behavior: SnackBarBehavior.floating,
+        width: 520,
+        duration: const Duration(seconds: 20),
+        content: Row(children: [
+          const Icon(Symbols.sms_rounded, color: Colors.white, fill: 1),
+          const SizedBox(width: 10),
+          Expanded(child: Text(fresh.length > 1 ? '$text (+${fresh.length - 1})' : text)),
+        ]),
+        action: SnackBarAction(label: 'افتح', textColor: Colors.white, onPressed: () => _openRequest(r.id)),
+      ));
+  }
+
+  /// A request's page, from a tapped notification or the message above.
+  void _openRequest(String id) {
+    _go(Section.otp);
+    WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _navs[Section.otp]!.currentState?.push(MaterialPageRoute(builder: (_) => OtpRequestPage(id: id))));
+  }
 
   void _go(Section s) {
     if (!s.shown) return;
@@ -459,6 +508,7 @@ class _ShellState extends State<_Shell> {
 
   Widget _page(Section s) => switch (s) {
         Section.overview => const OverviewPage(),
+        Section.otp => const OtpRequestsPage(),
         Section.subscribers => const SubscribersPage(),
         Section.activation => const AccountsPage(),
         Section.verification => const QueuePage(),
@@ -486,13 +536,17 @@ class _ShellState extends State<_Shell> {
                         at: _at,
                         waiting: _waiting,
                         pending: _pending,
+                        codes: _codes,
                         onPick: (s) {
                           Navigator.pop(context);
                           _go(s);
                         }),
                   ),
             body: Row(children: [
-              if (wide) SizedBox(width: 264, child: _Sidebar(at: _at, waiting: _waiting, pending: _pending, onPick: _go)),
+              if (wide)
+                SizedBox(
+                    width: 264,
+                    child: _Sidebar(at: _at, waiting: _waiting, pending: _pending, codes: _codes, onPick: _go)),
               if (wide) const VerticalDivider(width: 1, color: C.line),
               Expanded(
                 child: Column(children: [
@@ -512,9 +566,10 @@ class _ShellState extends State<_Shell> {
 }
 
 class _Sidebar extends StatelessWidget {
-  const _Sidebar({required this.at, required this.waiting, required this.pending, required this.onPick});
+  const _Sidebar(
+      {required this.at, required this.waiting, required this.pending, required this.codes, required this.onPick});
   final Section at;
-  final int waiting, pending;
+  final int waiting, pending, codes;
   final ValueChanged<Section> onPick;
 
   @override
@@ -543,11 +598,12 @@ class _Sidebar extends StatelessWidget {
                       section: s,
                       selected: s == at,
                       onTap: () => onPick(s),
-                      badge: s == Section.verification && waiting > 0
-                          ? _Badge(waiting)
-                          : s == Section.activation && pending > 0
-                              ? _Badge(pending)
-                              : null,
+                      badge: switch (s) {
+                        Section.otp when codes > 0 => _Badge(codes),
+                        Section.verification when waiting > 0 => _Badge(waiting),
+                        Section.activation when pending > 0 => _Badge(pending),
+                        _ => null,
+                      },
                     ),
               ]),
             ),

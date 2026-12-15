@@ -10,6 +10,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 
+import 'package:feedtech/admin/alerts.dart';
 import 'package:feedtech/admin/shell.dart';
 import 'package:feedtech/firebase_options.dart';
 
@@ -31,9 +32,11 @@ Future<void> main() async {
       debugPrint('app check: $e');
     }
   }
-  // A staff session ends when the browser window closes (shared office computers). Emulator builds keep none:
-  // a release build checks a saved session while starting, before the emulator is attached, and would then
-  // quietly talk to the live project.
-  await FirebaseAuth.instance.setPersistence(_emulator ? Persistence.NONE : Persistence.SESSION);
+  // A staff session ends when the browser window closes (shared office computers). The app installed on a staff
+  // phone stays signed in, so a tapped notification opens the request at once (docs/MANUAL_OTP.md). Emulator builds
+  // keep none: a release build checks a saved session while starting, before the emulator is attached, and would
+  // then quietly talk to the live project.
+  await FirebaseAuth.instance
+      .setPersistence(_emulator ? Persistence.NONE : (installedApp ? Persistence.LOCAL : Persistence.SESSION));
   runApp(const AdminApp());
 }
