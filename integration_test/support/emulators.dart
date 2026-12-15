@@ -159,7 +159,12 @@ class Emu {
       doomed.addAll(await list('users/$uid/private'));
       doomed.addAll(await list('users/$uid/searches'));
       doomed.addAll(await list('verification/$uid/files'));
-      doomed.addAll(['users/$uid', 'moderation/$uid', 'verification/$uid']);
+      await add('phoneIndex', 'uid');
+      for (final (p, _) in await where('otpRequests', 'uid', uid)) {
+        final id = p.split('/').last;
+        doomed.addAll([p, 'otpSecrets/$id', 'otpAttempts/$id']);
+      }
+      doomed.addAll(['users/$uid', 'moderation/$uid', 'verification/$uid', 'phoneVerifications/$uid']);
       for (final p in doomed) {
         await delete(p);
       }

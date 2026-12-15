@@ -24,6 +24,7 @@ import 'package:feedtech/core/data/drafts.dart';
 import 'package:feedtech/core/utils/validators.dart';
 import 'package:feedtech/core/widgets/step_flow.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
+import 'package:feedtech/features/auth/data/manual_otp_service.dart';
 import 'package:feedtech/features/profile/data/firebase_profile_repository.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/firebase_options.dart';
@@ -126,6 +127,7 @@ Future<void> _startFirebase() async {
   final d = Deps.firebase();
   deps = Deps(
     auth: EmulatorBackend(),
+    manualOtp: ManualOtpService(),
     profiles: _NoWelcome(),
     catalog: d.catalog,
     ads: d.ads,
@@ -185,6 +187,17 @@ class EmulatorBackend extends FirebaseAuthRepository {
   @override
   Future<void> resetPassword(String otpToken, String password) async =>
       emu.setPassword((await emu.uidOf(loginName(otpToken.split(':').last)))!, password);
+}
+
+/// Staff on the dashboard (lib/admin/pages/otp_requests.dart, "ولّد الكود وافتح واتساب"): the code for the newest
+/// request of [e164], here always [emuCode], then "اتبعت". Written as staff write it; the rules tests cover staff.
+Future<void> staffSendsCode(String e164) async {
+  final asked = await emu.where('otpRequests', 'phone', e164);
+  final (path, _) = asked.firstWhere((r) => r.$2['status'] == 'pending');
+  final id = path.split('/').last, until = DateTime.now().add(const Duration(minutes: 30));
+  await emu.set('otpSecrets/$id',
+      {'code': emuCode, 'phone': e164, 'expiresAt': until, 'attempts': 0, 'used': false, 'by': 'qa', 'at': DateTime.now()});
+  await emu.patch(path, {'status': 'sent', 'expiresAt': until, 'codeAt': DateTime.now(), 'sentAt': DateTime.now()});
 }
 
 /// The WhatsApp message with the price is the backend's; nothing to send on the emulators.

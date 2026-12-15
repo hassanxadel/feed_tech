@@ -1,22 +1,33 @@
-// Accounts: sign up (phone, WhatsApp code, password, then the business questions), sign in, reset, and sign out.
+// Accounts: sign up (phone, the WhatsApp code staff send by hand, password, then the business questions), sign in,
+// reset, and sign out.
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:feedtech/core/data/drafts.dart';
+import 'package:feedtech/core/env/app_env.dart';
 import 'package:feedtech/core/utils/validators.dart';
 
 import '../support/harness.dart';
 
 void authFlows() {
-  flow('TC-INT-001', 'a new business: phone, WhatsApp code, password, several kinds, waits for activation, signs in again',
+  flow('TC-INT-001',
+      'a new business: phone, a code sent by hand on WhatsApp, password, several kinds, waits for activation, signs in again',
       (t) async {
     await launch(t);
-    final phone = randomMobile(), company = 'مصنع ${uniqueTag()}';
+    final phone = randomMobile(), e164 = toE164(phone)!, company = 'مصنع ${uniqueTag()}';
 
     await tap(t, 'login-create');
     await type(t, 'code-phone', phone);
-    await next(t);
+    await next(t); // "اطلب كود التفعيل": asked while signed in anonymously
+    await pumpUntil(t, find.text('وصل طلبك إلى فريق فيد تك، وسيصلك الكود قريباً.'));
+    final asker = FirebaseAuth.instance.currentUser!;
+    expect(asker.isAnonymous, isTrue);
+    track(asker.uid);
+    await staffSendsCode(e164);
+    await pumpUntil(t, find.text('أرسلنا لك الكود على واتساب. اكتبه هنا.')); // live, without leaving the screen
+    await type(t, 'code-digits', '000000');
+    await pumpUntil(t, find.text('الكود غير صحيح. باقية لك 4 محاولات.'));
     await type(t, 'code-digits', emuCode); // the 6th digit confirms
     await pumpUntil(t, byKey('code-password'));
     await type(t, 'code-password', testPassword);
@@ -26,6 +37,8 @@ void authFlows() {
     // The account exists; the business questions follow, one per step.
     await pumpUntil(t, byKey('signup-name'));
     final uid = FirebaseAuth.instance.currentUser!.uid;
+    expect(uid, asker.uid, reason: 'the password is added to the same account');
+    expect((await emu.get('phoneVerifications/$uid'))?['phone'], e164);
     await type(t, 'signup-name', 'مختبر آلي');
     await next(t);
     await tap(t, 'opt-factory');
@@ -56,6 +69,9 @@ void authFlows() {
     expect((await emu.get('photos/${(profile['logo'] as String).split('.').first}'))?['owner'], uid);
     expect((await emu.get('users/$uid/private/contact'))?['phone'], toE164(phone));
     expect((await emu.get('accounts/$uid'))?['accountStatus'], 'pending');
+    expect((await emu.get('phoneIndex/$e164'))?['uid'], uid, reason: 'the number now has an account');
+    expect((await emu.get('otpSecrets/${(await emu.where('otpRequests', 'uid', uid)).single.$1.split('/').last}'))?['used'],
+        isTrue);
 
     // Signing out while waiting (this once crashed the app), then in again: still waiting.
     await t.ensureVisible(find.text('تسجيل الخروج'));
@@ -106,7 +122,11 @@ void authFlows() {
     expect(byKey('password-new'), findsNothing, reason: 'asked once');
   });
 
-  flow('TC-INT-012', 'a forgotten password: the WhatsApp code, a new password, and straight in', (t) async {
+  flow('TC-INT-012', 'a forgotten password through the backend: the WhatsApp code, a new password, and straight in',
+      (t) async {
+    final was = AppEnv.otpProvider; // with codes sent by hand, customer service resets it (tool/admins.mjs)
+    AppEnv.otpProvider = OtpProvider.cloudApi;
+    addTearDown(() => AppEnv.otpProvider = was);
     final u = await createUser(kind: 'supplier', company: 'مورد ${uniqueTag()}');
     await launch(t);
     await tap(t, 'login-forgot');
