@@ -23,14 +23,15 @@ import 'package:feedtech/core/widgets/motion.dart';
 import 'package:feedtech/core/widgets/photos.dart';
 import 'package:feedtech/core/widgets/pickers.dart';
 import 'package:feedtech/core/widgets/step_flow.dart';
+import 'package:feedtech/features/profile/domain/account.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/features/profile/presentation/verification_screens.dart';
 
-// Sign-in is phone number + password. A new account proves its phone with a 6-digit code sent on WhatsApp by the
-// backend (backend/), which then creates the account; "نسيت كلمة السر" uses the same code. Firebase email/password
-// sign-in is used underneath; the phone becomes a hidden login name
-// (lib/features/profile/data/firebase_profile_repository.dart).
+// Sign-in is phone number + password. A new account proves its phone with a 6-digit code on WhatsApp (deps.otp):
+// for now sent by hand by FeedTech staff (docs/MANUAL_OTP.md), later by the backend (backend/), where "نسيت كلمة
+// السر" uses the same code. Firebase email/password sign-in is used underneath; the phone becomes a hidden login
+// name (lib/features/profile/data/firebase_profile_repository.dart).
 
 String authMessage(Object e) {
   final code = e is AuthFailure ? e.code : '';
@@ -54,6 +55,8 @@ String authMessage(Object e) {
         null => 'الكود غير صحيح. راجعه وحاول مرة أخرى.',
       },
     'bad-code' => 'اكتب الكود من 6 أرقام كما وصلك على واتساب.',
+    'manual-reset' => 'لتغيير كلمة السر تواصل مع خدمة عملاء فيد تك على واتساب.',
+    'not-sent' => 'لم يُرسل الكود بعد. سيصلك على واتساب من رقم فيد تك خلال دقائق.',
     'expired' => 'انتهت صلاحية الكود. اضغط "أعد إرسال الكود" لتصلك رسالة جديدة.',
     'too-many-attempts' => 'محاولات خاطئة كثيرة، فأوقفنا هذا الكود. اطلب كوداً جديداً.',
     'wait' => 'انتظر $wait ثانية ثم اطلب الكود مرة أخرى.',
@@ -176,6 +179,18 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  /// With codes sent by hand there is no reset code: customer service sets a new password once the message comes
+  /// from the account's own WhatsApp (docs/MANUAL_OTP.md, tool/reset-password.mjs).
+  Future<void> _askSupport() async {
+    final support = intlDigits((await deps.profiles.plan().catchError((Object _) => const Plan())).supportPhone);
+    if (!mounted) return;
+    if (support == null) return showProblem(context, 'تواصل مع خدمة عملاء فيد تك على واتساب لتغيير كلمة السر.');
+    final phone = toE164(_phone.text);
+    await launchUrl(
+        whatsappWebUri(support, 'نسيت كلمة السر لحسابي في فيد تك${phone == null ? '' : ' برقم ${localPhone(phone)}'}'),
+        mode: LaunchMode.externalApplication);
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         body: SafeArea(
@@ -208,7 +223,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   alignment: AlignmentDirectional.centerStart,
                   child: TextButton(
                     key: const Key('login-forgot'),
-                    onPressed: () => open(context, const PhoneCodeFlow(purpose: 'reset')),
+                    onPressed: deps.otp.manual ? _askSupport : () => open(context, const PhoneCodeFlow(purpose: 'reset')),
                     child: const Text('نسيت كلمة السر؟'),
                   ),
                 ),
@@ -251,9 +266,11 @@ class _PhoneCodeFlowState extends State<PhoneCodeFlow> {
   final _phone = TextEditingController(), _code = TextEditingController();
   final _password = TextEditingController(), _password2 = TextEditingController();
   int _step = 1, _tick = 0, _wait = 0;
-  String? _error, _e164, _token;
+  String? _error, _e164, _request, _token;
   bool _busy = false;
   Timer? _timer;
+  StreamSubscription<String>? _watch;
+  String _status = 'pending'; // the request's, while a person sends the code
 
   bool get _signup => widget.purpose == 'signup';
   // Without OTP_ENABLED (emulator runs) sign-up skips the code.
@@ -262,6 +279,7 @@ class _PhoneCodeFlowState extends State<PhoneCodeFlow> {
   @override
   void dispose() {
     _timer?.cancel();
+    _watch?.cancel();
     for (final c in [_phone, _code, _password, _password2]) {
       c.dispose();
     }
@@ -319,10 +337,13 @@ class _PhoneCodeFlowState extends State<PhoneCodeFlow> {
       _e164 = e164;
       return _go(3);
     }
-    if (await _run(() => deps.auth.sendCode(e164, widget.purpose))) {
+    if (await _run(() async => _request = await deps.otp.request(e164, widget.purpose))) {
       _e164 = e164;
       _code.clear();
-      _countdown(60);
+      _countdown(deps.otp.resendAfter.inSeconds);
+      _watch?.cancel();
+      _status = 'pending';
+      _watch = deps.otp.status(_request!).listen((s) => mounted ? setState(() => _status = s) : null, onError: (Object _) {});
       _go(2);
     }
   }
@@ -332,8 +353,9 @@ class _PhoneCodeFlowState extends State<PhoneCodeFlow> {
     final code = westernDigits(_code.text);
     if (code.length != 6) return _fail('اكتب الكود من 6 أرقام كما وصلك على واتساب.');
     String? token;
-    if (await _run(() async => token = await deps.auth.verifyCode(_e164!, code, widget.purpose))) {
+    if (await _run(() async => token = await deps.otp.verify(_request!, _e164!, code, widget.purpose))) {
       _token = token;
+      _watch?.cancel(); // the request is used up: nothing more to hear about it
       _go(3);
     }
   }
@@ -345,13 +367,26 @@ class _PhoneCodeFlowState extends State<PhoneCodeFlow> {
     if (problem != null) return _fail(problem);
     final ok = await _run(() async {
       if (!_withCode) return deps.auth.createAccountDirect(_e164!, password);
-      if (_signup) return deps.auth.createAccount(_token!, password);
-      await deps.auth.resetPassword(_token!, password);
-      await deps.auth.signIn(_e164!, password);
+      if (_signup) return deps.otp.createAccount(_e164!, _token!, password);
+      await deps.otp.resetPassword(_e164!, _token!, password);
     });
     if (!ok || !mounted) return;
     if (!_signup) showDone(context, 'تم حفظ كلمة السر الجديدة');
     Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  /// Where the code is: asked, then sent on WhatsApp by FeedTech staff (otpRequests/{id}.status).
+  Widget _requestStatus(BuildContext context) {
+    final (icon, text, color) = switch (_status) {
+      'sent' => (Symbols.mark_chat_read_rounded, 'أرسلنا لك الكود على واتساب. اكتبه هنا.', C.green),
+      'replaced' || 'expired' => (Symbols.schedule_rounded, 'انتهى هذا الطلب. اطلب كوداً جديداً.', C.red),
+      _ => (Symbols.hourglass_top_rounded, 'وصل طلبك إلى فريق فيد تك، وسيصلك الكود قريباً.', C.muted),
+    };
+    return Row(key: const Key('code-status'), children: [
+      Icon(icon, color: color, size: 20),
+      const SizedBox(width: 8),
+      Expanded(child: Text(text, style: tt(context).bodyMedium?.copyWith(color: color))),
+    ]);
   }
 
   @override
@@ -363,7 +398,7 @@ class _PhoneCodeFlowState extends State<PhoneCodeFlow> {
         error: _error,
         errorTick: _tick,
         nextLabel: switch (_step) {
-          1 => _withCode ? 'أرسل الكود على واتساب' : 'التالي',
+          1 => !_withCode ? 'التالي' : (deps.otp.manual ? 'اطلب كود التفعيل' : 'أرسل الكود على واتساب'),
           2 => 'تأكيد الكود',
           _ => _signup ? 'أنشئ الحساب' : 'احفظ وادخل',
         },
@@ -388,7 +423,11 @@ class _PhoneCodeFlowState extends State<PhoneCodeFlow> {
               ]),
             2 => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Ask('اكتب الكود',
-                    hint: 'أرسلنا كوداً من 6 أرقام على واتساب إلى ${localPhone(_e164)}. صلاحيته 5 دقائق.'),
+                    hint: deps.otp.manual
+                        ? 'هيوصلك كود التفعيل على واتساب من رقم فيد تك خلال دقائق، على ${localPhone(_e164)}. '
+                            'صالح لمدة ${deps.otp.validity.inMinutes} دقيقة.'
+                        : 'أرسلنا كوداً من 6 أرقام على واتساب إلى ${localPhone(_e164)}. صلاحيته 5 دقائق.'),
+                if (deps.otp.manual) ...[_requestStatus(context), const SizedBox(height: 12)],
                 TextField(
                   key: const Key('code-digits'),
                   controller: _code,

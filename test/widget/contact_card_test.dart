@@ -1,31 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import 'package:feedtech/core/widgets/contact_card.dart';
 
 import '../support/fakes.dart';
-
-/// Stands in for the phone: records what the app tried to open and says which links something can open.
-class FakeLauncher extends UrlLauncherPlatform {
-  FakeLauncher({this.opens = _all});
-  static bool _all(String _) => true;
-  final bool Function(String url) opens;
-  final tried = <String>[];
-
-  @override
-  LinkDelegate? get linkDelegate => null;
-
-  @override
-  Future<bool> canLaunch(String url) async => opens(url);
-
-  @override
-  Future<bool> launchUrl(String url, LaunchOptions options) async {
-    tried.add(url);
-    return opens(url);
-  }
-}
 
 Widget card({String? phone = '+201012345678'}) => inApp(Scaffold(
       body: ContactCard(name: 'مصنع النور', phone: phone, message: 'السلام عليكم', unavailable: 'لم يعد الرقم متاحاً'),

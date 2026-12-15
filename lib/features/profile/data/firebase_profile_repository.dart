@@ -13,6 +13,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'package:feedtech/core/data/backend.dart';
+import 'package:feedtech/core/env/app_env.dart';
 import 'package:feedtech/features/profile/data/verification_store.dart';
 import 'package:feedtech/core/data/drafts.dart';
 import 'package:feedtech/core/data/firebase.dart';
@@ -37,8 +38,11 @@ class FirebaseAuthRepository implements AuthRepository {
     }
   }
 
+  /// An anonymous sign-in (asking for a code, manual_otp_service.dart) counts as signed out; userChanges, not
+  /// authStateChanges, so the same uid becoming the phone's account is seen.
   @override
-  Stream<String?> watchUser() => _auth.authStateChanges().map((u) => u?.uid);
+  Stream<String?> watchUser() =>
+      _auth.userChanges().map((u) => u == null || u.isAnonymous ? null : u.uid).distinct();
 
   @override
   String? get uid => _auth.currentUser?.uid;
@@ -130,12 +134,23 @@ class FirebaseProfileRepository implements ProfileRepository {
   @override
   Stream<Business?> watch(String uid) => liveOne(db.doc('users/$uid'), businessFromDoc);
 
-  /// The account record (pending) was made by the backend with the sign-in.
+  /// The phone is claimed in phoneIndex with the profile (one account per phone, firestore.rules). The account
+  /// record (pending) comes with the sign-in from the backend; with codes sent by hand there is none, so it is made here.
   @override
-  Future<void> create(BusinessInput v) => (db.batch()
-        ..set(_me, {..._fields(v), 'gallery': <String>[], 'createdAt': FieldValue.serverTimestamp()})
-        ..set(db.doc('users/$authUid/private/contact'), {'phone': Me.phone}))
-      .commit();
+  Future<void> create(BusinessInput v) {
+    final b = db.batch()
+      ..set(_me, {..._fields(v), 'gallery': <String>[], 'createdAt': FieldValue.serverTimestamp()})
+      ..set(db.doc('users/$authUid/private/contact'), {'phone': Me.phone})
+      ..set(db.doc('phoneIndex/${Me.phone}'), {'uid': authUid, 'at': FieldValue.serverTimestamp()});
+    if (!AppEnv.usesBackend) {
+      b.set(db.doc('accounts/$authUid'), {
+        'accountStatus': 'pending',
+        'createdAt': FieldValue.serverTimestamp(),
+        'statusUpdatedAt': FieldValue.serverTimestamp(),
+      });
+    }
+    return b.commit();
+  }
 
   @override
   Future<Plan> plan() async => Plan.fromMap((await db.doc('config/subscription').get()).data() ?? const {});
@@ -146,6 +161,7 @@ class FirebaseProfileRepository implements ProfileRepository {
 
   @override
   Future<void> askWelcome() async {
+    if (!AppEnv.usesBackend) return; // no backend with codes sent by hand: staff write on WhatsApp themselves
     final token = await FirebaseAuth.instance.currentUser?.getIdToken();
     if (token != null) await Backend().post('/account/welcome', const {}, idToken: token);
   }
@@ -236,6 +252,9 @@ class FirebaseProfileRepository implements ProfileRepository {
       for (final o in orders.docs) o.reference.collection('contacts').doc(uid),
       db.doc('users/$uid'),
       db.doc('accounts/$uid'),
+      // The phone is free for a new account.
+      if (Me.phone.isNotEmpty) db.doc('phoneIndex/${Me.phone}'),
+      db.doc('phoneVerifications/$uid'),
     ];
     // A batch holds at most 500 writes.
     for (var i = 0; i < doomed.length; i += 450) {

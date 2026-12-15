@@ -1,10 +1,17 @@
 // In-memory stand-ins for the repositories, so use cases and screens run without Firebase.
 // Members a test does not use throw (noSuchMethod), which makes an unexpected call fail loudly.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import 'package:feedtech/app/di.dart';
+import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/features/auth/data/manual_otp_service.dart' show maxTries;
+import 'package:feedtech/features/auth/domain/otp.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
 import 'package:feedtech/features/catalog/domain/product.dart';
 import 'package:feedtech/features/deals/domain/deal.dart';
@@ -146,6 +153,66 @@ class FakeAuth implements AuthRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Codes sent by hand (ManualOtpService) without Firebase: [statuses] plays the request's live status, as staff
+/// make the code and send it; [code] is the one they sent.
+class FakeManualOtp implements OtpService {
+  final requests = <String>[], tries = <String>[], accounts = <(String, String, String)>[];
+  final statuses = StreamController<String>.broadcast();
+  String code = '482913';
+  AuthFailure? requestFails;
+
+  @override
+  Duration get validity => const Duration(minutes: 30);
+  @override
+  Duration get resendAfter => const Duration(minutes: 2);
+  @override
+  bool get manual => true;
+
+  @override
+  Future<String> request(String e164, String purpose) async {
+    if (requestFails != null) throw requestFails!;
+    requests.add(e164);
+    return 'req${requests.length}';
+  }
+
+  @override
+  Stream<String> status(String request) => statuses.stream;
+
+  @override
+  Future<String> verify(String request, String e164, String code, String purpose) async {
+    tries.add(code);
+    if (tries.length > maxTries) throw const AuthFailure('too-many-attempts');
+    if (code != this.code) throw AuthFailure('wrong-code', {'attemptsLeft': maxTries - tries.length});
+    return request;
+  }
+
+  @override
+  Future<void> createAccount(String e164, String proof, String password) async => accounts.add((e164, proof, password));
+
+  @override
+  Future<void> resetPassword(String e164, String proof, String password) => throw const AuthFailure('manual-reset');
+}
+
+/// Stands in for the phone: records what the app tried to open and says which links something can open.
+class FakeLauncher extends UrlLauncherPlatform {
+  FakeLauncher({this.opens = _all});
+  static bool _all(String _) => true;
+  final bool Function(String url) opens;
+  final tried = <String>[];
+
+  @override
+  LinkDelegate? get linkDelegate => null;
+
+  @override
+  Future<bool> canLaunch(String url) async => opens(url);
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    tried.add(url);
+    return opens(url);
+  }
+}
+
 class FakeSearches implements SearchRepository {
   AdFilters? last;
   @override
@@ -203,11 +270,22 @@ class Unused implements CatalogRepository, NotificationRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// Installs fakes as the app's dependencies and returns them for the test to inspect.
-({FakeAds ads, FakeRequests requests, FakeDeals deals, FakeAuth auth, FakeProfiles profiles}) useFakes() {
-  final f = (ads: FakeAds(), requests: FakeRequests(), deals: FakeDeals(), auth: FakeAuth(), profiles: FakeProfiles());
+/// Installs fakes as the app's dependencies and returns them for the test to inspect. Codes are sent by hand
+/// (AppEnv.otpProvider manual, the default) unless a test switches to the backend's.
+({FakeAds ads, FakeRequests requests, FakeDeals deals, FakeAuth auth, FakeProfiles profiles, FakeManualOtp otp})
+    useFakes() {
+  final f = (
+    ads: FakeAds(),
+    requests: FakeRequests(),
+    deals: FakeDeals(),
+    auth: FakeAuth(),
+    profiles: FakeProfiles(),
+    otp: FakeManualOtp()
+  );
   final unused = Unused();
+  AppEnv.otpProvider = OtpProvider.manual;
   deps = Deps(
+    manualOtp: f.otp,
     auth: f.auth,
     profiles: f.profiles,
     catalog: unused,

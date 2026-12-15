@@ -21,6 +21,14 @@ class AppEnv {
   /// Not const, so a test can switch it.
   static bool otpEnabled = const bool.fromEnvironment('OTP_ENABLED', defaultValue: true);
 
+  /// Who sends the sign-up code (docs/MANUAL_OTP.md). `manual`: FeedTech staff, by hand from WhatsApp Business,
+  /// with Firebase alone (Spark); there is no backend then. `cloudApi`: the backend (backend/) through the WhatsApp
+  /// Cloud API, once it is live: `--dart-define=OTP_PROVIDER=cloudApi`. Not const, so a test can switch it.
+  static OtpProvider otpProvider = const String.fromEnvironment('OTP_PROVIDER') == 'cloudApi' ? OtpProvider.cloudApi : OtpProvider.manual;
+
+  /// The backend answers only with the Cloud API: welcome messages, staff decisions, WhatsApp notices.
+  static bool get usesBackend => otpProvider == OtpProvider.cloudApi;
+
   /// The plan, the InstaPay button and "دفعت" on the activation screens and the subscription card.
   static bool paymentGateEnabled = const bool.fromEnvironment('PAYMENT_GATE_ENABLED', defaultValue: true);
 
@@ -29,6 +37,8 @@ class AppEnv {
   static bool web = kIsWeb;
   static bool get showPayment => paymentGateEnabled && web;
 }
+
+enum OtpProvider { manual, cloudApi }
 
 /// Whether the phone has a network at all (Wi-Fi or mobile data).
 class Net {

@@ -1,6 +1,9 @@
 // The composition root: the one place that decides which implementation each repository uses.
 // main() sets [deps] to the Firebase versions; tests set it to in-memory fakes.
 
+import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/features/auth/data/manual_otp_service.dart';
+import 'package:feedtech/features/auth/domain/otp.dart';
 import 'package:feedtech/features/catalog/data/firebase_catalog_repository.dart';
 import 'package:feedtech/features/catalog/domain/product.dart';
 import 'package:feedtech/features/deals/data/firebase_deal_repository.dart';
@@ -34,9 +37,11 @@ class Deps {
     required this.push,
     required this.prices,
     required this.banners,
-  });
+    OtpService? manualOtp,
+  }) : _manualOtp = manualOtp;
 
   factory Deps.firebase() => Deps(
+        manualOtp: ManualOtpService(),
         auth: FirebaseAuthRepository(),
         profiles: FirebaseProfileRepository(),
         catalog: FirebaseCatalogRepository(),
@@ -61,6 +66,10 @@ class Deps {
   final PushService push;
   final PriceRepository prices;
   final BannerRepository banners;
+
+  /// How sign-up proves the phone (AppEnv.otpProvider): codes sent by hand, or the backend's.
+  OtpService get otp => AppEnv.otpProvider == OtpProvider.cloudApi ? CloudApiOtpService(auth) : _manualOtp!;
+  final OtpService? _manualOtp;
 }
 
 /// Set once in main() (or by a test) before the first screen is built.
