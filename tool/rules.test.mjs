@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
-  Bytes, Timestamp, arrayUnion, collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, orderBy, query, serverTimestamp, setDoc,
+  Bytes, Timestamp, arrayUnion, collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, increment, orderBy, query, serverTimestamp, setDoc,
   updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { getBytes, ref, uploadString } from 'firebase/storage';
@@ -102,7 +102,7 @@ after(async () => {
     const subs = { users: ['private', 'searches'], negotiations: ['steps'], orders: ['contacts'], accounts: ['staff'],
       verification: ['files'] };
     for (const col of ['accounts', 'users', 'moderation', 'verification', 'admins', 'activity', 'subscriptions', 'ads', 'requests', 'notifications',
-      'priceHistory', 'priceRequests', 'negotiations', 'orders', 'photos', 'prices']) {
+      'priceHistory', 'priceRequests', 'negotiations', 'orders', 'photos', 'prices', 'phoneIndex', 'phoneVerifications']) {
       for (const d of (await getDocs(collection(db, col))).docs.filter(mine)) {
         for (const sub of subs[col] ?? []) {
           for (const s of (await getDocs(collection(db, `${col}/${d.id}/${sub}`))).docs) await deleteDoc(s.ref);
@@ -116,7 +116,7 @@ after(async () => {
 
 describe('account activation: nothing of the market before staff activate it', () => {
   const NEW = id('newbiz'), EXP = id('expired'), AD = id('gatead'), TOLD = id('told'), REF = id('refused');
-  const fresh = as(NEW).firestore(), late = as(EXP).firestore();
+  const fresh = as(NEW, { phoneVerified: true }).firestore(), late = as(EXP).firestore();
   const month = 30 * 24 * hour;
   before(() => env.withSecurityRulesDisabled(async (c) => {
     const db = c.firestore();
@@ -132,6 +132,7 @@ describe('account activation: nothing of the market before staff activate it', (
   }));
   test('a new business signs itself up as pending, and only as pending', async () => {
     const mine = { createdAt: serverTimestamp(), statusUpdatedAt: serverTimestamp() };
+    await assertFails(setDoc(doc(as(NEW).firestore(), `accounts/${NEW}`), { accountStatus: 'pending', ...mine })); // phone not proved
     await assertFails(setDoc(doc(fresh, `accounts/${NEW}`), { accountStatus: 'active', ...mine }));
     await assertSucceeds(setDoc(doc(fresh, `accounts/${NEW}`), { accountStatus: 'pending', ...mine }));
     await assertSucceeds(getDoc(doc(fresh, `accounts/${NEW}`)));
@@ -424,6 +425,7 @@ describe("the app's own writes pass", () => {
       kinds: ['factory', 'trader'], role: 'both', years: 0, about: '', materials: [], logo: null, gallery: [],
       createdAt: serverTimestamp() });
     b.set(doc(c, `users/${U3}/private/contact`), { phone: '+201000000903' });
+    b.set(doc(c, 'phoneIndex/+201000000903'), { uid: U3, at: serverTimestamp() });
     await assertSucceeds(b.commit());
   });
   test('publish an ad with its price history, renew it, answer a price question', async () => {
@@ -814,6 +816,7 @@ describe('switched-off features (papers, subscriptions) and the notification swi
     b.set(doc(db, `users/${N}`), { company: 'شركة بلا أوراق', name: 'علي', area: 'السادات', gov: 'المنوفية', kind: 'trader',
       role: 'both', years: 0, about: '', materials: [], logo: null, gallery: [], createdAt: serverTimestamp() });
     b.set(doc(db, `users/${N}/private/contact`), { phone: '+201000000905' });
+    b.set(doc(db, 'phoneIndex/+201000000905'), { uid: N, at: serverTimestamp() });
     b.set(doc(db, `accounts/${N}`), { accountStatus: 'pending', createdAt: serverTimestamp(), statusUpdatedAt: serverTimestamp() });
     await assertSucceeds(b.commit());
     assert.equal((await assertSucceeds(getDoc(doc(db, `verification/${N}`)))).exists(), false);
@@ -851,8 +854,11 @@ describe('subscriptions: a proved phone, "دفعت", the plan, and what only the
   }));
   test('a profile needs a phone proved with a WhatsApp code', async () => {
     const unproved = as(P, { email: '201000000906@phone.feedtech.invalid' }).firestore();
-    await assertFails(setDoc(doc(unproved, `users/${P}`), profile()));
-    await assertSucceeds(setDoc(doc(payer, `users/${P}`), profile()));
+    const signUp = (db) => writeBatch(db).set(doc(db, `users/${P}`), profile())
+      .set(doc(db, 'phoneIndex/+201000000906'), { uid: P, at: serverTimestamp() }).commit();
+    await assertFails(signUp(unproved));
+    await assertFails(setDoc(doc(payer, `users/${P}`), profile())); // without claiming its phone in phoneIndex
+    await assertSucceeds(signUp(payer));
     await assertFails(updateDoc(doc(unproved, `users/${P}`), { about: 'x' }));
     await assertSucceeds(updateDoc(doc(payer, `users/${P}`), { about: 'x' }));
   });
@@ -897,6 +903,252 @@ describe('subscriptions: a proved phone, "دفعت", the plan, and what only the
         await assertFails(setDoc(doc(db, path), { attempts: 0 }));
       }
     }
+  });
+});
+
+// Codes sent by hand (OTP_PROVIDER=manual, docs/MANUAL_OTP.md): the app asks while signed in anonymously, staff make
+// the code, and the rules check every try. The same writes as lib/features/auth/data/manual_otp_service.dart and the
+// dashboard (lib/admin/otp.dart).
+describe('manual WhatsApp codes: asked anonymously, made by staff, checked by the rules', () => {
+  const phones = [];
+  const newPhone = () => {
+    const p = `+2010${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`;
+    phones.push(p);
+    return p;
+  };
+  const anon = (uid) => env.authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+  // After the password step: the same uid, now signing in with its phone's hidden login name.
+  const linked = (uid, phone) => as(uid, { email: `${phone.slice(1)}@phone.feedtech.invalid` }).firestore();
+  const today = () => Math.floor((Date.now() + 7200e3) / 86400e3);
+  const inMin = (m) => Timestamp.fromMillis(Date.now() + m * 60e3);
+  const TOKEN = `tok_${run}_${'x'.repeat(30)}`;
+
+  /** Asks for a code: the request and the phone's counter, in one batch. */
+  async function ask(db, uid, phone, { as: asker = uid } = {}) {
+    const prev = (await getDoc(doc(db, `otpPhones/${phone}`))).data();
+    const r = doc(collection(db, 'otpRequests'));
+    await writeBatch(db)
+      .set(r, { phone, uid: asker, createdAt: serverTimestamp(), status: 'pending' })
+      .set(doc(db, `otpPhones/${phone}`), { last: r.id, lastAt: serverTimestamp(), day: today(),
+        count: prev?.day === today() ? prev.count + 1 : 1 })
+      .commit();
+    return r.id;
+  }
+  /** Staff make the code, as the dashboard does. */
+  const makeCode = (rid, phone, code = '482913') => writeBatch(manager)
+    .set(doc(manager, `otpSecrets/${rid}`), { code, phone, expiresAt: inMin(30), attempts: 0, used: false, by: MGR, at: serverTimestamp() })
+    .update(doc(manager, `otpRequests/${rid}`), { status: 'coded', expiresAt: inMin(30), codeAt: serverTimestamp() })
+    .commit();
+  /** One try: saved and counted, right or wrong. */
+  const attempt = (db, uid, rid, code) => writeBatch(db)
+    .set(doc(db, `otpAttempts/${rid}`), { code, n: increment(1), uid, at: serverTimestamp() }, { merge: true })
+    .update(doc(db, `otpSecrets/${rid}`), { attempts: increment(1) })
+    .commit();
+  /** The proof, accepted only when the saved try has the code. */
+  const claim = (db, uid, rid, phone) => writeBatch(db)
+    .set(doc(db, `phoneVerifications/${uid}`), { phone, requestId: rid, verifiedAt: serverTimestamp() })
+    .update(doc(db, `otpRequests/${rid}`), { status: 'verified', verifiedAt: serverTimestamp() })
+    .update(doc(db, `otpSecrets/${rid}`), { used: true })
+    .commit();
+  const profile = { company: 'مصنع الكود', name: 'علي', area: 'السادات', gov: 'المنوفية', kind: 'trader', kinds: ['trader'],
+    role: 'both', years: 0, about: '', materials: [], logo: null, gallery: [], createdAt: serverTimestamp() };
+  /** The sign-up's last write: the profile, its contact, the phone claimed in phoneIndex, the pending account. */
+  const signUp = (db, uid, phone) => writeBatch(db)
+    .set(doc(db, `users/${uid}`), profile)
+    .set(doc(db, `users/${uid}/private/contact`), { phone })
+    .set(doc(db, `phoneIndex/${phone}`), { uid, at: serverTimestamp() })
+    .set(doc(db, `accounts/${uid}`), { accountStatus: 'pending', createdAt: serverTimestamp(), statusUpdatedAt: serverTimestamp() })
+    .commit();
+  /** A proved phone, the whole way: asked, made, tried, claimed. */
+  async function proved(uid, phone) {
+    const a = anon(uid), rid = await ask(a, uid, phone);
+    await makeCode(rid, phone);
+    await attempt(a, uid, rid, '482913');
+    await claim(a, uid, rid, phone);
+    return rid;
+  }
+
+  after(() => env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore();
+    for (const p of phones) {
+      await deleteDoc(doc(db, `otpPhones/${p}`));
+      await deleteDoc(doc(db, `phoneIndex/${p}`));
+    }
+    for (const col of ['otpRequests', 'otpSecrets', 'otpAttempts', 'phoneVerifications']) {
+      for (const d of (await getDocs(collection(db, col))).docs) {
+        if (d.id.includes(run) || JSON.stringify(d.data()).includes(run) || phones.includes(d.data().phone)) await deleteDoc(d.ref);
+      }
+    }
+    await deleteDoc(doc(db, `adminDevices/${MGR}/tokens/${TOKEN}`));
+  }));
+
+  test('a client never reads a code, and only staff make one', async () => {
+    const U = id('otpread'), a = anon(U), phone = newPhone();
+    const rid = await assertSucceeds(ask(a, U, phone));
+    await assertFails(setDoc(doc(a, `otpSecrets/${rid}`), { code: '123456', phone, expiresAt: inMin(30), attempts: 0, used: false,
+      by: U, at: serverTimestamp() }));
+    await assertSucceeds(makeCode(rid, phone));
+    for (const db of [a, user, phoneUser]) {
+      await assertFails(getDoc(doc(db, `otpSecrets/${rid}`)));
+      await assertFails(getDocs(collection(db, 'otpSecrets')));
+    }
+    await assertSucceeds(getDoc(doc(manager, `otpSecrets/${rid}`)));
+    // A code that is still valid cannot be swapped for another; one shorter than 6 digits never.
+    await assertFails(makeCode(rid, phone, '000000'));
+    const r2 = await ask(anon(id('otpread2')), id('otpread2'), newPhone());
+    await assertFails(makeCode(r2, phones.at(-1), '12345'));
+    // The asker sees its own request (the live status), nobody else's.
+    await assertSucceeds(getDoc(doc(a, `otpRequests/${rid}`)));
+    await assertFails(getDoc(doc(anon(id('stranger')), `otpRequests/${rid}`)));
+    await assertFails(getDocs(collection(a, 'otpRequests')));
+  });
+
+  test('a wrong code fails and counts; the right one proves the phone, once', async () => {
+    const U = id('otpok'), a = anon(U), phone = newPhone();
+    const rid = await ask(a, U, phone);
+    await assertFails(attempt(a, U, rid, '482913')); // no code made yet
+    await makeCode(rid, phone);
+    await assertSucceeds(attempt(a, U, rid, '111111'));
+    await assertFails(claim(a, U, rid, phone));
+    // Trying and claiming in one batch does not dodge the count: the claim reads the try saved before it.
+    await assertFails(writeBatch(a)
+      .set(doc(a, `otpAttempts/${rid}`), { code: '482913', n: increment(1), uid: U, at: serverTimestamp() }, { merge: true })
+      .update(doc(a, `otpSecrets/${rid}`), { attempts: increment(1) })
+      .set(doc(a, `phoneVerifications/${U}`), { phone, requestId: rid, verifiedAt: serverTimestamp() })
+      .update(doc(a, `otpRequests/${rid}`), { status: 'verified', verifiedAt: serverTimestamp() })
+      .commit());
+    assert.equal((await assertSucceeds(getDoc(doc(a, `otpAttempts/${rid}`)))).data().n, 1); // tries left = 5 - n
+    await assertSucceeds(attempt(a, U, rid, '482913'));
+    await assertSucceeds(claim(a, U, rid, phone));
+    // Used once: not again, not by another account, not for another phone.
+    await assertFails(claim(a, U, rid, phone));
+    const V = id('otpthief'), b = anon(V);
+    await assertFails(attempt(b, V, rid, '482913'));
+    await assertFails(setDoc(doc(b, `phoneVerifications/${V}`), { phone, requestId: rid, verifiedAt: serverTimestamp() }));
+    await assertFails(attempt(a, U, rid, '482913'));
+  });
+
+  test('going back after the code and asking again proves the phone again, only with a new code', async () => {
+    const U = id('otpagain'), a = anon(U), phone = newPhone(), other = newPhone();
+    await proved(U, phone);
+    // Without a new proof the record cannot be pointed elsewhere.
+    await assertFails(setDoc(doc(a, `phoneVerifications/${U}`), { phone: other, requestId: 'x', verifiedAt: serverTimestamp() }));
+    // The same number, 2 minutes on: a new request and code replace the proof.
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), `otpPhones/${phone}`), { lastAt: inMin(-3) }));
+    await proved(U, phone);
+    // Or another number ("غيّر رقم الموبايل").
+    await proved(U, other);
+    assert.equal((await getDoc(doc(a, `phoneVerifications/${U}`))).data().phone, other);
+  });
+
+  test('the 6th try is refused, even with the right code', async () => {
+    const U = id('otpbrute'), a = anon(U), phone = newPhone();
+    const rid = await ask(a, U, phone);
+    await makeCode(rid, phone);
+    for (const c of ['000001', '000002', '000003', '000004', '000005']) await assertSucceeds(attempt(a, U, rid, c));
+    await assertFails(attempt(a, U, rid, '482913'));
+    await assertFails(claim(a, U, rid, phone));
+    // Writing the count by hand instead of +1 is refused too.
+    await assertFails(writeBatch(a).set(doc(a, `otpAttempts/${rid}`), { code: '482913', n: 1, uid: U, at: serverTimestamp() })
+      .update(doc(a, `otpSecrets/${rid}`), { attempts: 1 }).commit());
+  });
+
+  test('an expired code fails, even a right try saved in time', async () => {
+    const U = id('otpold'), a = anon(U), phone = newPhone();
+    const rid = await ask(a, U, phone);
+    await makeCode(rid, phone);
+    await assertSucceeds(attempt(a, U, rid, '482913'));
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), `otpSecrets/${rid}`), { expiresAt: inMin(-1) }));
+    await assertFails(claim(a, U, rid, phone));
+    await assertFails(attempt(a, U, rid, '482913'));
+    // Staff may make a new one now; the old try goes with it, so the count starts again.
+    await assertSucceeds(writeBatch(manager)
+      .set(doc(manager, `otpSecrets/${rid}`), { code: '730155', phone, expiresAt: inMin(30), attempts: 0, used: false, by: MGR, at: serverTimestamp() })
+      .delete(doc(manager, `otpAttempts/${rid}`)).commit());
+    await assertSucceeds(attempt(a, U, rid, '730155'));
+    await assertSucceeds(claim(a, U, rid, phone));
+  });
+
+  test('a request is for its asker only, for an Egyptian mobile, 2 minutes apart and 5 a day', async () => {
+    const U = id('otpasker'), a = anon(U), phone = newPhone();
+    await assertFails(ask(a, U, phone, { as: id('someoneelse') }));
+    await assertFails(ask(a, U, '+201234'));
+    await assertFails(ask(a, U, '+966512345678'));
+    await assertFails(ask(env.unauthenticatedContext().firestore(), U, phone));
+    await assertSucceeds(ask(a, U, phone));
+    await assertFails(ask(a, U, phone)); // again within 2 minutes
+    const two = newPhone(), set = (d) => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), `otpPhones/${two}`), d));
+    await set({ last: 'x', lastAt: Timestamp.fromMillis(Date.now() - 3 * 60e3), day: today(), count: 4 });
+    await assertSucceeds(ask(a, U, two)); // the 5th today
+    await set({ last: 'x', lastAt: Timestamp.fromMillis(Date.now() - 3 * 60e3), day: today(), count: 5 });
+    await assertFails(ask(a, U, two)); // a 6th
+    await set({ last: 'x', lastAt: Timestamp.fromMillis(Date.now() - 3 * 60e3), day: today() - 1, count: 5 });
+    await assertSucceeds(ask(a, U, two)); // a new day
+    // Only the newest request of a phone can be tried: an older one is closed.
+    const three = newPhone(), first = await ask(a, U, three);
+    await makeCode(first, three);
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), `otpPhones/${three}`), { last: 'newer',
+      lastAt: Timestamp.fromMillis(Date.now() - 3 * 60e3) }));
+    await assertFails(attempt(a, U, first, '482913'));
+  });
+
+  test('a profile needs phoneVerifications for the phone it signs in with', async () => {
+    const U = id('otpprofile'), phone = newPhone();
+    await assertFails(signUp(linked(U, phone), U, phone)); // nothing proved
+    await proved(U, phone);
+    const other = newPhone();
+    await assertFails(signUp(linked(U, other), U, other)); // proved one phone, signed in with another
+    const db = linked(U, phone);
+    await assertFails(setDoc(doc(db, `users/${U}`), profile)); // without claiming the phone in phoneIndex
+    await assertFails(signUp(anon(U), U, phone)); // still anonymous
+    await assertSucceeds(signUp(db, U, phone));
+    // A proved phone also opens the sign-up's other writes, such as the logo.
+    await assertSucceeds(setDoc(doc(db, `photos/${U}_logo`), { owner: U, data: 'x', at: serverTimestamp() }));
+  });
+
+  test('a phone that already has an account is blocked', async () => {
+    const U = id('otpfirst'), phone = newPhone();
+    await proved(U, phone);
+    await signUp(linked(U, phone), U, phone);
+    const V = id('otpsecond'), b = anon(V);
+    await assertFails(ask(b, V, phone));
+    await assertSucceeds(getDoc(doc(b, `phoneIndex/${phone}`))); // so the app can say so first
+    await assertFails(getDocs(collection(b, 'phoneIndex')));
+    await assertFails(setDoc(doc(linked(V, phone), `phoneIndex/${phone}`), { uid: V, at: serverTimestamp() }));
+  });
+
+  test('an anonymous sign-in reaches nothing but its own code request', async () => {
+    const a = anon(id('otpnosy'));
+    for (const p of [`users/${U1}`, 'materials/yellow_corn', 'config/app', `accounts/${U1}`, `phoneVerifications/${U1}`]) {
+      await assertFails(getDoc(doc(a, p)));
+    }
+    await assertFails(getDocs(collection(a, 'ads')));
+    await assertFails(setDoc(doc(a, `users/${id('otpnosy')}`), profile));
+    await assertFails(setDoc(doc(a, `accounts/${id('otpnosy')}`), { accountStatus: 'pending', createdAt: serverTimestamp(),
+      statusUpdatedAt: serverTimestamp() }));
+  });
+
+  test('staff devices for the push: each staff member their own, read by nobody else', async () => {
+    const dev = (db, uid) => setDoc(doc(db, `adminDevices/${uid}/tokens/${TOKEN}`), { token: TOKEN, agent: 'Android Chrome',
+      at: serverTimestamp() });
+    await assertSucceeds(dev(manager, MGR));
+    await assertSucceeds(getDoc(doc(manager, `adminDevices/${MGR}/tokens/${TOKEN}`)));
+    await assertFails(dev(manager, OWNER));
+    await assertFails(dev(user, U1));
+    await assertFails(dev(offManager, OFF));
+    await assertFails(getDoc(doc(owner, `adminDevices/${MGR}/tokens/${TOKEN}`)));
+    await assertFails(getDoc(doc(user, `adminDevices/${MGR}/tokens/${TOKEN}`)));
+  });
+
+  test('staff close and clean up requests; the asker cannot', async () => {
+    const U = id('otpclean'), a = anon(U), phone = newPhone(), rid = await ask(a, U, phone);
+    await assertFails(updateDoc(doc(a, `otpRequests/${rid}`), { status: 'sent' }));
+    await assertSucceeds(updateDoc(doc(manager, `otpRequests/${rid}`), { status: 'sent', sentAt: serverTimestamp() }));
+    await makeCode(rid, phone);
+    await assertFails(deleteDoc(doc(a, `otpRequests/${rid}`)));
+    await assertFails(deleteDoc(doc(a, `otpSecrets/${rid}`)));
+    await assertSucceeds(deleteDoc(doc(manager, `otpRequests/${rid}`)));
+    await assertSucceeds(deleteDoc(doc(manager, `otpSecrets/${rid}`)));
   });
 });
 

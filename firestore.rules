@@ -5,9 +5,15 @@ service cloud.firestore {
     function signedIn() {
       return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
-    // The phone was proved with a WhatsApp code: the backend (backend/) sets this claim when it creates the
-    // account; accounts from before WhatsApp codes got it from tool/rollout-subscriptions.mjs.
+    // The phone was proved with a WhatsApp code: the backend (backend/, OTP_PROVIDER=cloudApi) sets this claim when it
+    // creates the account; accounts from before WhatsApp codes got it from tool/rollout-subscriptions.mjs.
     function phoneVerified() { return request.auth.token.get('phoneVerified', false) == true; }
+    // Or, with codes sent by hand (OTP_PROVIDER=manual, docs/MANUAL_OTP.md): phoneVerifications/{uid} for the very
+    // phone this account signs in with.
+    function proved() {
+      let v = /databases/$(database)/documents/phoneVerifications/$(request.auth.uid);
+      return phoneVerified() || (exists(v) && isMyPhone(get(v).data.phone));
+    }
     function me() { return request.auth.uid; }
     function changesOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
     function isParty(d) { return me() in d.parties; }
@@ -78,8 +84,8 @@ service cloud.firestore {
     function member() { return signedIn() && memberOk(accountOf(request.auth.uid)); }
     // Marketplace data: active businesses and staff.
     function reader() { return member() || isAdmin(); }
-    // Still signing up: may write its own profile photos, nothing else of the marketplace.
-    function signingUp() { return signedIn() && accountOf(request.auth.uid).accountStatus == 'pending'; }
+    // Still signing up, with a proved phone: may write its own profile photos and papers, nothing else of the marketplace.
+    function signingUp() { return signedIn() && proved() && accountOf(request.auth.uid).accountStatus == 'pending'; }
     // May post: an active account whose business is not suspended.
     function active() {
       let u = /databases/$(database)/documents/users/$(me());
@@ -99,7 +105,8 @@ service cloud.firestore {
     }
     match /accounts/{uid} {
       allow read: if (signedIn() && me() == uid) || isAdmin();
-      allow create: if signedIn() && me() == uid
+      // Codes sent by hand: the app makes its own record, pending, once the phone is proved.
+      allow create: if signedIn() && me() == uid && proved()
         && request.resource.data.keys().hasOnly(['accountStatus', 'createdAt', 'statusUpdatedAt'])
         && request.resource.data.accountStatus == 'pending' && request.resource.data.createdAt == request.time
         && request.resource.data.statusUpdatedAt == request.time;
@@ -157,9 +164,14 @@ service cloud.firestore {
 
     // Paid subscriptions, recorded by the owner. `monthly` is the fee when it was paid, so changing the
     // fee later does not rewrite past revenue. A mistake is cancelled (kept for the record), never deleted.
+    function activationLog(id) { return getAfter(/databases/$(database)/documents/activity/$(id)).data; }
     match /subscriptions/{id} {
       allow read: if isAdmin();
-      allow create: if isOwner() && request.resource.data.keys().hasOnly(
+      // The owner records a payment; with codes sent by hand there is no backend, so an activation or renewal by the
+      // head manager records its own, with that activation's log entry.
+      allow create: if (isOwner() || (isAdmin() && activationLog(request.resource.data.adminLog).kind == 'activation'
+          && activationLog(request.resource.data.adminLog).action in ['activate', 'extend']))
+        && request.resource.data.keys().hasOnly(
           ['uid', 'company', 'name', 'phone', 'gov', 'months', 'start', 'end', 'monthly', 'amount', 'cancelled',
            'createdBy', 'createdAt', 'adminLog'])
         && request.resource.data.months in [1, 3, 6, 12]
@@ -174,6 +186,143 @@ service cloud.firestore {
         && logged(resource.data.uid);
     }
 
+    // ── Proving the phone at sign-up: a WhatsApp code sent by hand (OTP_PROVIDER=manual, docs/MANUAL_OTP.md) ────
+    // The app signs in anonymously to ask for a code; anonymous sign-ins reach these documents and nothing else
+    // (signedIn() refuses them everywhere). Codes are made only by staff: the dashboard, or the Apps Script with a
+    // service account (no rules apply to it). No client but staff ever reads a code.
+    //   otpRequests/{id}   {phone, uid, createdAt, status, expiresAt?, codeAt?, sentAt?, verifiedAt?}
+    //   otpPhones/{phone}  {last, lastAt, day, count}: the newest request, 2 minutes apart, at most 5 a day
+    //   otpSecrets/{id}    {code, phone, expiresAt, attempts, used, by, at}
+    //   otpAttempts/{id}   {code, n, uid, at}: the latest try, counted in otpSecrets.attempts
+    //   phoneVerifications/{uid} {phone, requestId, verifiedAt}; phoneIndex/{phone} {uid, at}
+    // A try and its check are two writes: a wrong code must still count, and a refused batch counts nothing. So a
+    // try is always saved (with attempts + 1, at most 5), and the proof is accepted only from a saved try whose code
+    // matches.
+    function anyAuth() { return request.auth != null; }
+    function egMobile(p) { return p is string && p.matches('[+]201[0125][0-9]{8}'); }
+    function otpReq(id) { return get(/databases/$(database)/documents/otpRequests/$(id)).data; }
+    function otpSecret(id) { return get(/databases/$(database)/documents/otpSecrets/$(id)).data; }
+    function otpSecretAfter(id) { return getAfter(/databases/$(database)/documents/otpSecrets/$(id)).data; }
+    function otpPhone(p) { return /databases/$(database)/documents/otpPhones/$(p); }
+    function registered(p) { return exists(/databases/$(database)/documents/phoneIndex/$(p)); }
+    function cairoDay() { return math.floor((request.time.toMillis() + 7200000) / 86400000); } // Egypt, UTC+2
+
+    match /otpPhones/{phone} {
+      allow get: if anyAuth(); // the app reads it to say when it may ask again
+      allow create, update: if anyAuth() && egMobile(phone)
+        && request.resource.data.keys().hasOnly(['last', 'lastAt', 'day', 'count'])
+        && request.resource.data.lastAt == request.time && request.resource.data.day == cairoDay()
+        && getAfter(/databases/$(database)/documents/otpRequests/$(request.resource.data.last)).data.createdAt == request.time
+        && (resource == null || resource.data.lastAt + duration.value(2, 'm') <= request.time)
+        && ((resource == null || resource.data.day != cairoDay())
+          ? request.resource.data.count == 1
+          : (request.resource.data.count == resource.data.count + 1 && request.resource.data.count <= 5));
+    }
+
+    match /otpRequests/{id} {
+      allow read: if (anyAuth() && resource.data.uid == me()) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if anyAuth() && createKeys(['phone', 'uid', 'createdAt', 'status'], ['phone', 'uid', 'createdAt', 'status'])
+        && request.resource.data.uid == me() && egMobile(request.resource.data.phone)
+        && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time
+        && !registered(request.resource.data.phone)
+        && getAfter(otpPhone(request.resource.data.phone)).data.last == id
+        && getAfter(otpPhone(request.resource.data.phone)).data.lastAt == request.time;
+      // Its asker: replaced by a newer request for the phone, or verified together with phoneVerifications.
+      allow update: if anyAuth() && resource.data.uid == me() && (
+          (changesOnly(['status']) && request.resource.data.status == 'replaced'
+            && resource.data.status in ['pending', 'emailed', 'coded', 'sent']
+            && getAfter(otpPhone(resource.data.phone)).data.last != id)
+          || (changesOnly(['status', 'verifiedAt']) && request.resource.data.status == 'verified'
+            && request.resource.data.verifiedAt == request.time
+            && getAfter(/databases/$(database)/documents/phoneVerifications/$(me())).data.requestId == id));
+      // Staff: the code is made (coded, with its end), sent on WhatsApp, or the request is closed.
+      allow update: if isAdmin() && changesOnly(['status', 'expiresAt', 'codeAt', 'sentAt'])
+        && request.resource.data.status in ['coded', 'sent', 'replaced', 'expired']
+        && resource.data.status != 'verified';
+      allow delete: if isAdmin(); // "تنظيف": old requests that ended
+    }
+
+    match /otpSecrets/{id} {
+      allow read, delete: if isAdmin(); // delete: "تنظيف", with its request
+      // Staff make it: when there is none, or the last one expired. 30 minutes, since a person sends it by hand.
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['code', 'phone', 'expiresAt', 'attempts', 'used', 'by', 'at'])
+        && request.resource.data.code is string && request.resource.data.code.matches('[0-9]{6}')
+        && request.resource.data.phone == otpReq(id).phone && otpReq(id).status != 'verified'
+        && request.resource.data.attempts == 0 && request.resource.data.used == false
+        && request.resource.data.by == me() && request.resource.data.at == request.time
+        && request.resource.data.expiresAt > request.time + duration.value(25, 'm')
+        && request.resource.data.expiresAt < request.time + duration.value(35, 'm')
+        && (resource == null || resource.data.expiresAt <= request.time);
+      // Its asker, who never reads it: one more try (with the try itself), or the right code used up, once.
+      allow update: if anyAuth() && otpReq(id).uid == me() && (
+          (changesOnly(['attempts']) && resource.data.attempts < 5
+            && request.resource.data.attempts == resource.data.attempts + 1
+            && getAfter(/databases/$(database)/documents/otpAttempts/$(id)).data.n == request.resource.data.attempts)
+          || (changesOnly(['used']) && resource.data.used == false && request.resource.data.used == true
+            && getAfter(/databases/$(database)/documents/phoneVerifications/$(me())).data.requestId == id));
+    }
+
+    // Both counters go up by increment(1), so the app needs to read neither; it reads its own try to say how many
+    // are left. A new code (staff) deletes the old try, so both start again from 0.
+    match /otpAttempts/{id} {
+      allow read: if (anyAuth() && resource.data.uid == me()) || isAdmin();
+      allow delete: if isAdmin();
+      allow create, update: if anyAuth() && otpReq(id).uid == me()
+        && request.resource.data.keys().hasOnly(['code', 'n', 'uid', 'at'])
+        && request.resource.data.uid == me() && request.resource.data.at == request.time
+        && request.resource.data.code is string && request.resource.data.code.matches('[0-9]{6}')
+        && otpSecret(id).used == false && request.time < otpSecret(id).expiresAt
+        && get(otpPhone(otpReq(id).phone)).data.last == id
+        && request.resource.data.n == otpSecret(id).attempts + 1
+        && request.resource.data.n == otpSecretAfter(id).attempts;
+    }
+
+    // The proof: the request's latest saved try has the code, which is still valid and unused, and the phone has
+    // no account yet. The same batch marks the request verified and the code used.
+    function proofOk(rid, phone) {
+      let r = otpReq(rid);
+      let s = otpSecret(rid);
+      let a = get(/databases/$(database)/documents/otpAttempts/$(rid)).data;
+      return r.uid == me() && r.phone == phone && s.phone == phone && s.used == false && request.time < s.expiresAt
+        && a.uid == me() && a.n == s.attempts && a.code == s.code
+        && otpSecretAfter(rid).used == true
+        && getAfter(/databases/$(database)/documents/otpRequests/$(rid)).data.status == 'verified'
+        && get(otpPhone(phone)).data.last == rid && !registered(phone);
+    }
+    match /phoneVerifications/{uid} {
+      allow read: if (anyAuth() && me() == uid) || isAdmin();
+      // update: proved again after going back from the password step (a new code, for the same number or another).
+      allow create, update: if anyAuth() && me() == uid
+        && createKeys(['phone', 'requestId', 'verifiedAt'], ['phone', 'requestId', 'verifiedAt'])
+        && request.resource.data.verifiedAt == request.time
+        && proofOk(request.resource.data.requestId, request.resource.data.phone);
+      allow delete: if signedIn() && me() == uid; // account deletion
+    }
+
+    // One account per phone: made only with the profile, by the account that signs in with that phone.
+    match /phoneIndex/{phone} {
+      allow get: if anyAuth(); // so the app can say "this number already has an account" before asking for a code
+      allow list: if isAdmin();
+      allow create: if signedIn() && proved() && isMyPhone(phone)
+        && request.resource.data.keys().hasOnly(['uid', 'at'])
+        && request.resource.data.uid == me() && request.resource.data.at == request.time
+        && !exists(/databases/$(database)/documents/users/$(me()))
+        && existsAfter(/databases/$(database)/documents/users/$(me()));
+      // Account deletion frees the phone (accounts from before the index have none to delete).
+      allow delete: if signedIn() && (resource == null || resource.data.uid == me());
+    }
+
+    // Staff phones and laptops that get a push for each new code request (the Apps Script sends it).
+    match /adminDevices/{uid}/tokens/{token} {
+      allow read, delete: if isAdmin() && me() == uid;
+      allow create, update: if isAdmin() && me() == uid
+        && request.resource.data.keys().hasOnly(['token', 'agent', 'at'])
+        && request.resource.data.token == token && str(request.resource.data, 'token', 20, 4096)
+        && text(request.resource.data, 'agent', 300) && request.resource.data.at == request.time;
+    }
+
     // ── The marketplace (the app) ───────────────────────────────────────────────────────────────
 
     // config/app: {notifications: 'app' | 'functions'} says who writes notifications: the phones ('app', Spark plan)
@@ -181,7 +330,9 @@ service cloud.firestore {
     // config/subscription: the one plan (name, price in EGP, months, features, InstaPay link and handle, the
     // WhatsApp header image, support contacts). Read by the app and the backend; the owner edits it in the dashboard.
     match /config/{id} {
-      allow read: if signedIn();
+      // The plan is public anyway (the price, InstaPay, support contacts): "نسيت كلمة السر" reads the support number
+      // before anyone signs in.
+      allow read: if signedIn() || id == 'subscription';
       allow create, update: if isOwner() && id == 'subscription' && logged('config')
         && request.resource.data.keys().hasOnly(['planName', 'price', 'currency', 'months', 'features', 'instapayUrl',
           'instapayHandle', 'headerImage', 'supportPhone', 'supportEmail', 'adminLog', 'updatedAt'])
@@ -252,9 +403,11 @@ service cloud.firestore {
     function pushTopics() { return ['requests', 'offers', 'prices', 'orders', 'ads', 'searches', 'account']; }
     match /users/{uid} {
       allow read: if reader() || (signedIn() && me() == uid);
-      allow create: if signedIn() && me() == uid && phoneVerified() && createKeys(userKeys(), ['company', 'name'])
-        && profileOk(request.resource.data);
-      allow update: if (signedIn() && me() == uid && phoneVerified() && resource.data.get('suspended', false) != true
+      // A new profile claims its phone in phoneIndex in the same batch: one account per phone.
+      allow create: if signedIn() && me() == uid && proved() && createKeys(userKeys(), ['company', 'name'])
+        && profileOk(request.resource.data)
+        && getAfter(/databases/$(database)/documents/phoneIndex/$('+' + request.auth.token.email.split('@')[0])).data.uid == me();
+      allow update: if (signedIn() && me() == uid && proved() && resource.data.get('suspended', false) != true
           && updateKeys(userKeys()) && profileOk(request.resource.data))
         // Verify, reject or remove the badge (owner or head manager), with the decision in moderation/{uid}.
         || (isAdmin() && changesOnly(['verified', 'verifiedAt', 'adminLog']) && logged(uid)
@@ -269,7 +422,7 @@ service cloud.firestore {
       // contact = {phone}: the sign-in phone, nothing else. push = phone tokens and muted topics.
       match /private/{docId} {
         allow read, delete: if signedIn() && me() == uid;
-        allow create, update: if signedIn() && me() == uid && (
+        allow create, update: if signedIn() && me() == uid && proved() && (
           (docId == 'contact' && request.resource.data.keys().hasOnly(['phone']) && isMyPhone(request.resource.data.phone))
           || (docId == 'push' && request.resource.data.keys().hasOnly(['tokens', 'platform', 'at', 'muted'])
             && words(request.resource.data, 'tokens', 20000) && text(request.resource.data, 'platform', 20)
@@ -634,16 +787,18 @@ service cloud.firestore {
           : n.type == 'price-request' ? priceAsked(n)
           : n.type == 'price-reply' ? priceAnswered(n)
           : n.type in ['request', 'search', 'expiry'] ? reminderToSelf(n)
-          : n.type == 'activated' ? activationNotice(n)
+          : n.type in ['activated', 'renewed'] ? activationNotice(n)
           : staffDecision(n);
       }
-      // "Your account is active": staff, with the activation's activity entry.
+      // "Your account is active" or "renewed" (with its end, as the backend writes it): staff, with the activation's
+      // activity entry.
       function activationNotice(n) {
         let a = getAfter(/databases/$(database)/documents/accounts/$(n.to)).data;
         let log = getAfter(/databases/$(database)/documents/activity/$(a.adminLog)).data;
         return isAdmin() && n.kind == 'account' && n.target == n.to && id == n.to + '_' + a.adminLog
-          && onlyKeys(n, []) && a.accountStatus == 'active' && log.by == me() && log.target == n.to
-          && log.at == request.time && log.action in ['activate', 'reactivate'];
+          && (onlyKeys(n, []) || (onlyKeys(n, ['until']) && n.until == a.expiresAt))
+          && a.accountStatus == 'active' && log.by == me() && log.target == n.to && log.at == request.time
+          && log.action in (n.type == 'activated' ? ['activate', 'reactivate'] : ['extend']);
       }
       allow create: if (active() || isAdmin()) && request.resource.data.from == me() && request.resource.data.read == false
         && request.resource.data.at == request.time && allowed(request.resource.data);
