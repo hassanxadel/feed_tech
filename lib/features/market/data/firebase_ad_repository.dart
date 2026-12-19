@@ -118,7 +118,31 @@ class FirebaseAdRepository implements AdRepository {
   Future<String> publish(AdInput v, {String? editId}) async {
     final ref = editId == null ? _ads.doc() : _ads.doc(editId);
     final before = editId == null ? const <String>[] : strings((await ref.get()).data()?['photos']);
-    final data = {
+    final data = _adData(v, isNew: editId == null);
+    final b = db.batch();
+    editId == null ? b.set(ref, data) : b.update(ref, data);
+    _history(b, ref.id, v.materialId, v.price, v.qty);
+    b.update(db.doc('users/$authUid'), {
+      'materials': FieldValue.arrayUnion([v.materialId])
+    });
+    await b.commit();
+    deletePhotos(before.where((p) => !v.photos.contains(p)));
+    return ref.id;
+  }
+
+  @override
+  Future<void> publishMany(List<AdInput> inputs) async {
+    final b = db.batch(); // two writes an ad plus one: maxImportRows keeps it under Firestore's 500
+    for (final v in inputs) {
+      final ref = _ads.doc();
+      b.set(ref, _adData(v, isNew: true));
+      _history(b, ref.id, v.materialId, v.price, v.qty);
+    }
+    b.update(db.doc('users/$authUid'), {'materials': FieldValue.arrayUnion({for (final v in inputs) v.materialId}.toList())});
+    await b.commit();
+  }
+
+  Json _adData(AdInput v, {required bool isNew}) => {
       'sellerId': authUid,
       'company': Me.company,
       'sellerLogo': Me.logo,
@@ -138,18 +162,8 @@ class FirebaseAdRepository implements AdRepository {
       'notes': v.notes.trim(),
       'active': true,
       ..._freshTimes(),
-      if (editId == null) 'createdAt': FieldValue.serverTimestamp(),
+      if (isNew) 'createdAt': FieldValue.serverTimestamp(),
     };
-    final b = db.batch();
-    editId == null ? b.set(ref, data) : b.update(ref, data);
-    _history(b, ref.id, v.materialId, v.price, v.qty);
-    b.update(db.doc('users/$authUid'), {
-      'materials': FieldValue.arrayUnion([v.materialId])
-    });
-    await b.commit();
-    deletePhotos(before.where((p) => !v.photos.contains(p)));
-    return ref.id;
-  }
 
   @override
   Future<void> renew(Ad ad, {int? price, int? qty}) async {

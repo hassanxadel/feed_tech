@@ -41,6 +41,12 @@ class FakeAds implements AdRepository {
   }
 
   @override
+  Future<void> publishMany(List<AdInput> inputs) async {
+    if (offline) throw StateError('offline');
+    published.addAll(inputs);
+  }
+
+  @override
   Future<void> renew(Ad ad, {int? price, int? qty}) async => renewed.add((ad, price, qty));
 
   @override

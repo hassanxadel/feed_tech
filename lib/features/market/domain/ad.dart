@@ -116,6 +116,9 @@ abstract class AdRepository {
   /// Publishes a new ad, or saves an edited one ([editId]); both start a fresh 24 hours. Returns the id.
   Future<String> publish(AdInput input, {String? editId});
 
+  /// Publishes several new ads in one batch (from an Excel file): all of them or none.
+  Future<void> publishMany(List<AdInput> inputs);
+
   /// Another 24 hours, optionally with a new price and quantity (a price update always renews).
   Future<void> renew(Ad ad, {int? price, int? qty});
   Future<void> delete(Ad ad);

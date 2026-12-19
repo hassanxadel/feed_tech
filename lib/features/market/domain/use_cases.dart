@@ -12,6 +12,19 @@ class PublishAd {
   }
 }
 
+/// The ads of an Excel file: each must pass the same checks as the ad form.
+class PublishAds {
+  const PublishAds(this.ads);
+  final AdRepository ads;
+  Future<void> call(List<AdInput> inputs) {
+    if (inputs.isEmpty) throw const ValidationError('لا توجد إعلانات صالحة للنشر');
+    for (final i in inputs) {
+      check(i.problem());
+    }
+    return ads.publishMany(inputs);
+  }
+}
+
 class RenewAd {
   const RenewAd(this.ads);
   final AdRepository ads;

@@ -133,4 +133,12 @@ void main() {
       expect(deals.moves.single.$2, 'confirmed');
     });
   });
+
+  test('TC-UNIT-105 ads from Excel are published all together, only when every one passes the ad form checks', () async {
+    expect(() => PublishAds(ads)([]), rejects('لا توجد إعلانات صالحة للنشر'));
+    expect(() => PublishAds(ads)([adInput(), adInput(qty: 0)]), throwsA(isA<ValidationError>()));
+    expect(ads.published, isEmpty);
+    await PublishAds(ads)([adInput(), adInput(price: null)]);
+    expect([for (final a in ads.published) a.price], [25000, null]);
+  });
 }
