@@ -36,6 +36,9 @@ const _weekdays = ['الإثنين', 'الثلاثاء', 'الأربعاء', 'ا
 
 String dateText(DateTime d) => '${d.day} ${_months[d.month - 1]}';
 
+/// "نوفمبر 2026".
+String monthText(DateTime d) => '${_months[d.month - 1]} ${d.year}';
+
 /// "اليوم", "غداً", or "الخميس 4 ديسمبر".
 String dayLabel(DateTime d) {
   final days = daysUntil(d, DateTime.now());

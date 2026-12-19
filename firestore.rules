@@ -712,6 +712,9 @@ service cloud.firestore {
            (resource.data.status == 'new' && request.resource.data.status == 'confirmed' && resource.data.sellerId == me())
         || (resource.data.status == 'confirmed' && request.resource.data.status == 'delivered')
         || (resource.data.status in ['new', 'confirmed'] && request.resource.data.status == 'cancelled'));
+      // The day it was confirmed: the seller writes it once, right after confirming (apart from that batch, see moveOrder).
+      allow update: if active() && resource.data.sellerId == me() && resource.data.status == 'confirmed'
+        && !('confirmedAt' in resource.data) && changesOnly(['confirmedAt']) && request.resource.data.confirmedAt == request.time;
 
       // Each side's phone (from its own contact record), readable by the other side only once the seller has confirmed.
       match /contacts/{uid} {
@@ -722,6 +725,23 @@ service cloud.firestore {
         allow read: if member() && isParty(order(id))
           && order(id).status in ['confirmed', 'delivered'];
       }
+    }
+
+    // Each side's own record of what it paid or received on an order (lib/features/deals/domain/payment.dart). Private:
+    // only its owner reads or writes it, so the other side of the order never sees it.
+    match /orderPayments/{id} {
+      allow read: if signedIn() && (resource == null || resource.data.owner == me());
+      allow create, update: if member() && id == request.resource.data.orderId + '_' + me()
+        && request.resource.data.owner == me() && (resource == null || resource.data.owner == me())
+        && createKeys(['owner', 'orderId', 'orderAt', 'status', 'paid', 'entries', 'note', 'updatedAt'],
+          ['owner', 'orderId', 'orderAt', 'status', 'paid', 'entries', 'updatedAt'])
+        && isParty(order(request.resource.data.orderId))
+        && request.resource.data.status in ['unpaid', 'partial', 'paid']
+        && request.resource.data.paid is int && request.resource.data.paid >= 0
+        && request.resource.data.entries is list && request.resource.data.entries.size() <= 50
+        && text(request.resource.data, 'note', 500) && request.resource.data.orderAt is timestamp
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if signedIn() && resource.data.owner == me(); // account deletion
     }
 
     // Notifications. On the Blaze plan the Cloud Functions write them (functions/notify.js). On Spark the phone of the
@@ -778,7 +798,8 @@ service cloud.firestore {
       }
       function reminderToSelf(n) {
         return n.to == me() && onlyKeys(n, ['title', 'text']) && str(n, 'title', 1, 120) && str(n, 'text', 1, 500)
-          && n.type in ['request', 'search', 'expiry'] && n.kind == {'request': 'request', 'search': 'ad', 'expiry': 'myAds'}[n.type]
+          && n.type in ['request', 'search', 'expiry', 'report']
+          && n.kind == {'request': 'request', 'search': 'ad', 'expiry': 'myAds', 'report': 'report'}[n.type]
           && str(n, 'target', 1, 60) && id.matches(me() + '_' + n.type + '_[A-Za-z0-9_-]{1,80}');
       }
       function allowed(n) {
@@ -786,7 +807,7 @@ service cloud.firestore {
           : n.type in ['order-new', 'order-confirmed', 'order-delivered', 'order-cancelled'] ? orderMove(n)
           : n.type == 'price-request' ? priceAsked(n)
           : n.type == 'price-reply' ? priceAnswered(n)
-          : n.type in ['request', 'search', 'expiry'] ? reminderToSelf(n)
+          : n.type in ['request', 'search', 'expiry', 'report'] ? reminderToSelf(n)
           : n.type in ['activated', 'renewed'] ? activationNotice(n)
           : staffDecision(n);
       }

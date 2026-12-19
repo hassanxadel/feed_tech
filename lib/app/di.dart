@@ -7,7 +7,9 @@ import 'package:feedtech/features/auth/domain/otp.dart';
 import 'package:feedtech/features/catalog/data/firebase_catalog_repository.dart';
 import 'package:feedtech/features/catalog/domain/product.dart';
 import 'package:feedtech/features/deals/data/firebase_deal_repository.dart';
+import 'package:feedtech/features/deals/data/firebase_payment_repository.dart';
 import 'package:feedtech/features/deals/domain/deal.dart';
+import 'package:feedtech/features/deals/domain/payment.dart';
 import 'package:feedtech/features/home/data/firebase_banner_repository.dart';
 import 'package:feedtech/features/home/domain/promo_banner.dart';
 import 'package:feedtech/features/market/data/firebase_ad_repository.dart';
@@ -21,6 +23,8 @@ import 'package:feedtech/features/prices/data/firebase_price_repository.dart';
 import 'package:feedtech/features/prices/domain/prices.dart';
 import 'package:feedtech/features/profile/data/firebase_profile_repository.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
+import 'package:feedtech/features/reports/data/firebase_report_repository.dart';
+import 'package:feedtech/features/reports/domain/report.dart';
 import 'package:feedtech/features/requests/data/firebase_request_repository.dart';
 import 'package:feedtech/features/requests/domain/buy_request.dart';
 
@@ -37,6 +41,8 @@ class Deps {
     required this.push,
     required this.prices,
     required this.banners,
+    required this.payments,
+    required this.reports,
     OtpService? manualOtp,
   }) : _manualOtp = manualOtp;
 
@@ -53,6 +59,8 @@ class Deps {
         push: FcmPushService(),
         prices: FirebasePriceRepository(),
         banners: FirebaseBannerRepository(),
+        payments: FirebasePaymentRepository(),
+        reports: FirebaseReportRepository(),
       );
 
   final AuthRepository auth;
@@ -66,6 +74,8 @@ class Deps {
   final PushService push;
   final PriceRepository prices;
   final BannerRepository banners;
+  final PaymentRepository payments;
+  final ReportRepository reports;
 
   /// How sign-up proves the phone (AppEnv.otpProvider): codes sent by hand, or the backend's.
   OtpService get otp => AppEnv.otpProvider == OtpProvider.cloudApi ? CloudApiOtpService(auth) : _manualOtp!;

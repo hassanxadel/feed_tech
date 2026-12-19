@@ -18,7 +18,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   /// The backend's codes (OTP_PROVIDER=cloudApi), for when the WhatsApp Cloud API is live.
-  ({FakeAds ads, FakeRequests requests, FakeDeals deals, FakeAuth auth, FakeProfiles profiles, FakeManualOtp otp})
+  ({FakeAds ads, FakeRequests requests, FakeDeals deals, FakeAuth auth, FakeProfiles profiles, FakeManualOtp otp, FakePayments payments, FakeReports reports})
       cloudApi() {
     final f = useFakes();
     AppEnv.otpProvider = OtpProvider.cloudApi;

@@ -2,6 +2,7 @@
 // Members a test does not use throw (noSuchMethod), which makes an unexpected call fail loudly.
 
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -9,6 +10,7 @@ import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import 'package:feedtech/app/di.dart';
+import 'package:feedtech/core/data/save_file.dart';
 import 'package:feedtech/core/env/app_env.dart';
 import 'package:feedtech/features/auth/data/manual_otp_service.dart' show maxTries;
 import 'package:feedtech/features/auth/domain/otp.dart';
@@ -16,6 +18,7 @@ import 'package:feedtech/core/theme/app_theme.dart';
 import 'package:feedtech/features/catalog/domain/product.dart';
 import 'package:feedtech/features/deals/domain/deal.dart';
 import 'package:feedtech/features/deals/domain/deal_rules.dart';
+import 'package:feedtech/features/deals/domain/payment.dart';
 import 'package:feedtech/features/market/domain/ad.dart';
 import 'package:feedtech/features/market/domain/ad_search.dart';
 import 'package:feedtech/features/market/domain/market_rules.dart';
@@ -24,6 +27,7 @@ import 'package:feedtech/features/notifications/domain/app_notification.dart';
 import 'package:feedtech/features/prices/domain/prices.dart';
 import 'package:feedtech/features/profile/domain/account.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
+import 'package:feedtech/features/reports/domain/report.dart';
 import 'package:feedtech/features/requests/domain/buy_request.dart';
 
 class FakeAds implements AdRepository {
@@ -271,25 +275,84 @@ class FakeProfiles implements ProfileRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Payment records kept in memory, by order id; [saved] lists every save.
+class FakePayments implements PaymentRepository {
+  final records = <String, PaymentRecord>{};
+  final saved = <(Order, PaymentRecord)>[];
+  late final _changes = StreamController<void>.broadcast();
+
+  @override
+  Stream<PaymentRecord?> watch(String orderId) async* {
+    yield records[orderId];
+    await for (final _ in _changes.stream) {
+      yield records[orderId];
+    }
+  }
+
+  @override
+  Future<void> save(Order order, PaymentRecord record) async {
+    saved.add((order, record));
+    records[order.id] = record;
+    _changes.add(null);
+  }
+
+  @override
+  Future<List<PaymentRecord>> mine({DateTime? from, DateTime? to}) async => records.values.toList();
+}
+
+/// A report repository that answers with [data] (or fails when [fail]).
+class FakeReports implements ReportRepository {
+  ReportData? data;
+  var orders = <ReportOrder>[];
+  bool fail = false;
+  final asked = <ReportPeriod>[];
+
+  @override
+  Future<ReportData> load(ReportPeriod p, {bool full = true, void Function(double)? progress}) async {
+    asked.add(p);
+    if (fail) throw StateError('offline');
+    progress?.call(1);
+    return data ?? ReportData(business: 'مصنع الأمل', period: p, at: DateTime(2026, 12, 1, 9));
+  }
+
+  @override
+  Future<List<ReportOrder>> allOrders() async => fail ? throw StateError('offline') : orders;
+}
+
 class Unused implements CatalogRepository, NotificationRepository {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Files the app shared or downloaded since useFakes(): name and bytes.
+final savedFiles = <(String, Uint8List)>[];
+
 /// Installs fakes as the app's dependencies and returns them for the test to inspect. Codes are sent by hand
 /// (AppEnv.otpProvider manual, the default) unless a test switches to the backend's.
-({FakeAds ads, FakeRequests requests, FakeDeals deals, FakeAuth auth, FakeProfiles profiles, FakeManualOtp otp})
-    useFakes() {
+({
+  FakeAds ads,
+  FakeRequests requests,
+  FakeDeals deals,
+  FakeAuth auth,
+  FakeProfiles profiles,
+  FakeManualOtp otp,
+  FakePayments payments,
+  FakeReports reports,
+}) useFakes() {
   final f = (
     ads: FakeAds(),
     requests: FakeRequests(),
     deals: FakeDeals(),
     auth: FakeAuth(),
     profiles: FakeProfiles(),
-    otp: FakeManualOtp()
+    otp: FakeManualOtp(),
+    payments: FakePayments(),
+    reports: FakeReports(),
   );
   final unused = Unused();
   AppEnv.otpProvider = OtpProvider.manual;
+  savedFiles.clear();
+  saveFile = (name, bytes, _) async => savedFiles.add((name, bytes));
   deps = Deps(
     manualOtp: f.otp,
     auth: f.auth,
@@ -303,6 +366,8 @@ class Unused implements CatalogRepository, NotificationRepository {
     push: FakePush(),
     prices: FakePrices(),
     banners: _NoBanners(),
+    payments: f.payments,
+    reports: f.reports,
   );
   Catalog.all = const [
     Commodity('yellow_corn', 'ذرة صفراء', icon: 'corn', origins: ['أرجنتيني', 'برازيلي']),

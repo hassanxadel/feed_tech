@@ -21,8 +21,11 @@ import 'package:feedtech/features/catalog/presentation/product_style.dart';
 import 'package:feedtech/features/deals/domain/deal.dart';
 import 'package:feedtech/features/deals/domain/deal_rules.dart';
 import 'package:feedtech/features/deals/domain/use_cases.dart';
+import 'package:feedtech/features/deals/presentation/order_pdf.dart';
+import 'package:feedtech/features/deals/presentation/payment_widgets.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/features/profile/presentation/profile_screens.dart';
+import 'package:feedtech/features/reports/presentation/report_screens.dart';
 
 /// Where a negotiation stands, in one line: your turn, waiting, agreed, declined or cancelled.
 class StatusLine extends StatelessWidget {
@@ -441,11 +444,23 @@ class OrderScreen extends StatelessWidget {
               ]),
             ),
             const SizedBox(height: 16),
-            Section(children: [
+            PaymentPanel(order: o),
+            Section(inset: 66, children: [
               IosTile(
                 icon: Symbols.history_rounded,
                 title: 'سجل التفاوض',
                 onTap: () => open(context, NegotiationScreen(id: o.negotiationId)),
+              ),
+              IosTile(
+                key: const Key('order-pdf'),
+                icon: Symbols.picture_as_pdf_rounded,
+                title: 'PDF للطلب',
+                subtitle: 'تأكيد الطلبية للمشاركة أو الطباعة',
+                onTap: () async {
+                  // Without the payment record (offline, or rules not deployed yet) the PDF still goes out.
+                  final pay = await deps.payments.watch(o.id).first.timeout(const Duration(seconds: 8)).catchError((Object _) => null);
+                  if (context.mounted) await shareOrderPdf(context, o, pay, uid);
+                },
               ),
             ]),
           ],
@@ -517,7 +532,15 @@ class _ContactState extends State<_Contact> {
 class OrdersScreen extends StatelessWidget {
   const OrdersScreen({super.key});
   @override
-  Widget build(BuildContext context) => IosPage(title: 'الطلبيات', refreshable: true, children: [
+  Widget build(BuildContext context) => IosPage(
+          title: 'الطلبيات',
+          refreshable: true,
+          trailing: LabeledIcon(
+              key: const Key('orders-export'),
+              icon: Symbols.table_view_rounded,
+              label: 'إكسل',
+              onTap: () => open(context, const ExportScreen())),
+          children: [
         Live<List<Order>>(deps.deals.watchOrders(), loading: const SkeletonRows(), builder: (context, orders) {
           if (orders.isEmpty) {
             return const MessageView(

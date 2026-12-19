@@ -153,3 +153,76 @@ class _LinePainter extends CustomPainter {
   @override
   bool shouldRepaint(_LinePainter old) => old.points != points || old.color != color;
 }
+
+/// Bars per day: what was sold (green) and bought (gold) each day of a month, first day on the left.
+class DayBars extends StatelessWidget {
+  const DayBars(this.days, {super.key, this.height = 150});
+  final List<(DateTime, int, int)> days; // day, sold, bought
+  final double height;
+  @override
+  Widget build(BuildContext context) {
+    final sold = days.fold<int>(0, (s, d) => s + d.$2), bought = days.fold<int>(0, (s, d) => s + d.$3);
+    Widget key(Color c, String label) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 14, height: 14, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(4))),
+          const SizedBox(width: 6),
+          Text(label, style: tt(context).bodySmall),
+        ]);
+    return Semantics(
+      label: 'المبيعات ${fmt(sold)} جنيه والمشتريات ${fmt(bought)} جنيه على ${days.length} يوماً',
+      child: ExcludeSemantics(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Wrap(spacing: 16, children: [key(C.green, 'بعت'), key(C.gold, 'اشتريت')]),
+          const SizedBox(height: 8),
+          Directionality(
+            textDirection: TextDirection.ltr, // time runs left to right, as on the price chart
+            child: Column(children: [
+              SizedBox(height: height, child: CustomPaint(size: Size.infinite, painter: _BarsPainter(days))),
+              const Divider(height: 12),
+              if (days.isNotEmpty)
+                Row(children: [
+                  Text(dateText(days.first.$1), textDirection: TextDirection.rtl, style: tt(context).bodySmall),
+                  const Spacer(),
+                  Text(dateText(days.last.$1), textDirection: TextDirection.rtl, style: tt(context).bodySmall),
+                ]),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _BarsPainter extends CustomPainter {
+  _BarsPainter(this.days);
+  final List<(DateTime, int, int)> days;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final grid = Paint()
+      ..color = C.line
+      ..strokeWidth = 1;
+    for (var k = 0; k <= 2; k++) {
+      canvas.drawLine(Offset(0, size.height * k / 2), Offset(size.width, size.height * k / 2), grid);
+    }
+    if (days.isEmpty) return;
+    final top = days.fold<int>(1, (m, d) => math.max(m, math.max(d.$2, d.$3)));
+    final slot = size.width / days.length, bar = math.max(1.5, slot * 0.36);
+    void draw(double x, int v, Color c) {
+      if (v <= 0) return;
+      final h = math.max(2.0, v / top * size.height);
+      canvas.drawRRect(
+          RRect.fromRectAndCorners(Rect.fromLTWH(x, size.height - h, bar, h),
+              topLeft: const Radius.circular(3), topRight: const Radius.circular(3)),
+          Paint()..color = c);
+    }
+
+    for (final (i, d) in days.indexed) {
+      final x = i * slot + (slot - bar * 2) / 2;
+      draw(x, d.$2, C.green);
+      draw(x + bar, d.$3, C.gold);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BarsPainter old) => old.days != days;
+}

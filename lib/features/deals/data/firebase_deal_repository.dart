@@ -32,6 +32,7 @@ Deal dealFromDoc(Doc d) {
     status: DealStatus.values.asNameMap()[n['status']] ?? DealStatus.negotiating,
     lastBy: strOf(n['lastBy']),
     updatedAt: timeOf(n['updatedAt'] ?? n['createdAt']),
+    createdAt: timeOrNull(n['createdAt']),
   );
 }
 
@@ -55,6 +56,7 @@ Order orderFromDoc(Doc d) {
     status: strOf(o['status']),
     createdAt: timeOf(o['createdAt']),
     updatedAt: timeOf(o['updatedAt'] ?? o['createdAt']),
+    confirmedAt: timeOrNull(o['confirmedAt']),
   );
 }
 
@@ -209,6 +211,9 @@ class FirebaseDealRepository implements DealRepository {
     _tell(b, '${o.id}_$to', 'order-$to', 'order', o.id,
         buyer: (o.buyerId, o.buyerCompany), seller: (o.sellerId, o.sellerCompany), materialId: o.materialId, price: o.price, qty: o.qty);
     await b.commit();
+    // The confirmation day, for reports and the order PDF. Apart from the batch, so that confirming still works under
+    // rules that do not know the field yet; orders without it fall back to updatedAt.
+    if (to == 'confirmed') ref.update({'confirmedAt': FieldValue.serverTimestamp()}).ignore();
   }
 
   @override

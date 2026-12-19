@@ -35,6 +35,7 @@ import 'package:feedtech/features/profile/domain/account.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/features/profile/presentation/verification_screens.dart';
+import 'package:feedtech/features/reports/presentation/report_screens.dart';
 import 'package:feedtech/features/requests/presentation/requests_screens.dart';
 
 /// A company page: info, logo, product photos. Your own page also has your lists, settings and sign-out.
@@ -151,6 +152,13 @@ class ProfileScreen extends StatelessWidget {
                   title: 'الطلبيات',
                   subtitle: 'من التأكيد حتى التسليم',
                   onTap: () => open(context, const OrdersScreen()),
+                ),
+                IosTile(
+                  key: const Key('account-reports'),
+                  icon: Symbols.table_view_rounded,
+                  title: 'تقاريري وصادراتي',
+                  subtitle: 'ملف إكسل بمشترياتك ومبيعاتك والمدفوع',
+                  onTap: () => open(context, const ExportScreen()),
                 ),
               ]),
               Section(header: 'الإعدادات', inset: 66, children: [

@@ -138,6 +138,8 @@ Future<void> _startFirebase() async {
     push: d.push,
     prices: d.prices,
     banners: d.banners,
+    payments: d.payments,
+    reports: d.reports,
   );
 }
 

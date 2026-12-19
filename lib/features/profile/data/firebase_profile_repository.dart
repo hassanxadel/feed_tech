@@ -246,6 +246,8 @@ class FirebaseProfileRepository implements ProfileRepository {
       ...await refs(db.collection('priceRequests').where('parties', arrayContains: uid)),
       ...await refs(db.collection('notifications').where('to', isEqualTo: uid)),
       ...await refs(db.collection('photos').where('owner', isEqualTo: uid)),
+      // Refused only under rules older than payment records, when there can be none to delete.
+      ...await refs(db.collection('orderPayments').where('owner', isEqualTo: uid)).catchError((Object _) => <DocumentReference<Json>>[]),
       ...await refs(db.collection('users/$uid/private')),
       ...await refs(db.collection('users/$uid/searches')),
       _review(uid),

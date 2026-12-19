@@ -102,7 +102,7 @@ after(async () => {
     const subs = { users: ['private', 'searches'], negotiations: ['steps'], orders: ['contacts'], accounts: ['staff'],
       verification: ['files'] };
     for (const col of ['accounts', 'users', 'moderation', 'verification', 'admins', 'activity', 'subscriptions', 'ads', 'requests', 'notifications',
-      'priceHistory', 'priceRequests', 'negotiations', 'orders', 'photos', 'prices', 'phoneIndex', 'phoneVerifications']) {
+      'priceHistory', 'priceRequests', 'negotiations', 'orders', 'orderPayments', 'photos', 'prices', 'phoneIndex', 'phoneVerifications']) {
       for (const d of (await getDocs(collection(db, col))).docs.filter(mine)) {
         for (const sub of subs[col] ?? []) {
           for (const s of (await getDocs(collection(db, `${col}/${d.id}/${sub}`))).docs) await deleteDoc(s.ref);
@@ -1153,3 +1153,75 @@ describe('manual WhatsApp codes: asked anonymously, made by staff, checked by th
 });
 
 test('sanity: the run ids are unique', () => assert.notEqual(U1, U2));
+
+// ── Payment records (lib/features/deals/domain/payment.dart) and the monthly report reminder ──
+describe('payment records: each side keeps its own; the other side and strangers can neither read nor write it', () => {
+  const buyer = phoneUser, seller = phoneSeller;
+  const pay = (owner, orderId, over = {}) => ({ owner, orderId, orderAt: Timestamp.now(), status: 'partial', paid: 100000,
+    entries: [{ amount: 100000, at: Timestamp.now(), method: 'instapay' }], note: 'شيك رقم 12', updatedAt: serverTimestamp(), ...over });
+  async function anOrder(name) {
+    const d = await openDeal(seller, U2, { notify: false });
+    await respond(buyer, U1, d, 'accept', { notify: false });
+    const o = id(name);
+    await assertSucceeds(placeOrder(buyer, d, o, { notify: false }));
+    return o;
+  }
+
+  test('the owner writes, reads and lists its own record; nobody else sees or touches it', async () => {
+    const o = await anOrder('orderPay');
+    const mine = doc(buyer, `orderPayments/${o}_${U1}`);
+    await assertSucceeds(setDoc(mine, pay(U1, o)));
+    await assertSucceeds(getDoc(mine));
+    await assertSucceeds(getDocs(query(collection(buyer, 'orderPayments'), where('owner', '==', U1),
+      where('orderAt', '>=', Timestamp.fromMillis(0)))));
+    // The seller of the same order:
+    await assertFails(getDoc(doc(seller, mine.path)));
+    await assertFails(getDocs(query(collection(seller, 'orderPayments'), where('orderId', '==', o))));
+    await assertFails(getDocs(query(collection(seller, 'orderPayments'), where('owner', '==', U1))));
+    await assertFails(setDoc(doc(seller, mine.path), pay(U2, o)));
+    await assertFails(updateDoc(doc(seller, mine.path), { note: 'changed' }));
+    await assertFails(deleteDoc(doc(seller, mine.path)));
+    // Someone outside the order, and the staff:
+    await assertFails(getDoc(doc(stranger, mine.path)));
+    await assertFails(getDoc(doc(owner, mine.path)));
+    await assertFails(setDoc(doc(stranger, `orderPayments/${o}_${id('stranger')}`), pay(id('stranger'), o)));
+    // The seller keeps its own record of the same order, which the buyer cannot read.
+    await assertSucceeds(setDoc(doc(seller, `orderPayments/${o}_${U2}`), pay(U2, o, { status: 'unpaid', paid: 0, entries: [] })));
+    await assertFails(getDoc(doc(buyer, `orderPayments/${o}_${U2}`)));
+    await assertSucceeds(deleteDoc(mine)); // account deletion
+  });
+
+  test('a record is checked: its own id, an order of its owner, a known status, at most 50 payments, a short note', async () => {
+    const o = await anOrder('orderPayCheck');
+    const mine = doc(buyer, `orderPayments/${o}_${U1}`);
+    await assertFails(setDoc(doc(buyer, `orderPayments/${o}_${U2}`), pay(U1, o))); // the id names the seller
+    await assertFails(setDoc(mine, pay(U2, o)));
+    await assertFails(setDoc(mine, pay(U1, o, { status: 'refunded' })));
+    await assertFails(setDoc(mine, pay(U1, o, { paid: -5 })));
+    await assertFails(setDoc(mine, pay(U1, o, { entries: Array.from({ length: 51 }, () => ({ amount: 1, at: Timestamp.now(), method: 'cash' })) })));
+    await assertFails(setDoc(mine, pay(U1, o, { note: 'x'.repeat(501) })));
+    await assertFails(setDoc(mine, pay(U1, o, { otherSide: U2 })));
+    await assertFails(setDoc(mine, pay(U1, o, { updatedAt: Timestamp.fromMillis(0) })));
+    await assertFails(setDoc(doc(buyer, `orderPayments/${id('noOrder')}_${U1}`), pay(U1, id('noOrder'))));
+    await assertSucceeds(setDoc(mine, pay(U1, o, { entries: Array.from({ length: 50 }, () => ({ amount: 1, at: Timestamp.now(), method: 'cash' })) })));
+  });
+
+  test('the seller writes the confirmation day once, right after confirming, and nobody else', async () => {
+    const o = await anOrder('orderConfirmedAt');
+    const at = { confirmedAt: serverTimestamp() };
+    await assertFails(updateDoc(doc(seller, `orders/${o}`), at)); // not confirmed yet
+    await assertSucceeds(move(seller, U2, o, 'confirmed', { notify: false, phone: '+201000000902' }));
+    await assertFails(updateDoc(doc(buyer, `orders/${o}`), at));
+    await assertFails(updateDoc(doc(seller, `orders/${o}`), { confirmedAt: Timestamp.fromMillis(0) }));
+    await assertFails(updateDoc(doc(seller, `orders/${o}`), { ...at, total: 1 }));
+    await assertSucceeds(updateDoc(doc(seller, `orders/${o}`), at));
+    await assertFails(updateDoc(doc(seller, `orders/${o}`), at)); // once
+  });
+
+  test('"تقرير شهر … جاهز للتحميل" goes to oneself only, with its own kind', async () => {
+    const words = { title: 'تقرير شهر نوفمبر 2026 جاهز للتحميل', text: 'ملف إكسل بمشترياتك ومبيعاتك والمدفوع في نوفمبر 2026.' };
+    await assertSucceeds(setDoc(doc(buyer, `notifications/${U1}_report_2026-11`), note(U1, U1, 'report', 'report', '2026-11', words)));
+    await assertFails(setDoc(doc(buyer, `notifications/${U1}_report_2026-10`), note(U1, U1, 'report', 'order', '2026-10', words)));
+    await assertFails(setDoc(doc(buyer, `notifications/${U2}_report_2026-11`), note(U1, U2, 'report', 'report', '2026-11', words)));
+  });
+});

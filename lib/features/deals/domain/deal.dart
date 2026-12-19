@@ -25,11 +25,12 @@ class Deal {
     this.requestId,
     this.adId,
     this.orderId,
-  });
+    DateTime? createdAt,
+  }) : createdAt = createdAt ?? updatedAt;
   final String id, buyerId, sellerId, buyerCompany, sellerCompany, materialId, specs, payment, place, note, lastBy;
   final String? requestId, adId, orderId;
   final int price, qty;
-  final DateTime deliveryDate, updatedAt;
+  final DateTime deliveryDate, updatedAt, createdAt;
   final DealStatus status;
 
   bool isBuyer(String uid) => buyerId == uid;
@@ -99,11 +100,13 @@ class Order {
     required this.createdAt,
     required this.updatedAt,
     this.specs = '',
+    this.confirmedAt,
   });
   final String id, negotiationId, buyerId, sellerId, buyerCompany, sellerCompany, materialId, specs, payment, place;
   final String status; // new | confirmed | delivered | cancelled
   final int qty, price, total;
   final DateTime deliveryDate, createdAt, updatedAt;
+  final DateTime? confirmedAt; // orders confirmed before it was recorded have none
 
   bool isSeller(String uid) => sellerId == uid;
   String otherId(String uid) => uid == buyerId ? sellerId : buyerId;
