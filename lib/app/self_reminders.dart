@@ -18,6 +18,18 @@ import 'package:feedtech/features/profile/domain/me.dart';
 const _lookBack = Duration(days: 3);
 const _most = 20;
 
+/// The monthly report reminder, from the 1st or the first open after it. Written whatever FeatureFlags.appNotifies
+/// says (no server writes this one); remembered on the phone too, so one the user deleted does not come back.
+Future<void> remindMonthlyReport(DateTime now) async {
+  final r = monthlyReport(now);
+  final key = 'report-${r.key}-${Me.uid}';
+  try {
+    if (await Drafts.load(key) != null) return;
+    await deps.notifications.remind(r);
+    await Drafts.save(key, {'at': now.millisecondsSinceEpoch});
+  } catch (_) {} // extra: the next start tries again
+}
+
 class SelfReminders with WidgetsBindingObserver {
   final _subs = <StreamSubscription<Object?>>[];
   StreamSubscription<List<Ad>>? _newAds;

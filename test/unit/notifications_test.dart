@@ -4,6 +4,7 @@ import 'package:feedtech/features/market/domain/ad_search.dart';
 import 'package:feedtech/features/notifications/domain/app_notification.dart';
 import 'package:feedtech/features/notifications/domain/notification_text.dart';
 import 'package:feedtech/features/notifications/domain/reminders.dart';
+import 'package:feedtech/features/reports/domain/report.dart';
 import 'package:feedtech/features/requests/domain/buy_request.dart';
 
 import '../support/fakes.dart';
@@ -71,5 +72,15 @@ void main() {
     expect(first.key, isNot(renewed.key)); // another end, another reminder
     expect(first.key, at(const Duration(hours: 21)).single.key); // the same end, the same one
     expect(RegExp(r'^[A-Za-z0-9_-]{1,80}$').hasMatch(first.key), isTrue); // what firestore.rules accept
+  });
+
+  test('TC-UNIT-104 the monthly report reminder is about the month before, one a month, and opens that month', () {
+    final r = monthlyReport(DateTime(2027, 1, 1, 8));
+    expect([r.type, r.kind, r.key, r.target], ['report', 'report', '2026-12', '2026-12']);
+    expect(r.title, 'تقرير شهر ديسمبر 2026 جاهز للتحميل');
+    expect(r.text, contains('ديسمبر 2026'));
+    expect(monthlyReport(DateTime(2026, 12, 19)).key, '2026-11');
+    expect(monthlyReport(DateTime(2026, 12, 31, 23)).key, monthlyReport(DateTime(2026, 12, 1)).key);
+    expect(ReportPeriod.ofMonth(r.target), ReportPeriod.month(2026, 12));
   });
 }

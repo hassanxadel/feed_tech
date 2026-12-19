@@ -7,6 +7,7 @@ import 'package:feedtech/features/catalog/domain/product.dart';
 import 'package:feedtech/features/market/domain/ad.dart';
 import 'package:feedtech/features/market/domain/ad_search.dart';
 import 'package:feedtech/features/market/domain/market_rules.dart';
+import 'package:feedtech/features/reports/domain/report.dart';
 import 'package:feedtech/features/requests/domain/buy_request.dart';
 
 class Reminder {
@@ -56,6 +57,13 @@ List<Reminder> searchReminders(Iterable<Ad> ads, Iterable<SavedSearch> saved,
                 500),
           ),
     ];
+
+/// "تقرير شهر … جاهز للتحميل" about the month before [now]: one a month (its key is the month).
+Reminder monthlyReport(DateTime now) {
+  final last = ReportPeriod.lastMonth(now);
+  return Reminder('report', 'report', last.key, 'تقرير شهر ${monthText(last.start)} جاهز للتحميل',
+      'ملف إكسل بمشترياتك ومبيعاتك والمدفوع في ${monthText(last.start)}. اضغط لتحميله.');
+}
 
 /// This business's live ads in their last hours: once per 24 hours of life (renewing moves the end).
 List<Reminder> expiryReminders(Iterable<Ad> mine, DateTime now) => [

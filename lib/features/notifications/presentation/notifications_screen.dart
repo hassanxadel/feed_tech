@@ -19,6 +19,8 @@ import 'package:feedtech/features/market/presentation/market_screens.dart';
 import 'package:feedtech/features/notifications/domain/app_notification.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/features/profile/presentation/profile_screens.dart';
+import 'package:feedtech/features/reports/domain/report.dart';
+import 'package:feedtech/features/reports/presentation/report_screens.dart';
 import 'package:feedtech/features/requests/presentation/requests_screens.dart';
 
 /// Icon per notification type.
@@ -35,6 +37,7 @@ IconData notificationIcon(String type) => switch (type) {
       'price-request' => Symbols.request_quote_rounded,
       'price-reply' => Symbols.price_check_rounded,
       'search' => Symbols.manage_search_rounded,
+      'report' => Symbols.table_view_rounded,
       _ when type.startsWith('order') => Symbols.receipt_long_rounded,
       _ => Symbols.notifications_rounded,
     };
@@ -48,6 +51,7 @@ Widget? screenFor(String? kind, String target) => switch (kind) {
       'myAds' => target.isEmpty ? const MyOrdersScreen(initialTab: 1) : AdScreen(id: target),
       'priceRequest' when target.isNotEmpty => PriceRequestScreen(id: target),
       'profile' || 'verification' => ProfileScreen(uid: Me.uid),
+      'report' => ExportScreen(period: ReportPeriod.ofMonth(target)),
       _ => null,
     };
 

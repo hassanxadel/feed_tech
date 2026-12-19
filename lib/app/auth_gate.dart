@@ -14,6 +14,7 @@ import 'package:feedtech/core/env/feature_flags.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/ios.dart';
 import 'package:feedtech/features/auth/presentation/auth_screens.dart';
+import 'package:feedtech/features/deals/presentation/deals_screens.dart';
 import 'package:feedtech/features/notifications/domain/app_notification.dart';
 import 'package:feedtech/features/notifications/presentation/notifications_screen.dart';
 import 'package:feedtech/features/profile/domain/account.dart';
@@ -60,6 +61,8 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
   final _reminders = SelfReminders();
   bool _pushStarted = false;
   bool _active = false; // activated, not expired and not suspended
+  bool _reported = false; // the monthly report reminder was looked at this sign-in
+  bool _linked = false; // a web address with ?order=<id> (an Excel export's link) was opened
 
   @override
   void initState() {
@@ -166,6 +169,10 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
                   _timeExpiry(a.data);
                   _active = access == Access.home && !me.suspended;
                   _remind();
+                  if (_active && !_reported) {
+                    _reported = true;
+                    remindMonthlyReport(DateTime.now());
+                  }
                   if (access != Access.home) {
                     _toFirst();
                     return AccountGateScreen(access: access, account: a.data, onRefresh: _recheck);
@@ -184,6 +191,16 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
                           final c = appNavigator.currentContext;
                           if (c != null) askStrongerPassword(c);
                         });
+                      }
+                      if (!_linked) {
+                        _linked = true;
+                        final order = Uri.base.queryParameters['order'] ?? '';
+                        if (order.isNotEmpty) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            final c = appNavigator.currentContext;
+                            if (c != null) open(c, OrderScreen(id: order));
+                          });
+                        }
                       }
                       return ActivityScope(activity: _activity, child: MainShell(profile: me));
                     },
