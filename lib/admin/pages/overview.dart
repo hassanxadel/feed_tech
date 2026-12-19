@@ -6,10 +6,16 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/admin/data.dart';
 import 'package:feedtech/admin/download.dart';
+import 'package:feedtech/admin/export.dart';
 import 'package:feedtech/admin/shell.dart';
 import 'package:feedtech/admin/stats.dart';
 import 'package:feedtech/admin/ui.dart';
+import 'package:feedtech/core/constants/app_constants.dart';
+import 'package:feedtech/core/constants/egypt_places.dart';
 import 'package:feedtech/core/env/feature_flags.dart';
+import 'package:feedtech/core/utils/spreadsheet.dart';
+import 'package:feedtech/features/deals/domain/deal_rules.dart';
+import 'package:feedtech/features/reports/domain/report.dart';
 
 class OverviewPage extends StatefulWidget {
   const OverviewPage({super.key});
@@ -168,6 +174,11 @@ class _OverviewPageState extends State<OverviewPage> {
       title: 'نظرة عامة',
       subtitle: 'آخر تحديث للبيانات ${sinceText(s.at)}',
       actions: [
+        OutlinedButton.icon(
+            key: const Key('orders-export'),
+            onPressed: () => exportXlsx(context, 'orders', (p) => ordersSheet(s, p)),
+            icon: const Icon(Symbols.local_shipping_rounded),
+            label: const Text('تصدير الطلبيات')),
         OutlinedButton.icon(
             onPressed: export, icon: const Icon(Symbols.download_rounded), label: const Text('تصدير Excel')),
       ],
@@ -343,3 +354,36 @@ class _RangeBar extends StatelessWidget {
         ],
       );
 }
+
+/// Every order placed in [p], for "تصدير الطلبيات".
+XSheet ordersSheet(Snapshot s, ReportPeriod p) => XSheet('الطلبيات', const [
+      XCol('رقم الطلبية', width: 11),
+      XCol('تاريخ الطلب', kind: Kind.date, width: 12),
+      XCol('البائع', width: 22),
+      XCol('المشتري', width: 22),
+      XCol('المنتج', width: 18),
+      XCol('الكمية', kind: Kind.tons, width: 11),
+      XCol('السعر للطن', kind: Kind.money, width: 14),
+      XCol('الإجمالي', kind: Kind.money, width: 16),
+      XCol('السداد المتفق عليه', width: 14),
+      XCol('يوم التسليم', kind: Kind.date, width: 12),
+      XCol('مكان التسليم', width: 18),
+      XCol('الحالة', width: 12),
+    ], [
+      for (final d in s.orders)
+        if (timeOrNull(d.data()['createdAt']) case final at? when p.has(at))
+          [
+            (d.id.length > 6 ? d.id.substring(0, 6) : d.id).toUpperCase(),
+            at,
+            d.data()['sellerCompany'] ?? '',
+            d.data()['buyerCompany'] ?? '',
+            materialName(d.data()['materialId']),
+            d.data()['qty'],
+            d.data()['price'],
+            d.data()['total'],
+            payments[d.data()['payment']] ?? '',
+            timeOrNull(d.data()['deliveryDate']),
+            placeLabel(d.data()['place'] as String?),
+            orderLabels[d.data()['status']] ?? '${d.data()['status'] ?? ''}',
+          ],
+    ]);

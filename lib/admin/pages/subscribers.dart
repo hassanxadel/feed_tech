@@ -4,10 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/admin/data.dart';
-import 'package:feedtech/admin/download.dart';
+import 'package:feedtech/admin/export.dart';
 import 'package:feedtech/admin/pages/users.dart';
 import 'package:feedtech/admin/stats.dart';
 import 'package:feedtech/admin/ui.dart';
+import 'package:feedtech/core/utils/spreadsheet.dart';
 
 Widget subTag(SubStatus? s) => switch (s) {
       SubStatus.active => const Tag('نشط', icon: Symbols.check_circle_rounded),
@@ -57,22 +58,23 @@ class _SubscribersPageState extends State<SubscribersPage> {
     ];
     final active = all.where((r) => r.status == SubStatus.active).length;
 
-    void export() => saveCsv(
-          csvName('subscribers'),
-          toCsv([
-            ['الشركة', 'صاحب الحساب', 'الهاتف', 'المحافظة', 'الخطة', 'البداية', 'النهاية', 'المبلغ (جنيه)', 'الحالة'],
+    void export() => exportXlsx(
+          context,
+          'subscribers',
+          (p) => XSheet('المشتركون', const [
+            XCol('الشركة', width: 24),
+            XCol('صاحب الحساب', width: 18),
+            XCol('الهاتف', width: 15),
+            XCol('المحافظة', width: 12),
+            XCol('الخطة', width: 10),
+            XCol('البداية', kind: Kind.date, width: 12),
+            XCol('النهاية', kind: Kind.date, width: 12),
+            XCol('المبلغ', kind: Kind.money, width: 14),
+            XCol('الحالة', width: 12),
+          ], [
             for (final r in rows)
-              [
-                name(r),
-                owner(r),
-                phone(r),
-                gov(r),
-                plans[r.sub.months],
-                dmy(r.sub.start),
-                dmy(r.sub.end),
-                r.sub.amount,
-                subStatusNames[r.status]
-              ],
+              if (p.has(r.sub.start))
+                [name(r), owner(r), phone(r), gov(r), plans[r.sub.months], r.sub.start, r.sub.end, r.sub.amount, subStatusNames[r.status]],
           ]),
         );
 
@@ -81,7 +83,7 @@ class _SubscribersPageState extends State<SubscribersPage> {
       subtitle: '${fmt(active)} مشترك نشط من ${fmt(all.length)} نشاط اشترك من قبل',
       actions: [
         OutlinedButton.icon(
-            onPressed: export, icon: const Icon(Symbols.download_rounded), label: const Text('تصدير Excel')),
+            onPressed: export, icon: const Icon(Symbols.download_rounded), label: const Text('تصدير إكسل')),
         if (Staff.me.isOwner)
           FilledButton.icon(
             onPressed: () async {

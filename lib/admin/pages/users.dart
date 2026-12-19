@@ -6,7 +6,7 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/admin/data.dart';
 import 'package:feedtech/admin/doc_viewer.dart';
-import 'package:feedtech/admin/download.dart';
+import 'package:feedtech/admin/export.dart';
 import 'package:feedtech/admin/pages/accounts.dart';
 import 'package:feedtech/admin/pages/activity.dart';
 import 'package:feedtech/admin/pages/subscribers.dart';
@@ -15,6 +15,7 @@ import 'package:feedtech/admin/stats.dart';
 import 'package:feedtech/admin/ui.dart';
 import 'package:feedtech/core/constants/egypt_places.dart';
 import 'package:feedtech/core/env/feature_flags.dart';
+import 'package:feedtech/core/utils/spreadsheet.dart';
 import 'package:feedtech/core/utils/formatters.dart' show perTon, tons;
 
 class UsersPage extends StatefulWidget {
@@ -61,22 +62,29 @@ class _UsersPageState extends State<UsersPage> {
     String name(MapEntry<String, Json> e) => (e.value['name'] ?? '') as String;
     DateTime joined(MapEntry<String, Json> e) => timeOrNull(e.value['createdAt']) ?? DateTime(2000);
 
-    void export() => saveCsv(
-          csvName('accounts'),
-          toCsv([
-            [
-              ...['الشركة', 'صاحب الحساب', 'الهاتف', 'النوع', 'المحافظة', 'تاريخ التسجيل', 'التوثيق'],
-              if (FeatureFlags.subscriptions) 'الاشتراك',
-              'التفعيل',
-            ],
+    void export() => exportXlsx(
+          context,
+          'accounts',
+          (p) => XSheet('الحسابات', [
+            const XCol('الشركة', width: 24),
+            const XCol('صاحب الحساب', width: 18),
+            const XCol('الهاتف', width: 15),
+            const XCol('النوع', width: 18),
+            const XCol('المحافظة', width: 12),
+            const XCol('تاريخ التسجيل', kind: Kind.date, width: 13),
+            const XCol('التوثيق', width: 16),
+            if (FeatureFlags.subscriptions) const XCol('الاشتراك', width: 12),
+            const XCol('التفعيل', width: 12),
+          ], [
             for (final e in rows)
+              if (p == allTime || p.has(joined(e)))
               [
                 company(e.value),
                 name(e),
                 s.phoneOf(e.key),
                 kindName(e.value),
                 govName(e.value),
-                dmy(timeOrNull(e.value['createdAt'])),
+                timeOrNull(e.value['createdAt']),
                 switch (papersStatus(e.value, s.reviewOf(e.key))) {
                   PapersStatus.verified => 'موثّق',
                   PapersStatus.review => 'قيد المراجعة',
@@ -95,7 +103,7 @@ class _UsersPageState extends State<UsersPage> {
       subtitle: '${fmt(s.users.length)} حساب مسجل',
       actions: [
         OutlinedButton.icon(
-            onPressed: export, icon: const Icon(Symbols.download_rounded), label: const Text('تصدير Excel')),
+            onPressed: export, icon: const Icon(Symbols.download_rounded), label: const Text('تصدير إكسل')),
       ],
       children: [
         Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [

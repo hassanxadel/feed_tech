@@ -6,11 +6,14 @@ import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/admin/data.dart';
 import 'package:feedtech/admin/doc_viewer.dart';
+import 'package:feedtech/admin/export.dart';
 import 'package:feedtech/admin/pages/activity.dart';
 import 'package:feedtech/admin/pages/users.dart';
 import 'package:feedtech/admin/ui.dart';
 import 'package:feedtech/core/constants/egypt_places.dart';
 import 'package:feedtech/core/env/feature_flags.dart';
+import 'package:feedtech/core/utils/spreadsheet.dart';
+import 'package:feedtech/features/reports/domain/report.dart';
 
 Widget paperTag(Json u, Json? review) => switch (papersStatus(u, review)) {
       PapersStatus.verified => const Tag('موثّق', icon: Symbols.verified_rounded),
@@ -111,6 +114,35 @@ class QueuePage extends StatefulWidget {
 
 typedef _Waiting = ({String uid, Json user, Json review});
 
+const _reviewNames = {'pending': 'قيد المراجعة', 'approved': 'موثّق', 'rejected': 'مرفوض'};
+
+/// Every verification request sent in [p], with its decision.
+XSheet verificationSheet(Snapshot s, ReportPeriod p) => XSheet('طلبات التوثيق', const [
+      XCol('الشركة', width: 24),
+      XCol('صاحب الحساب', width: 18),
+      XCol('الهاتف', width: 15),
+      XCol('النوع', width: 18),
+      XCol('المحافظة', width: 12),
+      XCol('أرسل المستندات', kind: Kind.dateTime, width: 17),
+      XCol('الحالة', width: 13),
+      XCol('تاريخ القرار', kind: Kind.dateTime, width: 17),
+      XCol('سبب الرفض', width: 30),
+    ], [
+      for (final e in s.reviews.entries)
+        if (timeOrNull(e.value['submittedAt']) case final at? when p.has(at))
+          [
+            s.users[e.key] == null ? 'حساب محذوف' : company(s.users[e.key]!),
+            (s.users[e.key]?['name'] ?? '') as String,
+            s.phoneOf(e.key),
+            s.users[e.key] == null ? '' : kindName(s.users[e.key]!),
+            s.users[e.key] == null ? '' : govName(s.users[e.key]!),
+            at,
+            _reviewNames[e.value['status']] ?? '${e.value['status'] ?? ''}',
+            timeOrNull(e.value['decidedAt']),
+            (e.value['rejectReason'] ?? '') as String,
+          ],
+    ]);
+
 class _QueuePageState extends State<QueuePage> {
   // Waiting review records, each with its business's public profile.
   final _waiting = db.collection('verification').where('status', isEqualTo: 'pending').snapshots().asyncMap((q) async {
@@ -146,6 +178,17 @@ class _QueuePageState extends State<QueuePage> {
                 .compareTo(timeOrNull(b.review['submittedAt']) ?? DateTime(3000)));
           return AdminPage(
             title: 'طلبات التوثيق',
+            actions: [
+              OutlinedButton.icon(
+                key: const Key('verification-export'),
+                onPressed: () async {
+                  final s = await Snapshot.get();
+                  if (context.mounted) await exportXlsx(context, 'verification', (p) => verificationSheet(s, p));
+                },
+                icon: const Icon(Symbols.download_rounded),
+                label: const Text('تصدير إكسل'),
+              ),
+            ],
             subtitle:
                 rows.isEmpty ? 'لا توجد طلبات تنتظر المراجعة' : '${count(rows.length, requestsN)} بانتظار المراجعة، الأقدم أولاً',
             children: [
