@@ -7,6 +7,8 @@
 
 import 'dart:math' as math;
 
+export 'package:feedtech/core/utils/spreadsheet.dart' show toCsv;
+
 DateTime monthOf(DateTime d) => DateTime(d.year, d.month);
 
 /// [d] plus [n] calendar months; 31 January + 1 month is 28/29 February, not 3 March.
@@ -177,20 +179,6 @@ List<MapEntry<String, int>> tally(Iterable<String?> keys) {
 
 /// Percent change from [before] to [now]; null when there is nothing to compare with.
 double? change(num now, num before) => before == 0 ? null : (now - before) * 100 / before;
-
-// ── Export ──────────────────────────────────────────────────────────────────
-
-/// CSV that Excel opens with Arabic intact (UTF-8 with a BOM). Text that starts like a formula is
-/// prefixed with ' so a company name such as "=HYPERLINK(...)" can never run in the spreadsheet.
-String toCsv(List<List<Object?>> rows) => '﻿${rows.map((r) => r.map(_cell).join(',')).join('\r\n')}';
-
-String _cell(Object? v) {
-  if (v == null) return '';
-  if (v is num) return '$v';
-  var s = '$v';
-  if (s.isNotEmpty && '=+-@\t\r'.contains(s[0])) s = "'$s";
-  return s.contains(RegExp('[",\r\n]')) ? '"${s.replaceAll('"', '""')}"' : s;
-}
 
 // ── Staff passwords ─────────────────────────────────────────────────────────
 
