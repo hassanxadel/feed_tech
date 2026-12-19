@@ -11,7 +11,7 @@ when they differ: **a new, renamed or removed test is changed here too.**
 | Input checks | 7 |  |  | 7 |
 | Phone and WhatsApp links | 9 |  |  | 9 |
 | Arabic text | 4 |  |  | 4 |
-| Profile and papers | 7 | 9 | 2 | 18 |
+| Profile and papers | 7 | 10 | 2 | 19 |
 | Ad expiry and renewal | 2 |  | 1 | 3 |
 | Market prices | 6 |  |  | 6 |
 | Smart matching | 8 |  |  | 8 |
@@ -31,7 +31,7 @@ when they differ: **a new, renamed or removed test is changed here too.**
 | Empty and error states |  | 4 |  | 4 |
 | Today's prices |  | 2 |  | 2 |
 | Contact buttons |  | 7 |  | 7 |
-| **All** | **91** | **62** | **13** | **166** |
+| **All** | **91** | **63** | **13** | **167** |
 
 - **Unit** tests check one rule or calculation, without a screen.
 - **Widget** tests use one real screen with stand-ins for the server and the phone.
@@ -1428,6 +1428,19 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Expected result:** "أضف صورة البطاقة الضريبية" shows beside the button (in sight however far the form is
   scrolled) and disappears as soon as the form changes; nothing is sent
 - **Test:** `test/widget/verification_test.dart`, "TC-WIDGET-059 what is missing shows above the send button and goes once the form changes"
+
+### TC-WIDGET-063: a wrong number says what is wrong with it, under its own box
+
+- **Type / feature:** Widget / Profile and papers
+- **Preconditions:** Stand-ins for the server
+- **Steps:** Try each kind of wrong number; then on the papers screen tap "أرسل للمراجعة" and type a short tax number
+- **Test data:** empty, 12a-456, 123.456.789, 1234567, a 14-digit national ID, 1-234-567-890, ١٢٣ ٤٥٦ ٧٨٩; a
+  register number equal to the tax number, then 124578965214785
+- **Expected result:** Each gets its own reason: empty (where to find it), letters, other symbols, too few digits (how
+  many), a national ID, too many (maybe the file number), and a register number equal to the tax number; the 9 digits
+  in Arabic numerals and a long register number pass. The box shows "9 أرقام، مثل 123-456-789" before anything is
+  wrong, nothing red before the first try, then the reason under the box itself, changing as it is typed
+- **Test:** `test/widget/verification_test.dart`, "TC-WIDGET-063 a wrong number says what is wrong with it, under its own box"
 
 ### TC-WIDGET-060: sign-up with a code sent by hand: asked, its live status, a wrong try, then the password
 

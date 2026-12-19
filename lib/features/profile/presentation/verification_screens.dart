@@ -25,6 +25,7 @@ import 'package:feedtech/features/profile/data/paper_image.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
 
 const _numberLabels = {'taxCard': 'رقم التسجيل الضريبي', 'commercialRegister': 'رقم السجل التجاري'};
+const _numberHelp = {'taxCard': '9 أرقام، مثل 123-456-789', 'commercialRegister': 'الرقم المكتوب على شهادة السجل التجاري'};
 
 /// The papers being prepared: up to two pages each and the two numbers. Used at sign-up and from the profile.
 class PapersDraft extends ChangeNotifier {
@@ -46,13 +47,37 @@ class PapersDraft extends ChangeNotifier {
   }
 
   static String clean(String s) => westernDigits(s).trim();
-  static bool validNumber(String s) => RegExp(r'^[0-9][0-9 /-]{0,29}$').hasMatch(clean(s));
+  String _digits(String type) => clean(numbers[type]!.text).replaceAll(RegExp('[^0-9]'), '');
+
+  /// Set by the first try to send: from then on each number box shows its own problem as it is typed.
+  bool checked = false;
+
+  /// What is wrong with this paper's number, in words, or null when it is fine.
+  String? numberProblem(String type) {
+    final label = _numberLabels[type]!;
+    final text = clean(numbers[type]!.text);
+    final digits = _digits(type);
+    if (text.contains(RegExp(r'\p{L}', unicode: true))) return '$label أرقام فقط، والمكتوب فيه حروف';
+    if (!RegExp(r'^[0-9 /-]*$').hasMatch(text)) return '$label أرقام فقط. افصل بينها بمسافة أو شرطة - إن أردت';
+    if (digits.isEmpty) return 'اكتب $label، تجده على ${papers[type]}';
+    if (type == 'commercialRegister' && digits == _digits('taxCard')) {
+      return 'رقم السجل التجاري هو نفسه رقم التسجيل الضريبي. انقله من شهادة السجل التجاري';
+    }
+    if (type != 'taxCard' || digits.length == 9) return null;
+    if (digits.length == 14) return 'رقم التسجيل الضريبي 9 أرقام، وهذا يشبه الرقم القومي (14 رقماً)';
+    final n = digits.length;
+    return n < 9
+        ? 'رقم التسجيل الضريبي 9 أرقام مثل 123-456-789، والمكتوب $n فقط'
+        : 'رقم التسجيل الضريبي 9 أرقام مثل 123-456-789، والمكتوب $n. هل كتبت رقم الملف بدلاً منه؟';
+  }
 
   /// What is still missing, in words, or null when it can be sent.
   String? missing() {
+    checked = true;
     for (final e in papers.entries) {
       if (pages[e.key]![0] == null) return 'أضف صورة ${e.value}';
-      if (!validNumber(numbers[e.key]!.text)) return 'اكتب ${_numberLabels[e.key]} بالأرقام';
+      final problem = numberProblem(e.key);
+      if (problem != null) return problem;
     }
     return null;
   }
@@ -369,7 +394,13 @@ class PapersForm extends StatelessWidget {
               keyboardType: TextInputType.number,
               textDirection: TextDirection.ltr,
               maxLength: 30,
-              decoration: InputDecoration(labelText: _numberLabels[e.key], counterText: ''),
+              decoration: InputDecoration(
+                labelText: _numberLabels[e.key],
+                helperText: _numberHelp[e.key],
+                errorText: draft.checked ? draft.numberProblem(e.key) : null, // on the box itself, not only by the button
+                errorMaxLines: 2,
+                counterText: '',
+              ),
             ),
             const SizedBox(height: 20),
           ],
