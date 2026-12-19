@@ -168,3 +168,52 @@ market and disposes them only if they exist; TC-INT-001 now signs out from the w
   polite fixed text with the support number.
 - **The welcome message may be classed as Marketing** by Meta (18 times the price). The text avoids offers and
   discounts to stay Utility; `backend/templates.md` says what to change if Meta moves it.
+
+## Excel export, private payment records and the order PDF (19 Dec 2026)
+
+**1. Orders kept no record of payment.**
+Why: `Order.payment` holds only the agreed terms (كاش / تحويل / آجل); nobody could note what was actually paid, so
+there was nothing to put in a report. Change: each side keeps its own record in `orderPayments/{orderId}_{uid}`
+(amounts, days, method, a private note). `firestore.rules` lets only its owner read or write it, for an order of
+theirs; the other side and the staff see nothing (tool/rules.test.mjs).
+
+**2. Orders kept no confirmation day.**
+Why: confirming only changed `status` and `updatedAt`, and `updatedAt` moves again at delivery. Change: the seller's
+phone writes `confirmedAt` once, right after the confirm batch and apart from it, so confirming still works under the
+rules deployed today. Older orders, and orders confirmed before the new rules are live, fall back to `updatedAt`
+while still "مؤكدة".
+
+**3. A payment dated tomorrow was accepted.**
+Why: the check compared "after midnight tomorrow", so midnight itself passed (found by TC-UNIT-100). Change: anything
+not before tomorrow is refused.
+
+**4. The order PDF dropped letters and split boxes.**
+Why: Cairo has no isolated "ي" (U+FEF1), which the PDF library needs after ر or ا, so "المشتري" and "إنستاباي" lost their
+last letter; and a box that did not fit left its title on page 1. Change: Noto Kufi Arabic (every Arabic form plus Latin,
+so the order number and dates stay in order without a fallback font) and boxes that move to the next page whole.
+
+**5. The Android build failed with `share_plus` 12.**
+Why: 12.0 reads `flutter.compileSdkVersion` in its Gradle file, which Flutter 3.24 does not give plugins; the web build
+does not run Gradle, so only an Android build showed it. Change: `share_plus: ^11.1.0` (same API, BSD-3).
+
+**6. Two `toCsv` copies were about to exist.**
+Why: the dashboard had its own in `lib/admin/stats.dart`. Change: one `toCsv` in `lib/core/utils/spreadsheet.dart`,
+which `stats.dart` re-exports, so the dashboard and the app write the same CSV.
+
+## Decisions to know about (Excel and payments)
+
+- **Our own .xlsx writer instead of the `excel` package.** That package cannot freeze the header or add a filter.
+  `spreadsheet.dart` writes the workbook with `archive` and reads it with `xml` (both MIT). New packages:
+  `share_plus` (BSD-3), `pdf` and `printing` (Apache-2.0). `pdf` needs `image` below 4.6, so the lock moved `image`
+  from 4.13.1 to 4.5.4.
+- **Deploy order: rules, then the apps.** Under today's rules the new app still works: payment records read as
+  unpaid, `confirmedAt` is skipped, and account deletion skips payment records. The monthly report reminder needs the
+  new rules too (`reminderToSelf` accepts type `report`). The new indexes in `firestore.indexes.json` must be built
+  before the export's period queries work in production.
+- **The export reads only the business's own records**, one period at a time: orders and negotiations by `parties`,
+  ads by `sellerId`, requests by `buyerId`, payments by `owner`. Phones come from the order's contact card, readable
+  only once the seller confirmed, as on the order screen.
+- **The order PDF downloads the Cairo font at first use** (like the app's own `google_fonts`); offline it says so.
+- **The dashboard's lists now export real .xlsx** for a chosen period (users, subscribers, verification requests and,
+  on the overview, orders). The overview's own report stays CSV.
+

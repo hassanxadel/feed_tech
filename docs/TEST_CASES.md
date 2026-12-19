@@ -31,7 +31,8 @@ when they differ: **a new, renamed or removed test is changed here too.**
 | Empty and error states |  | 4 |  | 4 |
 | Today's prices |  | 2 |  | 2 |
 | Contact buttons |  | 7 |  | 7 |
-| **All** | **91** | **63** | **13** | **167** |
+| Reports, payments and Excel | 15 | 6 |  | 21 |
+| **All** | **106** | **69** | **13** | **188** |
 
 - **Unit** tests check one rule or calculation, without a screen.
 - **Widget** tests use one real screen with stand-ins for the server and the phone.
@@ -893,6 +894,141 @@ No preparation is needed for the unit tests.
 - **Expected result:** Cheapest first; at the same price the verified seller first; newest ignores the badge
 - **Test:** `test/unit/ad_search_test.dart`, "TC-UNIT-091 at the same price a verified seller comes first, in the price and the near sort"
 
+### TC-UNIT-092: an xlsx sheet reads right to left, with a frozen bold header, a filter, real numbers and dates
+
+- **Type / feature:** Unit / Reports, payments and Excel
+- **Preconditions:** None
+- **Steps:** Write a sheet with the app's own writer, look inside the file, then read it back
+- **Test data:** Two companies, amounts in pounds, two days of November 2026, tons, and a totals row with SUM formulas
+- **Expected result:** The sheet is right to left with row 1 frozen and bold, an auto-filter, pound, ton and day/month/year formats; amounts are numbers, days are Excel dates (3 Nov 2026 = 46329), the SUM formulas keep their values; Arabic and quotes come back as written
+- **Test:** `test/unit/spreadsheet_test.dart`, "TC-UNIT-092 an xlsx sheet reads right to left, with a frozen bold header, a filter, real numbers and dates"
+
+### TC-UNIT-093: CSV keeps Arabic, dates as day/month/year, links as their address, and never runs a formula
+
+- **Type / feature:** Unit / Reports, payments and Excel
+- **Preconditions:** None
+- **Steps:** Turn a sheet into CSV
+- **Test data:** A company name that starts with "=", a name with a comma, a day with a time, a negative amount, an order link
+- **Expected result:** UTF-8 with a BOM; the "=" name is prefixed with ' and quoted; days as 03/11/2026 (14:05 when there is a time); the link as its address
+- **Test:** `test/unit/spreadsheet_test.dart`, "TC-UNIT-093 CSV keeps Arabic, dates as day/month/year, links as their address, and never runs a formula"
+
+### TC-UNIT-094: a file that is not a workbook is refused; sheet and column names follow Excel
+
+- **Type / feature:** Unit / Reports, payments and Excel
+- **Preconditions:** None
+- **Steps:** Read a text file as a workbook; name columns and sheets; write two sheets with the same name
+- **Test data:** "not a workbook"; columns 0, 25, 26, 27, 52; a name with "/" and one of 40 letters
+- **Expected result:** A format error; A, Z, AA, AB, BA; "/" becomes a space and names stop at 31 letters; the second "ملخص" becomes "ملخص 2"
+- **Test:** `test/unit/spreadsheet_test.dart`, "TC-UNIT-094 a file that is not a workbook is refused; sheet and column names follow Excel"
+
+### TC-UNIT-095: periods: this and last month across the new year, a chosen range, the reminder key and file names
+
+- **Type / feature:** Unit / Reports, payments and Excel
+- **Preconditions:** None
+- **Steps:** Make periods from 5 January 2027, a range, a month key; name files
+- **Test data:** 3 Nov – 2 Dec 2026; "2026-11", "2026-13", "report"; " مصنع الأمل: للأعلاف "
+- **Expected result:** Last month is December 2026 (key 2026-12); the range holds 2 Dec and not 3 Dec, with both months in its key; a bad key gives nothing; FeedTech_مصنع_الأمل_للأعلاف_2026-11.xlsx, and the dashboard's feedtech-orders-2026-11.xlsx and feedtech-accounts-all.xlsx
+- **Test:** `test/unit/report_test.dart`, "TC-UNIT-095 periods: this and last month across the new year, a chosen range, the reminder key and file names"
+
+### TC-UNIT-096: the summary: bought, sold, net and tons without cancelled orders; status, payments, tops and days
+
+- **Type / feature:** Unit / Reports, payments and Excel
+- **Preconditions:** None
+- **Steps:** Work out the summary of November, as of 20 November
+- **Test data:** Two purchases (250,000 paid 100,000; 100,000 paid in full), a new sale of 520,000 and a cancelled sale of 42,000
+- **Expected result:** Bought 2 / 350,000 / 15 t, sold 1 / 520,000 / 20 t, net 170,000; done 1, open 2, cancelled 42,000; paid 200,000, I owe 150,000, owed to me 520,000; top products and companies by value; 20 days, 3 Nov with one purchase of 250,000
+- **Test:** `test/unit/report_test.dart`, "TC-UNIT-096 the summary: bought, sold, net and tons without cancelled orders; status, payments, tops and days"
+
+### TC-UNIT-097: the workbook: five sheets, phones only where given, and SUM rows that match the summary
+
+- **Type / feature:** Unit / Reports, payments and Excel
+- **Preconditions:** None
+- **Steps:** Build the workbook of November and work out each totals formula on the sheet's own rows
+- **Test data:** As TC-UNIT-096; only the confirmed purchase has the seller's phone
+- **Expected result:** ملخص, المشتريات, المبيعات, التفاوضات, إعلاناتي وطلباتي; the phone only on that row; the confirmation day from the order; "مدفوع جزئياً" with paid and left; a link to the order; tons and totals as SUM minus SUMIF of "ملغاة", paid and left as SUM, each equal to the summary and outside the filter
+- **Test:** `test/unit/report_test.dart`, "TC-UNIT-097 the workbook: five sheets, phones only where given, and SUM rows that match the summary"
+
+### TC-UNIT-098: customers and suppliers: totals both ways, what is still open, newest first
+
+- **Type / feature:** Unit / Reports, payments and Excel
+- **Preconditions:** None
+- **Steps:** Group November's orders by the other company
+- **Test data:** As TC-UNIT-096 (شركة النور sold to me and bought a cancelled order)
+- **Expected result:** شركة النور first (its order of 15 Nov), bought from it 250,000 with 150,000 still to pay and nothing for the cancelled sale; مزرعة السلام owes 520,000; the Excel row has the same figures
+- **Test:** `test/unit/report_test.dart`, "TC-UNIT-098 customers and suppliers: totals both ways, what is still open, newest first"
+
+### TC-UNIT-099: a payment record: unpaid, partly paid and paid against the total; a cancelled order owes nothing
+
+- **Type / feature:** Unit / Reports, payments and Excel
+- **Preconditions:** None
+- **Steps:** Add payments to an order of 250,000
+- **Test data:** Nothing; 100,000 + 50,000; then 100,000 more; the same record on a cancelled order
+- **Expected result:** Unpaid with 250,000 left; partly paid with 100,000 left and the last day 9 Nov; paid with nothing left; a cancelled order has nothing left; in the export an order without a record is all still to pay
+- **Test:** `test/unit/payment_test.dart`, "TC-UNIT-099 a payment record: unpaid, partly paid and paid against the total; a cancelled order owes nothing"
+
+### TC-UNIT-100: "سجّل دفعة" refuses an empty amount, more than is left, a paid order, a day after today, and the 51st
+
+- **Type / feature:** Unit / Reports, payments and Excel
+- **Preconditions:** None
+- **Steps:** Check payments against what is left, on 20 November
+- **Test data:** 5,000 left; 0, 6,000, 5,000; 21 Nov, 20 Nov 23:59; the 51st payment
+- **Expected result:** Each refused with its own reason ("المبلغ أكبر من المتبقي (5,000 جنيه)", "…بعد اليوم", "وصلت للحد: 50…"); the whole amount and today pass
+- **Test:** `test/unit/payment_test.dart`, "TC-UNIT-100 "سجّل دفعة" refuses an empty amount, more than is left, a paid order, a day after today, and the 51st"
+
+### TC-UNIT-101: a file is refused whole when empty, not the template, without ads, or over 100 rows
+
+- **Type / feature:** Unit / Reports, payments and Excel
+- **Preconditions:** None
+- **Steps:** Check whole files before their rows
+- **Test data:** Empty; other headers; headers and empty rows; 101 ads; 100 ads
+- **Expected result:** Each says what is wrong ("الملف فيه 101 صفاً، والحد 100 إعلان…"); 100 ads pass
+- **Test:** `test/unit/ad_import_test.dart`, "TC-UNIT-101 a file is refused whole when empty, not the template, without ads, or over 100 rows"
+
+### TC-UNIT-102: every row is checked like the ad form, and each wrong row says all that is wrong with it
+
+- **Type / feature:** Unit / Reports, payments and Excel
+- **Preconditions:** None
+- **Steps:** Check the rows of a filled template
+- **Test data:** A good row; an empty row; an unknown product; a row with a wrong type, packaging, quantity and payment; a minimum order above the quantity in Arabic digits; a price typed as "24,500"
+- **Expected result:** The good row becomes an ad with the seller's place; rows are numbered as in Excel and the empty one is skipped; each wrong row lists every problem with the accepted values; the ad form's check catches the minimum; "24,500" is 24500
+- **Test:** `test/unit/ad_import_test.dart`, "TC-UNIT-102 every row is checked like the ad form, and each wrong row says all that is wrong with it"
+
+### TC-UNIT-103: the template has the columns the check reads, and a sheet of accepted values
+
+- **Type / feature:** Unit / Reports, payments and Excel
+- **Preconditions:** None
+- **Steps:** Write the template and read it back
+- **Test data:** The test catalogue
+- **Expected result:** The ads sheet has the expected headers and no rows; the second sheet lists products, their types, packagings and payments
+- **Test:** `test/unit/ad_import_test.dart`, "TC-UNIT-103 the template has the columns the check reads, and a sheet of accepted values"
+
+### TC-UNIT-104: the monthly report reminder is about the month before, one a month, and opens that month
+
+- **Type / feature:** Unit / Reports, payments and Excel
+- **Preconditions:** None
+- **Steps:** Make the reminder on 1 January 2027, 19 December, 1 and 31 December 2026
+- **Test data:** —
+- **Expected result:** "تقرير شهر ديسمبر 2026 جاهز للتحميل" with key and target 2026-12; any day of December gives the same key (one a month); the target opens December
+- **Test:** `test/unit/notifications_test.dart`, "TC-UNIT-104 the monthly report reminder is about the month before, one a month, and opens that month"
+
+### TC-UNIT-105: ads from Excel are published all together, only when every one passes the ad form checks
+
+- **Type / feature:** Unit / Reports, payments and Excel
+- **Preconditions:** Stand-ins for the server
+- **Steps:** Publish none; a good and a bad ad; two good ads
+- **Test data:** The test ad, one with 0 tons, one with a hidden price
+- **Expected result:** None and the bad batch are refused and nothing is saved; the two good ones are saved together
+- **Test:** `test/unit/use_cases_test.dart`, "TC-UNIT-105 ads from Excel are published all together, only when every one passes the ad form checks"
+
+### TC-UNIT-106: the order PDF: the app logo as vectors, and an A4 document from either side
+
+- **Type / feature:** Unit / Reports, payments and Excel
+- **Preconditions:** An Arabic font on the computer (skipped without one)
+- **Steps:** Draw the logo; make the confirmation from the buyer's side with a payment, and from the seller's without
+- **Test data:** An order of 250,000, a cheque of 100,000
+- **Expected result:** The logo is the green square with seven grains; the file is FeedTech_طلبية_O1.pdf; both are real PDF files
+- **Test:** `test/unit/order_pdf_test.dart`, "TC-UNIT-106 the order PDF: the app logo as vectors, and an A4 document from either side"
+
 ## Widget tests
 
 Before each widget test the saved drafts are empty and the server is a stand-in that records what it is asked to save.
@@ -1474,6 +1610,60 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Expected result:** WhatsApp opens to 201099998888 with "نسيت كلمة السر لحسابي في فيد تك برقم 01012345678"; no code
   is asked (staff reset it: `node admins.mjs user-password`)
 - **Test:** `test/widget/sign_up_test.dart`, "TC-WIDGET-062 forgot password with codes sent by hand: WhatsApp to customer service"
+
+### TC-WIDGET-064: export: this month by default, a clear message when the period has nothing, last month on tap
+
+- **Type / feature:** Widget / Reports, payments and Excel
+- **Preconditions:** Stand-ins for the server; the business مصنع الأمل
+- **Steps:** Open "تقاريري وصادراتي"; tap "تحميل ملف إكسل"; choose "الشهر الماضي" and tap it again
+- **Test data:** A month with no records
+- **Expected result:** This month is chosen and the file name shown; the button reads this month, says "لا توجد بيانات في هذه الفترة" and saves nothing; then it reads last month
+- **Test:** `test/widget/reports_test.dart`, "TC-WIDGET-064 export: this month by default, a clear message when the period has nothing, last month on tap"
+
+### TC-WIDGET-065: export: the Excel file and a CSV of one sheet, read once; the reminder opens last month
+
+- **Type / feature:** Widget / Reports, payments and Excel
+- **Preconditions:** Stand-ins for the server
+- **Steps:** Tap "تحميل ملف إكسل", then "تحميل CSV" on المشتريات; open the screen as the reminder does
+- **Test data:** November's orders (TC-UNIT-096)
+- **Expected result:** An .xlsx named for the business and month, whose المشتريات sheet has the seller; then a CSV of that sheet, without reading again; opened for last month, it reads last month
+- **Test:** `test/widget/reports_test.dart`, "TC-WIDGET-065 export: the Excel file and a CSV of one sheet, read once; the reminder opens last month"
+
+### TC-WIDGET-066: payments: record one, see what is left, delete it, add a private note
+
+- **Type / feature:** Widget / Reports, payments and Excel
+- **Preconditions:** Stand-ins for the server; I am the buyer
+- **Steps:** Tap "سجّل دفعة", type 100,000, choose InstaPay, save; delete it; add a note
+- **Test data:** An order of 250,000 from شركة النور
+- **Expected result:** Unpaid with 250,000 left and "لا يراه شركة النور"; after saving, partly paid with 150,000 left; after deleting, unpaid again; the note is saved and shown
+- **Test:** `test/widget/reports_test.dart`, "TC-WIDGET-066 payments: record one, see what is left, delete it, add a private note"
+
+### TC-WIDGET-067: month summary: bought, sold, net, paid and what is left, the chart, and other months
+
+- **Type / feature:** Widget / Reports, payments and Excel
+- **Preconditions:** Stand-ins for the server
+- **Steps:** Open "ملخص الشهر"; go to the month before; tap "تحميل ملف إكسل"
+- **Test data:** An empty month, then November's orders
+- **Expected result:** An empty month says so; then 350,000 bought, 520,000 sold, 170,000 net, 200,000 paid, 150,000 I owe, 520,000 owed to me, the daily chart, and an .xlsx
+- **Test:** `test/widget/reports_test.dart`, "TC-WIDGET-067 month summary: bought, sold, net, paid and what is left, the chart, and other months"
+
+### TC-WIDGET-068: customers and suppliers: each with totals and balance, searchable, to Excel
+
+- **Type / feature:** Widget / Reports, payments and Excel
+- **Preconditions:** Stand-ins for the server
+- **Steps:** Open "عملائي ومورديني"; search "النور"; tap "إكسل"
+- **Test data:** November's orders
+- **Expected result:** Three companies with what is owed either way; the search leaves شركة النور; the Excel file has that one company
+- **Test:** `test/widget/reports_test.dart`, "TC-WIDGET-068 customers and suppliers: each with totals and balance, searchable, to Excel"
+
+### TC-WIDGET-069: import ads: the template, each row checked with its errors, then the valid ones in one go
+
+- **Type / feature:** Widget / Reports, payments and Excel
+- **Preconditions:** Stand-ins for the server and the file picker
+- **Steps:** Download the template; choose a file; tap "انشر الصالح فقط (1)" and confirm
+- **Test data:** A good corn row and a wheat row (not in the catalogue)
+- **Expected result:** The template is saved; row 2 is ready, row 3 says the product is unknown; only the good ad is published, with the seller's place
+- **Test:** `test/widget/reports_test.dart`, "TC-WIDGET-069 import ads: the template, each row checked with its errors, then the valid ones in one go"
 
 ## Integration tests
 
