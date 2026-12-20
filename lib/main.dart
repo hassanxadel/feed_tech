@@ -19,6 +19,7 @@ import 'package:feedtech/app/di.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/env/app_env.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/features/auth/presentation/auth_screens.dart' show appleCancelled, authMessage;
 
 /// Local testing only: `flutter build web --dart-define=EMULATOR=true -o build/web_emu` talks to the
 /// Firebase emulators (`firebase emulators:start`), never to the live project.
@@ -29,7 +30,11 @@ const _recaptchaKey = String.fromEnvironment('RECAPTCHA_KEY');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  // Sign in with Apple on the web comes back to this same site (Hosting serves /__/auth/ on each of the project's
+  // domains): Safari and Firefox block the storage that a different auth domain needs after a redirect.
+  final options = DefaultFirebaseOptions.currentPlatform, host = Uri.base.host;
+  await Firebase.initializeApp(
+      options: kIsWeb && host.startsWith('feedtech-prod.') ? options.copyWith(authDomain: host) : options);
   if (_emulator) {
     await FirebaseAuth.instance.useAuthEmulator('localhost', 9099);
     // Keep no saved sign-in: a release web build checks a saved one while starting, before the emulator is
@@ -54,6 +59,12 @@ Future<void> main() async {
   }
   deps = Deps.firebase();
   runApp(const FeedTechApp());
+  if (kIsWeb && AppEnv.appleSignIn) {
+    // Back from Apple's page: Firebase finished the sign-in or link itself; a refusal is said here.
+    deps.auth.finishRedirect().catchError((Object e) {
+      if (!appleCancelled(e)) showTopBanner('Apple', authMessage(e));
+    });
+  }
 }
 
 /// Proves requests come from this app (not a script using the API key). Turn on enforcement in the

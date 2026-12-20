@@ -11,6 +11,7 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
 import 'package:feedtech/core/data/backend.dart';
 import 'package:feedtech/core/env/app_env.dart';
@@ -24,7 +25,17 @@ import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 
 /// Nobody can own a `.invalid` domain (RFC 2606), so a password reset for this name can reach no one.
-String loginName(String e164) => '${e164.substring(1)}@phone.feedtech.invalid';
+String loginName(String e164) => '${e164.substring(1)}$_loginDomain';
+const _loginDomain = '@phone.feedtech.invalid';
+
+/// Name and e-mail are asked for at the first sign-in only; Apple never sends them again.
+AppleAuthProvider get _apple => AppleAuthProvider()
+  ..addScope('email')
+  ..addScope('name');
+
+/// Phones' browsers leave for Apple's page and come back: Safari blocks the popup a computer gets.
+bool get _redirect =>
+    kIsWeb && (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android);
 
 class FirebaseAuthRepository implements AuthRepository {
   final _auth = FirebaseAuth.instance;
@@ -47,12 +58,80 @@ class FirebaseAuthRepository implements AuthRepository {
   @override
   String? get uid => _auth.currentUser?.uid;
 
+  /// Empty for an Apple account without a password: its e-mail is Apple's, and its phone is in phoneVerifications.
   @override
   String get phone {
     final u = _auth.currentUser;
     final login = u?.email ?? '';
-    return u?.phoneNumber ?? (login.contains('@') ? '+${login.split('@').first}' : '');
+    return u?.phoneNumber ?? (login.endsWith(_loginDomain) ? '+${login.split('@').first}' : '');
   }
+
+  @override
+  Future<void> signInWithApple() => _wrap(() async {
+        if (!kIsWeb) {
+          // iPhone: Firebase saves the name Apple gives at the first sign-in as the account's display name.
+          await _auth.signInWithProvider(_apple);
+        } else if (_redirect) {
+          await _auth.signInWithRedirect(_apple);
+        } else {
+          await _auth.signInWithPopup(_apple);
+        }
+      });
+
+  @override
+  Future<void> finishRedirect() => _wrap(() => _auth.getRedirectResult());
+
+  @override
+  Stream<String?> watchProvedPhone(String uid) =>
+      db.doc('phoneVerifications/$uid').snapshots().map((d) => d.data()?['phone'] as String?);
+
+  @override
+  String get displayName => _auth.currentUser?.displayName ?? '';
+
+  @override
+  List<String> get methods => [for (final p in _auth.currentUser?.providerData ?? const <UserInfo>[]) p.providerId];
+
+  @override
+  Future<void> addPassword(String e164, String password) => _wrap(() =>
+      _auth.currentUser!.linkWithCredential(EmailAuthProvider.credential(email: loginName(e164), password: password)));
+
+  @override
+  Future<void> linkApple() => _wrap(() => _linkApple());
+
+  /// [page]: Apple's whole page on the web, for a link that does not follow a tap at once (a popup would be blocked).
+  Future<void> _linkApple({bool page = false}) async {
+    final u = _auth.currentUser!;
+    if (!kIsWeb) {
+      await u.linkWithProvider(_apple);
+    } else if (page || _redirect) {
+      await u.linkWithRedirect(_apple);
+    } else {
+      await u.linkWithPopup(_apple);
+    }
+  }
+
+  @override
+  Future<void> unlink(String method) => _wrap(() async {
+        if (methods.length < 2) throw const AuthFailure('last-method');
+        await _auth.currentUser!.unlink(method);
+      });
+
+  @override
+  Future<void> moveAppleTo(String e164, String password) => _wrap(() async {
+        final u = _auth.currentUser;
+        // The Apple sign-in still at its phone step (none after a wrong password, when it is already gone).
+        if (u != null && phone.isEmpty && methods.contains('apple.com')) {
+          if ((await db.doc('phoneVerifications/${u.uid}').get()).exists) throw const AuthFailure('already-registered');
+          try {
+            await u.delete(); // frees Apple for the account; it has no profile, phone or data to lose
+          } on FirebaseAuthException catch (e) {
+            // Firebase deletes only a sign-in from the last few minutes.
+            throw AuthFailure(e.code == 'requires-recent-login' ? 'apple-again' : e.code);
+          }
+        }
+        await _auth.signInWithEmailAndPassword(email: loginName(e164), password: password);
+        await _linkApple(page: true);
+      });
 
   @override
   Future<void> signIn(String e164, String password) =>
@@ -216,12 +295,23 @@ class FirebaseProfileRepository implements ProfileRepository {
 
   /// Kept on purpose: negotiations and orders, because they are also the other company's records.
   /// The user's phone number is removed from those orders, and the profile they point to is deleted.
+  /// [password] is empty for an account that signs in with Apple only, and on phones whenever Apple is linked.
   @override
   Future<void> deleteAccount(String password) async {
-    final user = FirebaseAuth.instance.currentUser!;
+    final auth = FirebaseAuth.instance, user = auth.currentUser!;
+    String? appleCode;
     try {
       // Firebase only deletes a sign-in that was confirmed recently, and it proves this is the owner.
-      await user.reauthenticateWithCredential(EmailAuthProvider.credential(email: user.email!, password: password));
+      if (password.isNotEmpty) {
+        await user.reauthenticateWithCredential(EmailAuthProvider.credential(email: user.email!, password: password));
+      } else if (!kIsWeb) {
+        // Apple asks again; on iPhone its answer carries the code that withdraws FeedTech's Apple access (App Store).
+        appleCode = (await user.reauthenticateWithProvider(_apple)).additionalUserInfo?.authorizationCode;
+      } else if (DateTime.now().difference(user.metadata.lastSignInTime ?? DateTime(2000)) > const Duration(minutes: 4)) {
+        // shortcut: the web cannot withdraw Apple's access without a server (docs/APPLE_SIGN_IN.md), and a popup
+        // after the questions would be blocked, so a recent sign-in is asked for; use a server on Blaze.
+        throw const AuthFailure('apple-again');
+      }
     } on FirebaseAuthException catch (e) {
       throw AuthFailure(e.code);
     }
@@ -230,6 +320,9 @@ class FirebaseProfileRepository implements ProfileRepository {
       await _store.remove(user.uid); // the papers first: they are the most sensitive
       await _deleteData(user.uid);
       await Drafts.clearAll();
+      if (appleCode != null && defaultTargetPlatform == TargetPlatform.iOS) {
+        await auth.revokeTokenWithAuthorizationCode(appleCode);
+      }
       await user.delete();
     } finally {
       deleting = false;

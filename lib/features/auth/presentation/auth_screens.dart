@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -69,8 +70,84 @@ String authMessage(Object e) {
     'too-many-requests' => 'محاولات كثيرة. انتظر قليلاً ثم حاول مرة أخرى.',
     'network-request-failed' => 'الاتصال بالإنترنت ضعيف. تأكد منه وحاول مرة أخرى.',
     'operation-not-allowed' => 'الدخول غير متاح الآن. تواصل معنا وسنحل المشكلة سريعاً.',
+    'apple-again' => 'لحماية حسابك، اخرج وادخل بـ Apple مرة أخرى، ثم كمّل من نفس المكان.',
+    'credential-already-in-use' => 'حساب Apple ده مربوط بحساب تاني في فيد تك.',
+    'provider-already-linked' => 'Apple مربوط بحسابك بالفعل.',
+    'account-exists-with-different-credential' => 'البريد ده عليه حساب تاني في فيد تك. ادخل برقمك وكلمة السر.',
+    'popup-blocked' => 'المتصفح منع نافذة Apple. اسمح بالنوافذ المنبثقة لفيد تك وحاول مرة أخرى.',
+    'last-method' => 'دي الطريقة الوحيدة اللي بتدخل بيها. اربط طريقة تانية الأول.',
     _ => 'حدثت مشكلة. حاول مرة أخرى بعد دقيقة.',
   };
+}
+
+/// Closing Apple's sheet or page is not a problem to report.
+bool appleCancelled(Object e) =>
+    e is AuthFailure &&
+    const {'canceled', 'popup-closed-by-user', 'cancelled-popup-request', 'web-context-canceled', 'web-context-cancelled'}
+        .contains(e.code);
+
+/// Apple's own look (Human Interface Guidelines): the Apple mark and its label, black (white on a dark screen),
+/// as tall and round as the app's main buttons. The tap reaches [onPressed] at once, so a browser lets its popup open.
+class AppleButton extends StatefulWidget {
+  const AppleButton({super.key, required this.label, required this.onPressed});
+  final String label;
+  final Future<void> Function() onPressed;
+  @override
+  State<AppleButton> createState() => _AppleButtonState();
+}
+
+class _AppleButtonState extends State<AppleButton> {
+  var _running = false;
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return FilledButton.icon(
+      style: FilledButton.styleFrom(
+          backgroundColor: dark ? Colors.white : Colors.black, foregroundColor: dark ? Colors.black : Colors.white),
+      onPressed: () async {
+        if (_running) return;
+        setState(() => _running = true);
+        try {
+          await widget.onPressed();
+        } finally {
+          if (mounted) setState(() => _running = false);
+        }
+      },
+      icon: const FaIcon(FontAwesomeIcons.apple, size: 22),
+      // One line, smaller on a narrow phone: two would make it taller than the main button.
+      label: FittedBox(fit: BoxFit.scaleDown, child: Text(widget.label, maxLines: 1)),
+    );
+  }
+}
+
+/// "أو" between the phone form and the Apple button.
+class _Or extends StatelessWidget {
+  const _Or();
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Row(children: [
+          const Expanded(child: Divider(color: C.line)),
+          Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text('أو', style: tt(context).bodyMedium?.copyWith(color: C.muted))),
+          const Expanded(child: Divider(color: C.line)),
+        ]),
+      );
+}
+
+/// Apple only with codes sent by hand: they prove the phone an Apple account must add.
+bool get appleOffered => AppEnv.appleSignIn && deps.otp.manual;
+
+/// The Apple button on the sign-in and new-account screens. The account comes back signed in, and the gate asks for
+/// its phone if it has none yet (PhoneGate). Phones' browsers leave for Apple's page instead and come back.
+Future<void> _signInWithApple(BuildContext context) async {
+  try {
+    await deps.auth.signInWithApple();
+    if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+  } catch (e) {
+    if (context.mounted && !appleCancelled(e)) showProblem(context, authMessage(e));
+  }
 }
 
 /// [onChanged] clears the field's error as soon as the user corrects it.
@@ -229,6 +306,13 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               const SizedBox(height: 12),
               ActionButton(key: const Key('login-submit'), onPressed: _login, icon: Symbols.login_rounded, label: 'دخول'),
+              if (appleOffered) ...[
+                const _Or(),
+                AppleButton(
+                    key: const Key('login-apple'),
+                    label: 'تسجيل الدخول باستخدام Apple',
+                    onPressed: () => _signInWithApple(context)),
+              ],
               const SizedBox(height: 28),
               Text('هل هذه أول مرة تستخدم فيد تك؟', style: tt(context).titleMedium, textAlign: TextAlign.center),
               const SizedBox(height: 8),
@@ -253,11 +337,13 @@ final _sixDigits = TextInputFormatter.withFunction((old, now) {
   return TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
 });
 
-/// New account ([purpose] 'signup') or forgotten password ('reset'), one step each: the phone, the code sent
-/// on WhatsApp, then the password. After sign-up the company details come next (SignUpScreen).
+/// New account ([purpose] 'signup'), forgotten password ('reset'), or the phone an Apple account must prove before it
+/// can use the app ('apple', shown by PhoneGate, which [onDone] tells), one step each: the phone, the code sent on
+/// WhatsApp, then the password (optional for Apple). After sign-up the company details come next (SignUpScreen).
 class PhoneCodeFlow extends StatefulWidget {
-  const PhoneCodeFlow({super.key, required this.purpose});
+  const PhoneCodeFlow({super.key, required this.purpose, this.onDone});
   final String purpose;
+  final VoidCallback? onDone;
   @override
   State<PhoneCodeFlow> createState() => _PhoneCodeFlowState();
 }
@@ -271,10 +357,12 @@ class _PhoneCodeFlowState extends State<PhoneCodeFlow> {
   Timer? _timer;
   StreamSubscription<String>? _watch;
   String _status = 'pending'; // the request's, while a person sends the code
+  String _failed = ''; // the last failure's code
 
   bool get _signup => widget.purpose == 'signup';
-  // Without OTP_ENABLED (emulator runs) sign-up skips the code.
-  bool get _withCode => AppEnv.otpEnabled;
+  bool get _forApple => widget.purpose == 'apple';
+  // Without OTP_ENABLED (emulator runs) sign-up skips the code; an Apple account always proves its phone.
+  bool get _withCode => AppEnv.otpEnabled || _forApple;
 
   @override
   void dispose() {
@@ -318,7 +406,7 @@ class _PhoneCodeFlowState extends State<PhoneCodeFlow> {
       await f();
       return true;
     } catch (e) {
-      final code = e is AuthFailure ? e.code : '';
+      final code = _failed = e is AuthFailure ? e.code : '';
       if (code == 'wait') _countdown((e as AuthFailure).extra['retryAfter'] as int? ?? 60);
       // A used-up or late confirmation starts over from the phone number.
       if (code.startsWith('token-') || code == 'bad-token') _go(1);
@@ -337,7 +425,7 @@ class _PhoneCodeFlowState extends State<PhoneCodeFlow> {
       _e164 = e164;
       return _go(3);
     }
-    if (await _run(() async => _request = await deps.otp.request(e164, widget.purpose))) {
+    if (await _run(() async => _request = await deps.otp.request(e164, _forApple ? 'signup' : widget.purpose))) {
       _e164 = e164;
       _code.clear();
       _countdown(deps.otp.resendAfter.inSeconds);
@@ -345,6 +433,9 @@ class _PhoneCodeFlowState extends State<PhoneCodeFlow> {
       _status = 'pending';
       _watch = deps.otp.status(_request!).listen((s) => mounted ? setState(() => _status = s) : null, onError: (Object _) {});
       _go(2);
+    } else if (_forApple && _failed == 'already-registered' && mounted) {
+      _fail(null); // no second account for the number: Apple joins the one it has
+      open(context, LinkAppleScreen(e164: e164));
     }
   }
 
@@ -360,11 +451,18 @@ class _PhoneCodeFlowState extends State<PhoneCodeFlow> {
     }
   }
 
-  Future<void> _finish() async {
+  /// [skip]: an Apple account goes on without a password.
+  Future<void> _finish({bool skip = false}) async {
     final password = westernDigits(_password.text);
-    final problem = Validate.password(password) ??
-        (westernDigits(_password2.text) != password ? 'كلمتا السر غير متطابقتين. اكتبها مرة أخرى.' : null);
+    final problem = skip
+        ? null
+        : Validate.password(password) ??
+            (westernDigits(_password2.text) != password ? 'كلمتا السر غير متطابقتين. اكتبها مرة أخرى.' : null);
     if (problem != null) return _fail(problem);
+    if (_forApple) {
+      if (skip || await _run(() => deps.auth.addPassword(_e164!, password))) widget.onDone?.call();
+      return;
+    }
     final ok = await _run(() async {
       if (!_withCode) return deps.auth.createAccountDirect(_e164!, password);
       if (_signup) return deps.otp.createAccount(_e164!, _token!, password);
@@ -391,7 +489,7 @@ class _PhoneCodeFlowState extends State<PhoneCodeFlow> {
 
   @override
   Widget build(BuildContext context) => StepFlow(
-        title: _signup ? 'حساب جديد' : 'نسيت كلمة السر',
+        title: _forApple ? 'أكّد رقم موبايلك' : (_signup ? 'حساب جديد' : 'نسيت كلمة السر'),
         step: _withCode ? _step : (_step == 1 ? 1 : 2),
         total: _withCode ? 3 : 2,
         busy: _busy,
@@ -400,25 +498,43 @@ class _PhoneCodeFlowState extends State<PhoneCodeFlow> {
         nextLabel: switch (_step) {
           1 => !_withCode ? 'التالي' : (deps.otp.manual ? 'اطلب كود التفعيل' : 'أرسل الكود على واتساب'),
           2 => 'تأكيد الكود',
-          _ => _signup ? 'أنشئ الحساب' : 'احفظ وادخل',
+          _ => _forApple ? 'احفظ وكمّل' : (_signup ? 'أنشئ الحساب' : 'احفظ وادخل'),
         },
         onNext: switch (_step) { 1 => _send, 2 => _verify, _ => _finish },
-        onBack: () => _step == 1 ? Navigator.pop(context) : _go(_step == 3 && _withCode ? 1 : _step - 1),
+        extra: _forApple && _step == 3
+            ? TextButton(
+                key: const Key('code-skip-password'),
+                onPressed: _busy ? null : () => _finish(skip: true),
+                child: const Text('تخطي الآن'))
+            : null,
+        // The Apple phone step is the first screen: back from it signs out.
+        onBack: () => _step > 1
+            ? _go(_step == 3 && _withCode ? 1 : _step - 1)
+            : (_forApple ? deps.auth.signOut() : Navigator.pop(context)),
         child: AutofillGroup(
           child: switch (_step) {
             1 => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Ask(_signup ? 'رقم موبايلك *' : 'رقم الموبايل الذي سجلت به',
-                    hint: _withCode
-                        ? 'سنرسل لك كوداً من 6 أرقام على واتساب على هذا الرقم.'
-                        : 'ستدخل بهذا الرقم وكلمة سر تختارها.'),
+                Ask(_signup || _forApple ? 'رقم موبايلك *' : 'رقم الموبايل الذي سجلت به',
+                    hint: _forApple
+                        ? 'لازم تأكّد رقمك قبل ما تستخدم فيد تك. هيوصلك كود من 6 أرقام على واتساب على الرقم ده.'
+                        : _withCode
+                            ? 'سنرسل لك كوداً من 6 أرقام على واتساب على هذا الرقم.'
+                            : 'ستدخل بهذا الرقم وكلمة سر تختارها.'),
                 _phoneField(context, _phone, _error,
                     key: const Key('code-phone'), onChanged: (_) => setState(() => _error = null), onDone: _send),
                 const SizedBox(height: 16),
-                if (_signup) ...[
+                if (_signup || _forApple) ...[
                   Text('بالمتابعة توافق على أن تصلك رسائل حسابك من فيد تك على واتساب.',
                       style: tt(context).bodySmall?.copyWith(color: C.muted), textAlign: TextAlign.center),
                   const SizedBox(height: 8),
                   const _LegalLinks('وبإنشاء الحساب فأنت توافق على'),
+                ],
+                if (_signup && appleOffered) ...[
+                  const _Or(),
+                  AppleButton(
+                      key: const Key('signup-apple'),
+                      label: 'المتابعة باستخدام Apple',
+                      onPressed: () => _signInWithApple(context)),
                 ],
               ]),
             2 => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -459,8 +575,11 @@ class _PhoneCodeFlowState extends State<PhoneCodeFlow> {
                 TextButton(onPressed: _busy ? null : () => _go(1), child: const Text('غيّر رقم الموبايل')),
               ]),
             _ => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Ask(_signup ? 'اختر كلمة سر' : 'اختر كلمة سر جديدة',
-                    hint: '8 أحرف على الأقل، فيها حروف وأرقام. ستدخل بها مع رقم موبايلك.'),
+                _forApple
+                    ? const Ask('اعمل كلمة سر (اختياري)',
+                        hint: 'اعمل كلمة سر عشان تقدر تدخل برقمك كمان. 8 أحرف على الأقل، فيها حروف وأرقام.')
+                    : Ask(_signup ? 'اختر كلمة سر' : 'اختر كلمة سر جديدة',
+                        hint: '8 أحرف على الأقل، فيها حروف وأرقام. ستدخل بها مع رقم موبايلك.'),
                 PasswordField(
                     key: const Key('code-password'),
                     controller: _password,
@@ -482,10 +601,88 @@ class _PhoneCodeFlowState extends State<PhoneCodeFlow> {
       );
 }
 
-/// A new password for the signed-in account (حسابي, and the one-time ask after signing in with an old PIN).
+/// The phone an Apple sign-in gave already has an account: no second one. Its phone + password sign in, and Apple
+/// joins that account (moveAppleTo), so both ways open the same one.
+class LinkAppleScreen extends StatefulWidget {
+  const LinkAppleScreen({super.key, required this.e164});
+  final String e164;
+  @override
+  State<LinkAppleScreen> createState() => _LinkAppleScreenState();
+}
+
+class _LinkAppleScreenState extends State<LinkAppleScreen> {
+  final _password = TextEditingController();
+  String? _error;
+  int _tick = 0;
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _link() async {
+    final password = westernDigits(_password.text);
+    final problem = Validate.signInPassword(password);
+    setState(() {
+      _error = problem;
+      _tick++;
+    });
+    if (problem != null) return Haptic.warn();
+    final nav = Navigator.of(context);
+    try {
+      await deps.auth.moveAppleTo(widget.e164, password);
+      if (mounted) showDone(context, 'تم ربط Apple بحسابك. تقدر تدخل بـ Apple أو برقمك.');
+      nav.popUntil((r) => r.isFirst);
+    } catch (e) {
+      // Apple's sheet closed after the account signed in: it opens as usual, and Apple can be linked from حسابي.
+      if (appleCancelled(e)) return nav.popUntil((r) => r.isFirst);
+      if (mounted) {
+        setState(() {
+          _error = authMessage(e);
+          _tick++;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => IosPage(
+        title: 'ربط Apple',
+        large: false,
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+        bottomBar: BottomActions(children: [
+          ActionButton(
+              key: const Key('link-apple-submit'), onPressed: _link, icon: Symbols.login_rounded, label: 'ادخل واربط Apple'),
+        ]),
+        children: [
+          AutofillGroup(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Ask('الرقم ده عليه حساب بالفعل', hint: 'ادخل برقم الموبايل وكلمة السر عشان نربط Apple بحسابك.'),
+              Text(localPhone(widget.e164),
+                  textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.center,
+                  style: tt(context).headlineSmall?.copyWith(letterSpacing: 2)),
+              const SizedBox(height: 16),
+              PasswordField(
+                  key: const Key('link-apple-password'),
+                  controller: _password,
+                  error: _error,
+                  hint: 'كلمة السر',
+                  onDone: _link,
+                  onChanged: (_) => setState(() => _error = null)),
+              FieldError(_error, tick: _tick),
+            ]),
+          ),
+        ],
+      );
+}
+
+/// A new password for the signed-in account (حسابي, and the one-time ask after signing in with an old PIN). [add]:
+/// the first one, for an Apple account, so it can also sign in with its phone.
 class ChangePasswordScreen extends StatefulWidget {
-  const ChangePasswordScreen({super.key, this.fromPin = false});
-  final bool fromPin;
+  const ChangePasswordScreen({super.key, this.fromPin = false, this.add = false});
+  final bool fromPin, add;
   @override
   State<ChangePasswordScreen> createState() => _ChangePasswordScreenState();
 }
@@ -505,7 +702,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     });
     if (problem != null) return Haptic.warn();
     try {
-      await deps.auth.changePassword(password);
+      await (widget.add ? deps.auth.addPassword(Me.phone, password) : deps.auth.changePassword(password));
       if (!mounted) return;
       showDone(context, 'تم حفظ كلمة السر الجديدة');
       Navigator.pop(context);
@@ -526,10 +723,12 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         children: [
           AutofillGroup(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Ask(widget.fromPin ? 'اختر كلمة سر أقوى' : 'كلمة سر جديدة',
+              Ask(widget.fromPin ? 'اختر كلمة سر أقوى' : (widget.add ? 'اعمل كلمة سر' : 'كلمة سر جديدة'),
                   hint: widget.fromPin
                       ? 'تدخل الآن برقم سري من 6 أرقام. لحماية حسابك اختر كلمة سر من 8 أحرف على الأقل، فيها حروف وأرقام.'
-                      : '8 أحرف على الأقل، فيها حروف وأرقام.'),
+                      : widget.add
+                          ? 'عشان تقدر تدخل برقمك ${localPhone(Me.phone)} كمان. 8 أحرف على الأقل، فيها حروف وأرقام.'
+                          : '8 أحرف على الأقل، فيها حروف وأرقام.'),
               PasswordField(
                   key: const Key('password-new'),
                   controller: _password,
@@ -550,6 +749,86 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
           ),
         ],
       );
+}
+
+/// حسابي → طرق الدخول: phone + password and Apple, each added or removed here, never the last one.
+class SignInMethodsScreen extends StatefulWidget {
+  const SignInMethodsScreen({super.key});
+  @override
+  State<SignInMethodsScreen> createState() => _SignInMethodsScreenState();
+}
+
+class _SignInMethodsScreenState extends State<SignInMethodsScreen> {
+  Future<void> _run(Future<void> Function() change, String done) async {
+    try {
+      await change();
+      if (!mounted) return;
+      setState(() {});
+      showDone(context, done);
+    } catch (e) {
+      if (mounted && !appleCancelled(e)) showProblem(context, authMessage(e));
+    }
+  }
+
+  Future<void> _remove(String method, String what) async {
+    if (await confirm(context, 'هتلغي الدخول بـ $what. تقدر تربطه تاني بعدين.', yes: 'ألغِ الربط', destructive: true)) {
+      await _run(() => deps.auth.unlink(method), 'تم إلغاء الدخول بـ $what');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = deps.auth.methods, password = m.contains('password'), apple = m.contains('apple.com'), more = m.length > 1;
+    return IosPage(title: 'طرق الدخول', large: false, children: [
+      Section(header: 'رقم الموبايل وكلمة السر', inset: 66, children: [
+        if (password) ...[
+          IosTile(
+              key: const Key('methods-password'),
+              icon: Symbols.password_rounded,
+              title: 'غيّر كلمة السر',
+              subtitle: localPhone(Me.phone),
+              onTap: () => open(context, const ChangePasswordScreen())),
+          if (more)
+            IosTile(
+                key: const Key('methods-password-off'),
+                icon: Symbols.link_off_rounded,
+                title: 'ألغِ الدخول بكلمة السر',
+                destructive: true,
+                chevron: false,
+                onTap: () => _remove('password', 'رقمك وكلمة السر')),
+        ] else
+          IosTile(
+              key: const Key('methods-password-add'),
+              icon: Symbols.password_rounded,
+              title: 'اعمل كلمة سر',
+              subtitle: 'عشان تقدر تدخل برقمك ${localPhone(Me.phone)} كمان',
+              onTap: () async {
+                await open(context, const ChangePasswordScreen(add: true));
+                if (mounted) setState(() {});
+              }),
+      ]),
+      Section(header: 'Apple', inset: 66, children: [
+        if (apple) ...[
+          const IosTile(icon: FontAwesomeIcons.apple, title: 'Apple مربوط بحسابك', chevron: false),
+          if (more)
+            IosTile(
+                key: const Key('methods-apple-off'),
+                icon: Symbols.link_off_rounded,
+                title: 'ألغِ الدخول بـ Apple',
+                destructive: true,
+                chevron: false,
+                onTap: () => _remove('apple.com', 'Apple')),
+        ] else if (appleOffered)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: AppleButton(
+                key: const Key('methods-apple'),
+                label: 'اربط حسابك بـ Apple',
+                onPressed: () => _run(deps.auth.linkApple, 'تم ربط Apple بحسابك')),
+          ),
+      ]),
+    ]);
+  }
 }
 
 /// Once per business, after it signs in with an old 6-digit PIN: offers a stronger password.
@@ -586,8 +865,10 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
 
   @override
   String get draftKey => 'signup';
+  // An Apple account starts with the name Apple gave.
   @override
-  Map<String, dynamic> defaults() => {'name': '', 'kinds': <String>[], 'company': '', 'area': null, 'gov': null};
+  Map<String, dynamic> defaults() =>
+      {'name': deps.auth.displayName, 'kinds': <String>[], 'company': '', 'area': null, 'gov': null};
 
   List<String> get _kinds => sortedKinds([for (final k in (v['kinds'] as List?) ?? const []) '$k']);
   String? get _kind => _kinds.isEmpty ? null : _kinds.first;

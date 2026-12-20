@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -162,13 +163,22 @@ class ProfileScreen extends StatelessWidget {
                 ),
               ]),
               Section(header: 'الإعدادات', inset: 66, children: [
-                IosTile(
-                  key: const Key('account-password'),
-                  icon: Symbols.password_rounded,
-                  title: 'كلمة السر',
-                  subtitle: 'غيّر كلمة السر التي تدخل بها',
-                  onTap: () => open(context, const ChangePasswordScreen()),
-                ),
+                if (appleOffered || deps.auth.methods.contains('apple.com'))
+                  IosTile(
+                    key: const Key('account-methods'),
+                    icon: Symbols.key_rounded,
+                    title: 'طرق الدخول',
+                    subtitle: 'رقمك وكلمة السر، وApple',
+                    onTap: () => open(context, const SignInMethodsScreen()),
+                  )
+                else
+                  IosTile(
+                    key: const Key('account-password'),
+                    icon: Symbols.password_rounded,
+                    title: 'كلمة السر',
+                    subtitle: 'غيّر كلمة السر التي تدخل بها',
+                    onTap: () => open(context, const ChangePasswordScreen()),
+                  ),
                 IosTile(
                   icon: Symbols.notifications_rounded,
                   title: 'التنبيهات',
@@ -272,6 +282,10 @@ Future<void> deleteAccountFlow(BuildContext context) async {
   }
   if (!context.mounted) return;
   var password = '';
+  // Apple asks again itself: on phones whenever it is linked (on iPhone its answer also withdraws FeedTech's Apple
+  // access), and on the web for an account without a password.
+  final m = deps.auth.methods;
+  if (!m.contains('password') || (m.contains('apple.com') && !kIsWeb)) return _delete(context, '');
   final go = await showSheet<bool>(
     context,
     title: 'تأكيد حذف الحساب',
@@ -297,7 +311,11 @@ Future<void> deleteAccountFlow(BuildContext context) async {
     ),
   );
   if (go != true || !context.mounted) return;
-  var wrongPin = false;
+  await _delete(context, password);
+}
+
+Future<void> _delete(BuildContext context, String password) async {
+  String? problem; // empty: Apple's sheet was closed, nothing to say
   final nav = Navigator.of(context);
   final ok = await attempt(context, () async {
     try {
@@ -305,14 +323,16 @@ Future<void> deleteAccountFlow(BuildContext context) async {
       await deps.profiles.deleteAccount(password);
     } on AuthFailure catch (e) {
       if (const {'wrong-password', 'invalid-credential', 'invalid-login-credentials'}.contains(e.code)) {
-        wrongPin = true;
+        problem = 'كلمة السر غير صحيحة. لم يُحذف الحساب.';
+      } else if (e.code == 'apple-again' || appleCancelled(e)) {
+        problem = appleCancelled(e) ? '' : authMessage(e);
       } else {
         rethrow;
       }
     }
   });
   if (!context.mounted) return;
-  if (wrongPin) return showProblem(context, 'كلمة السر غير صحيحة. لم يُحذف الحساب.');
+  if (problem != null) return problem!.isEmpty ? null : showProblem(context, problem!);
   if (ok) {
     showDone(context, 'تم حذف حسابك وبياناتك');
     nav.popUntil((r) => r.isFirst);

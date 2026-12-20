@@ -29,6 +29,11 @@ class AppEnv {
   /// The backend answers only with the Cloud API: welcome messages, staff decisions, WhatsApp notices.
   static bool get usesBackend => otpProvider == OtpProvider.cloudApi;
 
+  /// "تسجيل الدخول باستخدام Apple" (docs/APPLE_SIGN_IN.md). Off until the Apple provider is set up in Firebase
+  /// Authentication; switch it on with `--dart-define=APPLE_SIGN_IN_ENABLED=true`. Apple accounts prove a phone with
+  /// the codes sent by hand, so the button shows only with those. Not const, so a test can switch it.
+  static bool appleSignIn = const bool.fromEnvironment('APPLE_SIGN_IN_ENABLED');
+
   /// The plan, the InstaPay button and "دفعت" on the activation screens and the subscription card.
   static bool paymentGateEnabled = const bool.fromEnvironment('PAYMENT_GATE_ENABLED', defaultValue: true);
 

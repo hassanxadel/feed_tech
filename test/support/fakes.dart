@@ -159,6 +159,51 @@ class FakeAuth implements AuthRepository {
     signIns.add((e164, password));
   }
 
+  // Sign in with Apple: [phone] is empty for an Apple account without a password, [proved] its proved phone.
+  @override
+  String phone = '', displayName = '';
+  String? proved;
+  @override
+  List<String> methods = ['password'];
+  int appleSignIns = 0, appleLinks = 0, signOuts = 0;
+  final added = <(String, String)>[], moved = <(String, String)>[], unlinked = <String>[];
+
+  @override
+  Future<void> signInWithApple() async {
+    if (failWith != null) throw failWith!;
+    appleSignIns++;
+  }
+
+  @override
+  Stream<String?> watchProvedPhone(String uid) => Stream.value(proved);
+
+  @override
+  Future<void> addPassword(String e164, String password) async {
+    added.add((e164, password));
+    methods = [...methods, 'password'];
+  }
+
+  @override
+  Future<void> linkApple() async {
+    appleLinks++;
+    methods = [...methods, 'apple.com'];
+  }
+
+  @override
+  Future<void> unlink(String method) async {
+    unlinked.add(method);
+    methods = [...methods]..remove(method);
+  }
+
+  @override
+  Future<void> moveAppleTo(String e164, String password) async {
+    if (failWith != null) throw failWith!;
+    moved.add((e164, password));
+  }
+
+  @override
+  Future<void> signOut() async => signOuts++;
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

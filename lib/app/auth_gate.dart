@@ -35,14 +35,44 @@ class AuthGate extends StatelessWidget {
             Me.clear();
             return const LoginScreen();
           }
-          return ProfileGate(key: ValueKey(uid), uid: uid);
+          return PhoneGate(key: ValueKey(uid), uid: uid);
+        },
+      );
+}
+
+/// No phone, no app: an Apple account without a password has no login name, so it proves a phone first
+/// (phoneVerifications/{uid}, also required by firestore.rules). Closed half-way, it opens here again.
+class PhoneGate extends StatefulWidget {
+  const PhoneGate({super.key, required this.uid});
+  final String uid;
+  @override
+  State<PhoneGate> createState() => _PhoneGateState();
+}
+
+class _PhoneGateState extends State<PhoneGate> {
+  late final Stream<String?> _phone =
+      deps.auth.phone.isNotEmpty ? Stream.value(deps.auth.phone) : deps.auth.watchProvedPhone(widget.uid);
+  bool _proving = false; // the flow stays until its optional password step is done
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<String?>(
+        stream: _phone,
+        builder: (context, s) {
+          if (s.hasError) return Scaffold(body: errorView());
+          if (s.connectionState == ConnectionState.waiting) return const Scaffold(body: LoadingView());
+          final phone = s.data;
+          if (phone == null || _proving) {
+            _proving = true;
+            return PhoneCodeFlow(purpose: 'apple', onDone: () => setState(() => _proving = false));
+          }
+          return ProfileGate(uid: widget.uid, phone: phone);
         },
       );
 }
 
 class ProfileGate extends StatefulWidget {
-  const ProfileGate({super.key, required this.uid});
-  final String uid;
+  const ProfileGate({super.key, required this.uid, required this.phone});
+  final String uid, phone;
   @override
   State<ProfileGate> createState() => _ProfileGateState();
 }
@@ -69,7 +99,7 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     Me.uid = widget.uid;
-    Me.phone = deps.auth.phone;
+    Me.phone = widget.phone;
     shellTab.value = 0; // every sign-in starts on the home tab
     _switch = deps.notifications.watchAppNotifies().listen((on) {
       FeatureFlags.appNotifies = on;
