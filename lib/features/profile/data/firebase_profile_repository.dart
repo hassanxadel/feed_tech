@@ -92,8 +92,14 @@ class FirebaseAuthRepository implements AuthRepository {
   List<String> get methods => [for (final p in _auth.currentUser?.providerData ?? const <UserInfo>[]) p.providerId];
 
   @override
-  Future<void> addPassword(String e164, String password) => _wrap(() =>
-      _auth.currentUser!.linkWithCredential(EmailAuthProvider.credential(email: loginName(e164), password: password)));
+  Future<void> addPassword(String e164, String password) => _wrap(() async {
+        final u = _auth.currentUser!;
+        // Only the phone this account proved: the rules ignore any other login name, which would only block that
+        // number's owner from signing up (docs/SECURITY.md).
+        final proved = (await db.doc('phoneVerifications/${u.uid}').get()).data()?['phone'];
+        if (proved != e164) throw const AuthFailure('invalid-phone');
+        await u.linkWithCredential(EmailAuthProvider.credential(email: loginName(e164), password: password));
+      });
 
   @override
   Future<void> linkApple() => _wrap(() => _linkApple());

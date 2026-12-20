@@ -1167,6 +1167,24 @@ describe('manual WhatsApp codes: asked anonymously, made by staff, checked by th
     await assertSucceeds(updateDoc(doc(apple(U, `${phone.slice(1)}@phone.feedtech.invalid`), `users/${U}`), { about: 'x' }));
   });
 
+  test('Sign in with Apple: a password for another phone (linked outside the app) proves nothing', async () => {
+    const U = id('applesquat'), phone = newPhone(), other = newPhone();
+    await proved(U, phone);
+    await signUp(apple(U), U, phone);
+    await activate(U);
+    // Firebase Auth lets any client attach any login name; the rules count a phone only if it is the proved one.
+    const viaApple = apple(U, `${other.slice(1)}@phone.feedtech.invalid`), viaPassword = linked(U, other);
+    for (const db of [viaApple, viaPassword]) {
+      await assertFails(updateDoc(doc(db, `users/${U}`), { about: 'x' }));
+      await assertFails(setDoc(doc(db, `users/${U}/private/contact`), { phone: other }));
+      await assertFails(setDoc(doc(db, `phoneIndex/${other}`), { uid: U, at: serverTimestamp() }));
+    }
+    // An Apple token also loses the market. (Signed in with that password, it is still the same paid account and
+    // profile: its owner gains nothing they did not have.)
+    await assertFails(getDoc(doc(viaApple, `users/${U1}`)));
+    await assertFails(setDoc(doc(viaApple, `ads/${id('squatad')}`), ad(U)));
+  });
+
   test('Sign in with Apple cannot claim a phone that already has an account', async () => {
     const U = id('applefirst'), phone = newPhone();
     await proved(U, phone);
