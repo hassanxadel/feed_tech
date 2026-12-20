@@ -23,7 +23,7 @@ when they differ: **a new, renamed or removed test is changed here too.**
 | Photos | 3 |  |  | 3 |
 | Admin dashboard | 14 |  |  | 14 |
 | Account activation | 5 | 5 |  | 10 |
-| Accounts: sign up, sign in, sign out |  | 14 | 4 | 18 |
+| Accounts: sign up, sign in, sign out |  | 20 | 4 | 24 |
 | Request form |  | 7 | 1 | 8 |
 | Ad form |  | 6 | 1 | 7 |
 | Ad card |  | 3 |  | 3 |
@@ -32,7 +32,7 @@ when they differ: **a new, renamed or removed test is changed here too.**
 | Today's prices |  | 2 |  | 2 |
 | Contact buttons |  | 7 |  | 7 |
 | Reports, payments and Excel | 15 | 6 |  | 21 |
-| **All** | **109** | **69** | **13** | **191** |
+| **All** | **109** | **75** | **13** | **197** |
 
 - **Unit** tests check one rule or calculation, without a screen.
 - **Widget** tests use one real screen with stand-ins for the server and the phone.
@@ -1691,6 +1691,60 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Test data:** A good corn row and a wheat row (not in the catalogue)
 - **Expected result:** The template is saved; row 2 is ready, row 3 says the product is unknown; only the good ad is published, with the seller's place
 - **Test:** `test/widget/reports_test.dart`, "TC-WIDGET-069 import ads: the template, each row checked with its errors, then the valid ones in one go"
+
+### TC-WIDGET-070: the Apple button: only with the flag, black, as tall as the main button, on both screens
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** The flag APPLE_SIGN_IN_ENABLED, codes sent by hand
+- **Steps:** Open the sign-in screen without and with the flag; tap the Apple button; open the new-account screen; show the button on a dark screen; switch to the backend's codes
+- **Test data:** None
+- **Expected result:** No button without the flag. With it: "أو", then a black "تسجيل الدخول باستخدام Apple" as tall as "دخول"; the tap starts the Apple sign-in; "المتابعة باستخدام Apple" on the new-account screen; white on a dark screen; no button with the backend's codes
+- **Test:** `test/widget/apple_sign_in_test.dart`, "TC-WIDGET-070 the Apple button: only with the flag, black, as tall as the main button, on both screens"
+
+### TC-WIDGET-071: an Apple account proves its phone first; the password is optional
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** Signed in with Apple, no proved phone
+- **Steps:** Tap back on the first screen; ask for a code; type it; tap "تخطي الآن". Again, this time with a password
+- **Test data:** 01012345678, code 482913, password feed1234
+- **Expected result:** "أكّد رقم موبايلك"; back signs out; skipping adds no password and opens the app; with a password the phone's login is added to the same account
+- **Test:** `test/widget/apple_sign_in_test.dart`, "TC-WIDGET-071 an Apple account proves its phone first; the password is optional"
+
+### TC-WIDGET-072: a phone that already has an account: Apple joins it, no second account
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** Signed in with Apple; the number already has an account
+- **Steps:** Ask for a code; type a wrong password, then the right one; tap "ادخل واربط Apple"
+- **Test data:** 01012345678, wrong123, then feed1234
+- **Expected result:** "الرقم ده عليه حساب بالفعل" with the number; no code is asked for; a wrong password says so; the right one links Apple to that account
+- **Test:** `test/widget/apple_sign_in_test.dart`, "TC-WIDGET-072 a phone that already has an account: Apple joins it, no second account"
+
+### TC-WIDGET-073: closed half-way, an Apple account opens at its phone step again
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** Signed in with Apple, no proved phone (the app was closed before the code)
+- **Steps:** Open the app
+- **Test data:** None
+- **Expected result:** "أكّد رقم موبايلك", nothing else
+- **Test:** `test/widget/apple_sign_in_test.dart`, "TC-WIDGET-073 closed half-way, an Apple account opens at its phone step again"
+
+### TC-WIDGET-074: the profile starts with the name Apple gave
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** Apple gave the name سارة أحمد
+- **Steps:** Open the profile step of sign-up
+- **Test data:** سارة أحمد
+- **Expected result:** The name field already says سارة أحمد
+- **Test:** `test/widget/apple_sign_in_test.dart`, "TC-WIDGET-074 the profile starts with the name Apple gave"
+
+### TC-WIDGET-075: طرق الدخول: add a password, link or unlink Apple, never the last way in
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** An account with Apple only
+- **Steps:** Add a password; unlink Apple; link it again
+- **Test data:** Password feed1234
+- **Expected result:** Apple cannot be removed while it is the only way in; the password is added; after unlinking Apple the password cannot be removed; Apple links again
+- **Test:** `test/widget/apple_sign_in_test.dart`, "TC-WIDGET-075 طرق الدخول: add a password, link or unlink Apple, never the last way in"
 
 ## Integration tests
 

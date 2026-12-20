@@ -130,6 +130,11 @@ node admins.mjs user-password --phone 01XXXXXXXXX
 (service-account key as at the top of `tool/admins.mjs`). Send the temporary password to that number only. The business
 signs in and changes it under الإعدادات ← كلمة السر.
 
+## Sign in with Apple
+
+An Apple account proves its phone with the same codes, so its requests appear on "طلبات التفعيل" like any sign-up.
+Send them the same way. Apple sign-in is offered only while codes are sent by hand. See docs/APPLE_SIGN_IN.md.
+
 ## Switching to the WhatsApp Cloud API later
 
 1. Finish PRODUCTION.md §9 (backend, Meta templates, test numbers).
