@@ -284,13 +284,35 @@ String newOtpCode() {
 String otpMessage(String code) =>
     'كود تفعيل حسابك في فيد تك هو: $code. صالح لمدة ${otpValidity.inMinutes} دقيقة. متشاركهوش مع أي حد.';
 
-/// The request's code: the one already made while it is still good and unused, otherwise a new one, in one
-/// transaction (two staff members, or the Apps Script, never make two). A new code starts the tries again.
-Future<String> codeFor(OtpReq r) => db.runTransaction((t) async {
+/// The WhatsApp link with the message: https://wa.me/20xxxxxxxxxx?text=… (digits only: 20, no +, no leading 0).
+/// wa.me, not whatsapp://, so Android offers WhatsApp or WhatsApp Business, and a laptop opens WhatsApp Web.
+Uri otpWhatsApp(OtpReq r, String code) => whatsappWebUri(intlDigits(r.phone)!, otpMessage(code));
+
+/// Still to be sent: waiting, or (with [renew], once its page saw it waiting) its code ran out there today.
+bool otpLive(OtpReq r, {required bool renew}) =>
+    r.open ||
+    (renew &&
+        const ['pending', 'emailed', 'coded', 'sent'].contains(r.status) &&
+        (r.createdAt == null || DateTime.now().difference(r.createdAt!) < const Duration(days: 1)));
+
+/// The request's page must get its code (codeFor) before any tap: it holds none, or one that ran out, or one a newer
+/// code replaced (another staff member, or the Apps Script). [held]: when the code the page holds ends.
+bool needsCode(OtpReq r, DateTime? held, {required bool renew}) =>
+    otpLive(r, renew: renew) &&
+    (held == null ||
+        !held.isAfter(DateTime.now()) ||
+        r.expiresAt == null ||
+        r.expiresAt!.difference(held).abs() > const Duration(seconds: 1));
+
+/// The request's code and when it ends: the one already made while it is still good and unused, otherwise a new
+/// one, in one transaction (two staff members, or the Apps Script, never make two). A new code starts the tries again.
+Future<({String code, DateTime ends})> codeFor(OtpReq r) => db.runTransaction((t) async {
       final ref = db.doc('otpSecrets/${r.id}');
       final s = (await t.get(ref)).data();
       final ends = timeOrNull(s?['expiresAt']);
-      if (s != null && s['used'] != true && ends != null && ends.isAfter(DateTime.now())) return s['code'] as String;
+      if (s != null && s['used'] != true && ends != null && ends.isAfter(DateTime.now())) {
+        return (code: s['code'] as String, ends: ends);
+      }
       final code = newOtpCode();
       final until = Timestamp.fromDate(DateTime.now().add(otpValidity));
       t.set(ref, {
@@ -304,7 +326,7 @@ Future<String> codeFor(OtpReq r) => db.runTransaction((t) async {
       });
       t.delete(db.doc('otpAttempts/${r.id}'));
       t.update(db.doc('otpRequests/${r.id}'), {'status': 'coded', 'expiresAt': until, 'codeAt': FieldValue.serverTimestamp()});
-      return code;
+      return (code: code, ends: until.toDate());
     });
 
 /// "اتبعت": the code went out on WhatsApp; the business sees it in the app at once.

@@ -191,7 +191,7 @@ class EmulatorBackend extends FirebaseAuthRepository {
       emu.setPassword((await emu.uidOf(loginName(otpToken.split(':').last)))!, password);
 }
 
-/// Staff on the dashboard (lib/admin/pages/otp_requests.dart, "ولّد الكود وافتح واتساب"): the code for the newest
+/// Staff on the dashboard (lib/admin/pages/otp_requests.dart, "افتح واتساب بالكود"): the code for the newest
 /// request of [e164], here always [emuCode], then "اتبعت". Written as staff write it; the rules tests cover staff.
 Future<void> staffSendsCode(String e164) async {
   final asked = await emu.where('otpRequests', 'phone', e164);

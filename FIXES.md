@@ -217,3 +217,15 @@ which `stats.dart` re-exports, so the dashboard and the app write the same CSV.
 - **The dashboard's lists now export real .xlsx** for a chosen period (users, subscribers, verification requests and,
   on the overview, orders). The overview's own report stays CSV.
 
+## The dashboard's "ولّد الكود وافتح واتساب" did nothing on phones and iPads
+
+- **What happened:** on Android and iPad (in the browser and installed to the home screen) the button only showed
+  "فُتح واتساب بالرسالة" and marked the request sent; WhatsApp never opened.
+- **Why:** the button first waited for Firestore (making or reading the code), then called `window.open`. Phones and
+  installed web apps open another app only from inside the tap; after the wait it was blocked without an error, and
+  `window.open` with `noopener` returns nothing either way, so the page could not tell. A laptop's Chrome still
+  allows it for a few seconds, which is why it worked there. The list's copy and WhatsApp icons had the same wait.
+- **Fix:** the request's page gets the code as soon as it opens (one transaction, so never two codes) and again if
+  it runs out while open; the button is url_launcher's `Link` (a real `<a href>`), enabled only once the code is
+  saved. "اتبعت" is saved only when the page went out of view; otherwise the page says to use "فتح واتساب يدوياً".
+  The rows now open the page. `lib/admin/pages/otp_requests.dart`, `lib/admin/data.dart`, `lib/admin/alerts.dart`.

@@ -42,6 +42,27 @@ Stream<String> requestsFromNotifications() {
   return out.stream;
 }
 
+/// Whether this page goes out of view within [wait]: the only sign a browser gives that a link to another app
+/// (WhatsApp) really opened. A blocked or failed open leaves the page in view.
+Future<bool> pageHiddenWithin(Duration wait) => _visibility(hidden: true, wait: wait);
+
+/// When this page is in view again (back from WhatsApp).
+Future<void> pageShown() => _visibility(hidden: false, wait: const Duration(days: 1));
+
+Future<bool> _visibility({required bool hidden, required Duration wait}) {
+  if (web.document.hidden == hidden) return Future.value(true);
+  final done = Completer<bool>();
+  final listener = ((web.Event _) {
+    if (web.document.hidden == hidden && !done.isCompleted) done.complete(true);
+  }).toJS;
+  web.document.addEventListener('visibilitychange', listener);
+  final timer = Timer(wait, () => done.isCompleted ? null : done.complete(false));
+  return done.future.whenComplete(() {
+    timer.cancel();
+    web.document.removeEventListener('visibilitychange', listener);
+  });
+}
+
 web.AudioContext? _audio;
 
 /// Two short rising tones. Browsers play sound only after the first click on the page.

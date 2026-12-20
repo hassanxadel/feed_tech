@@ -18,9 +18,11 @@ The switch is `OTP_PROVIDER` (lib/core/env/app_env.dart): `manual` (the default)
    - the dashboard, page **طلبات التفعيل** (below), or
    - the Apps Script (`tool/apps-script/otp-mailer.gs`) every minute: the code, the status `emailed`, one push to
      every staff phone and one email (backup), for each new request.
-3. **Sending it.** Staff tap **ولّد الكود وافتح واتساب**: WhatsApp opens to that number with the message ready,
+3. **Sending it.** The request's page gets the code as soon as it opens (and a new one if it runs out while open).
+   Staff tap **افتح واتساب بالكود**: WhatsApp opens to that number with the message ready,
    "كود تفعيل حسابك في فيد تك هو: 123456. صالح لمدة 30 دقيقة. متشاركهوش مع أي حد.", and the request becomes
-   **اتبعت** (the app shows "أرسلنا لك الكود على واتساب" at once).
+   **اتبعت** once the dashboard went out of view, which shows WhatsApp really opened (the app then shows "أرسلنا لك
+   الكود على واتساب").
 4. **The code in the app.** Each try is saved and counted (`otpAttempts/{id}`). The rules accept it only if it
    matches, is not expired, belongs to the same account and is one of the first 5 tries. Then, in one write:
    `phoneVerifications/{uid}` `{phone, requestId, verifiedAt}`, the request `verified` and the code used up.
@@ -46,9 +48,10 @@ The owner then waits until tomorrow; staff see it in the history.
 
 - **بانتظار الكود**: open requests, newest first, live. The menu shows how many wait. Each new one plays a sound,
   shows a message with **افتح**, and, when the tab is not in view, a system notification.
-- On each row: **ولّد الكود**, **انسخ الرسالة**, **افتح واتساب** (also marks it sent), **اتبعت**.
-- A request's page (also where a phone notification leads): the number, the time, the status and the code's time
-  left, one big button **ولّد الكود وافتح واتساب**, and **انسخ الكود**, **انسخ الرسالة**.
+- On each row: **أرسل الكود** (opens its page) and **اتبعت**.
+- A request's page (also where a phone notification leads): the number, the time, the status, the code and its time
+  left, one big button **افتح واتساب بالكود** (a real link, so phones open WhatsApp from the tap itself), then
+  **انسخ الرسالة**, **انسخ الرقم**, **انسخ الكود**, **اتبعت**, and **فتح واتساب يدوياً** if a phone still refuses.
 - **السجل**: verified, replaced and ended requests.
 - **تنظيف**: deletes ended requests older than a day, with their codes and tries. Accounts are not touched.
 

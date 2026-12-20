@@ -21,6 +21,3 @@ String csvName(String what) {
   final d = DateTime.now();
   return 'feedtech-$what-${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}.csv';
 }
-
-/// Opens [url] in a new tab, without giving that page a handle on the dashboard.
-void openTab(String url) => web.window.open(url, '_blank', 'noopener,noreferrer');

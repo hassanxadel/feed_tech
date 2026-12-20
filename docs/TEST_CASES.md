@@ -21,7 +21,7 @@ when they differ: **a new, renamed or removed test is changed here too.**
 | Hidden prices | 1 |  | 1 | 2 |
 | Notifications | 5 |  | 1 | 6 |
 | Photos | 3 |  |  | 3 |
-| Admin dashboard | 11 |  |  | 11 |
+| Admin dashboard | 14 |  |  | 14 |
 | Account activation | 5 | 5 |  | 10 |
 | Accounts: sign up, sign in, sign out |  | 14 | 4 | 18 |
 | Request form |  | 7 | 1 | 8 |
@@ -32,7 +32,7 @@ when they differ: **a new, renamed or removed test is changed here too.**
 | Today's prices |  | 2 |  | 2 |
 | Contact buttons |  | 7 |  | 7 |
 | Reports, payments and Excel | 15 | 6 |  | 21 |
-| **All** | **106** | **69** | **13** | **188** |
+| **All** | **109** | **69** | **13** | **191** |
 
 - **Unit** tests check one rule or calculation, without a screen.
 - **Widget** tests use one real screen with stand-ins for the server and the phone.
@@ -1029,6 +1029,33 @@ No preparation is needed for the unit tests.
 - **Expected result:** The logo is the green square with seven grains; the file is FeedTech_طلبية_O1.pdf; both are real PDF files
 - **Test:** `test/unit/order_pdf_test.dart`, "TC-UNIT-106 the order PDF: the app logo as vectors, and an A4 document from either side"
 
+### TC-UNIT-107: the WhatsApp link: wa.me, the number as 20 and digits only, the message with the code
+
+- **Type / feature:** Unit / Admin dashboard
+- **Preconditions:** None
+- **Steps:** Make the link of a sign-up request's "افتح واتساب بالكود"
+- **Test data:** The number +201012345678, the code 482913
+- **Expected result:** https://wa.me/201012345678 (no +, no leading 0, no spaces); the text is the code message, encoded
+- **Test:** `test/unit/otp_whatsapp_test.dart`, "TC-UNIT-107 the WhatsApp link: wa.me, the number as 20 and digits only, the message with the code"
+
+### TC-UNIT-108: the page gets the code before any tap: none held, run out, or replaced by a newer one
+
+- **Type / feature:** Unit / Admin dashboard
+- **Preconditions:** None
+- **Steps:** Ask whether the request's page must get (make or read) the code
+- **Test data:** A new request; one the Apps Script coded; a code held and current; a newer one from another staff member; sent, verified and replaced requests; a code that ran out before the page opened
+- **Expected result:** Yes for a new request, a coded one not yet read and a newer code; no for a current, sent, ended or run-out one
+- **Test:** `test/unit/otp_whatsapp_test.dart`, "TC-UNIT-108 the page gets the code before any tap: none held, run out, or replaced by a newer one"
+
+### TC-UNIT-109: a code that runs out while its page is open is made again, but not for a request a day old
+
+- **Type / feature:** Unit / Admin dashboard
+- **Preconditions:** The request's page saw the request open
+- **Steps:** Let the code run out while the page is open
+- **Test data:** Coded and sent requests a few minutes old; one two days old; a verified one
+- **Expected result:** A new code for the recent ones; none for the old or verified one
+- **Test:** `test/unit/otp_whatsapp_test.dart`, "TC-UNIT-109 a code that runs out while its page is open is made again, but not for a request a day old"
+
 ## Widget tests
 
 Before each widget test the saved drafts are empty and the server is a stand-in that records what it is asked to save.
@@ -1673,7 +1700,7 @@ Before each integration test nobody is signed in and the app has no drafts; the 
 
 - **Type / feature:** Integration / Accounts: sign up, sign in, sign out
 - **Preconditions:** Signed out; the phone number has no account. Codes are sent by hand (docs/MANUAL_OTP.md); staff's
-  part ("ولّد الكود وافتح واتساب", then "اتبعت") is played by `staffSendsCode` (integration_test/support/harness.dart),
+  part ("افتح واتساب بالكود", then "اتبعت") is played by `staffSendsCode` (integration_test/support/harness.dart),
   which writes the code 123456 as the dashboard does
 - **Steps:**
   1. Open the app and tap "أنشئ حساباً جديداً"

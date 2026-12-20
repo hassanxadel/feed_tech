@@ -1,7 +1,11 @@
 // طلبات التفعيل: sign-up codes sent by hand (docs/MANUAL_OTP.md). Every request from the app waits here, newest
 // first, live. Staff make its code, send it on WhatsApp from FeedTech's WhatsApp Business, and mark it sent, which
-// the person sees in the app at once. The request page (also where a phone notification leads) does all three
-// with one button. Codes are made here or by the Apps Script (tools/apps-script/otp-mailer.gs), never in the app.
+// the person sees in the app at once. The request page (also where a phone notification leads) gets the code as
+// soon as it opens, so one tap on its button opens WhatsApp. Codes are made here or by the Apps Script
+// (tool/apps-script/otp-mailer.gs), never in the app.
+//
+// Why the button is a real link (url_launcher's Link, an <a href> on the web): phones and installed web apps open
+// another app only from inside the tap itself. Opening it after waiting for Firestore is blocked without a word.
 
 import 'dart:async';
 
@@ -9,10 +13,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_symbols_icons/symbols.dart';
+import 'package:url_launcher/link.dart';
 
 import 'package:feedtech/admin/alerts.dart';
 import 'package:feedtech/admin/data.dart';
-import 'package:feedtech/admin/download.dart';
 import 'package:feedtech/admin/ui.dart';
 import 'package:feedtech/core/utils/phone.dart';
 
@@ -26,18 +30,6 @@ Widget otpTag(OtpReq r) {
     _ => Tag.grey(name),
   };
 }
-
-/// The code (made now, or the one still good), then WhatsApp with the message, then "اتبعت".
-Future<void> sendOnWhatsApp(BuildContext context, OtpReq r) => act(context, () async {
-      final code = await codeFor(r);
-      openTab(whatsappWebUri(intlDigits(r.phone)!, otpMessage(code)).toString());
-      await markOtpSent(r.id);
-    }, done: 'فُتح واتساب بالرسالة، وتم تعليم الطلب "اتبعت"');
-
-Future<void> _copy(BuildContext context, OtpReq r, {required bool message}) => act(context, () async {
-      final code = await codeFor(r);
-      await Clipboard.setData(ClipboardData(text: message ? otpMessage(code) : code));
-    }, done: message ? 'نُسخت الرسالة' : 'نُسخ الكود');
 
 class OtpRequestsPage extends StatefulWidget {
   const OtpRequestsPage({super.key});
@@ -111,10 +103,12 @@ class _OtpRequestsPageState extends State<OtpRequestsPage> {
 class _Row extends StatelessWidget {
   const _Row(this.r);
   final OtpReq r;
+  void _open(BuildContext context) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => OtpRequestPage(id: r.id)));
   @override
   Widget build(BuildContext context) => InkWell(
         key: ValueKey('otp-${r.id}'),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => OtpRequestPage(id: r.id))),
+        onTap: () => _open(context),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Wrap(
@@ -129,18 +123,11 @@ class _Row extends StatelessWidget {
               SizedBox(width: 170, child: Text('${dmyHm(r.createdAt)}\n${sinceText(r.createdAt)}', style: tt(context).bodySmall)),
               otpTag(r),
               if (r.open) ...[
-                IconButton(
-                    tooltip: 'ولّد الكود',
-                    onPressed: () => act(context, () async => await codeFor(r), done: 'الكود جاهز'),
-                    icon: const Icon(Symbols.pin_rounded)),
-                IconButton(
-                    tooltip: 'انسخ الرسالة',
-                    onPressed: () => _copy(context, r, message: true),
-                    icon: const Icon(Symbols.content_copy_rounded)),
-                IconButton(
-                    tooltip: 'افتح واتساب',
-                    onPressed: () => sendOnWhatsApp(context, r),
-                    icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 20, color: C.green)),
+                // Sending is on the request's page, where the code is ready before the tap (see the top of the file).
+                TextButton.icon(
+                    onPressed: () => _open(context),
+                    icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 18, color: C.green),
+                    label: const Text('أرسل الكود')),
                 IconButton(
                     tooltip: 'اتبعت',
                     onPressed: r.status == 'sent'
@@ -154,7 +141,9 @@ class _Row extends StatelessWidget {
       );
 }
 
-/// One request: phone, time, status and the code's time left, and one big button.
+/// One request: the number, its code (got as soon as the page opens, and again if it runs out while the page is
+/// open), and one big button that opens WhatsApp with the message from inside the tap. If a phone still refuses:
+/// copying, and the same link as plain text.
 class OtpRequestPage extends StatefulWidget {
   const OtpRequestPage({super.key, required this.id});
   final String id;
@@ -163,95 +152,212 @@ class OtpRequestPage extends StatefulWidget {
 }
 
 class _OtpRequestPageState extends State<OtpRequestPage> {
-  late final _request = watchOtpRequest(widget.id);
+  late final StreamSubscription<OtpReq?> _sub;
   late final Timer _tick;
+  OtpReq? _r;
+  bool _loaded = false, _failed = false;
+  bool _sawOpen = false; // seen waiting here: a code that runs out while the page is open is made again
+  ({String code, DateTime ends})? _code;
+  bool _making = false;
+  DateTime? _retryAt; // after a failed try to get the code
+  int _taps = 0; // the messages belong to the latest tap only
 
   @override
   void initState() {
     super.initState();
-    _tick = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {})); // the countdown
+    _sub = watchOtpRequest(widget.id).listen((r) {
+      _r = r;
+      _loaded = true;
+      if (r != null && r.open) _sawOpen = true;
+      _getCode();
+      if (mounted) setState(() {});
+    }, onError: (Object e) {
+      debugPrint('otp request: $e');
+      if (mounted) setState(() => _failed = true);
+    });
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      _getCode(); // one that just ran out
+      setState(() {}); // the countdown
+    });
   }
 
   @override
   void dispose() {
     _tick.cancel();
+    _sub.cancel();
     super.dispose();
+  }
+
+  /// The code before any tap: the one still good, or a new one (codeFor: one transaction, never two codes).
+  void _getCode() {
+    final r = _r;
+    if (r == null || _making || !needsCode(r, _code?.ends, renew: _sawOpen)) return;
+    if (_retryAt != null && DateTime.now().isBefore(_retryAt!)) return;
+    _making = true;
+    codeFor(r).then<void>((c) {
+      _code = c;
+      _retryAt = null;
+    }, onError: (Object e) {
+      debugPrint('otp code: $e');
+      _retryAt = DateTime.now().add(const Duration(seconds: 10));
+    }).whenComplete(() {
+      _making = false;
+      if (mounted) setState(() {});
+    });
+  }
+
+  bool get _live => _r != null && otpLive(_r!, renew: _sawOpen);
+
+  /// The code held, when it is the request's current one: only then may the button open WhatsApp.
+  String? get _ready => _live && _code != null && !needsCode(_r!, _code!.ends, renew: _sawOpen) ? _code!.code : null;
+
+  /// Copies at once, inside the tap (phones allow the clipboard only there).
+  void _copy(String text, String done) => act(context, () => Clipboard.setData(ClipboardData(text: text)), done: done);
+
+  /// After a tap on the link: only the page going out of view shows that WhatsApp opened. Then, and never before,
+  /// the request becomes "اتبعت". If it stays in view, the way to do it by hand.
+  void _afterOpen(OtpReq r) {
+    final tap = ++_taps;
+    toast(context, 'جاري فتح واتساب…');
+    final hint = Timer(const Duration(seconds: 4), () {
+      if (mounted && tap == _taps) toast(context, 'لو واتساب ما اتفتحش، دوس فتح واتساب يدوياً', error: true);
+    });
+    pageHiddenWithin(const Duration(minutes: 2)).then((opened) async {
+      if (!opened) return;
+      hint.cancel();
+      final saved = markOtpSent(r.id).then((_) => true, onError: (Object e) {
+        debugPrint('otp sent: $e');
+        return false;
+      });
+      await pageShown();
+      final ok = await saved;
+      if (mounted && tap == _taps) {
+        toast(context, ok ? 'فُتح واتساب، وتم تعليم الطلب "اتبعت"' : 'فُتح واتساب، لكن لم يُحفظ "اتبعت". دوس اتبعت بعد الإرسال.',
+            error: !ok);
+      }
+    });
   }
 
   String _left(OtpReq r) {
     final end = r.expiresAt;
     if (end == null) return 'لم يُصنع الكود بعد';
     final left = end.difference(DateTime.now());
-    if (left <= Duration.zero) return 'انتهت صلاحية الكود';
+    if (left <= Duration.zero) return 'انتهت صلاحية الكود: نجهّز كوداً جديداً';
     return 'ينتهي الكود بعد ${left.inMinutes}:${(left.inSeconds % 60).toString().padLeft(2, '0')}';
   }
 
   @override
-  Widget build(BuildContext context) => StreamBuilder<OtpReq?>(
-        stream: _request,
-        builder: (context, s) {
-          final r = s.data;
-          return AdminPage(
-            title: 'طلب تفعيل',
-            children: [
-              if (s.hasError)
-                const Box(child: ErrorBox())
-              else if (!s.hasData && s.connectionState != ConnectionState.active)
-                const Box(child: LoadingBox())
-              else if (r == null)
-                const Box(child: EmptyBox(icon: Symbols.search_off_rounded, title: 'هذا الطلب لم يعد موجوداً'))
-              else
-                Box(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Text(localPhone(r.phone),
-                        key: const Key('otp-phone'),
-                        textAlign: TextAlign.center,
-                        textDirection: TextDirection.ltr,
-                        style: tt(context).headlineMedium),
-                    const SizedBox(height: 4),
-                    Text('${dmyHm(r.createdAt)} · ${sinceText(r.createdAt)}',
-                        textAlign: TextAlign.center, style: tt(context).bodySmall),
-                    const SizedBox(height: 10),
-                    Center(child: otpTag(r)),
-                    const SizedBox(height: 6),
-                    Text(r.open ? _left(r) : _closed(r),
-                        key: const Key('otp-left'), textAlign: TextAlign.center, style: tt(context).titleSmall),
-                    const SizedBox(height: 20),
-                    SizedBox(
-                      height: 60,
-                      child: FilledButton.icon(
-                        key: const Key('otp-send'),
-                        onPressed: r.open ? () => sendOnWhatsApp(context, r) : null,
-                        icon: const FaIcon(FontAwesomeIcons.whatsapp, color: Colors.white),
-                        label: Text('ولّد الكود وافتح واتساب', style: tt(context).titleMedium?.copyWith(color: Colors.white)),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
-                      OutlinedButton.icon(
-                          onPressed: r.open ? () => _copy(context, r, message: false) : null,
-                          icon: const Icon(Symbols.pin_rounded),
-                          label: const Text('انسخ الكود')),
-                      OutlinedButton.icon(
-                          onPressed: r.open ? () => _copy(context, r, message: true) : null,
-                          icon: const Icon(Symbols.content_copy_rounded),
-                          label: const Text('انسخ الرسالة')),
-                      TextButton.icon(
-                          onPressed: r.open && r.status != 'sent'
-                              ? () => act(context, () => markOtpSent(r.id), done: 'تم تعليم الطلب "اتبعت"')
-                              : null,
-                          icon: const Icon(Symbols.done_all_rounded),
-                          label: const Text('اتبعت')),
-                    ]),
-                    const SizedBox(height: 14),
-                    Text('أرسل الرسالة من واتساب بيزنس على رقم فيد تك فقط، ولهذا الرقم فقط.',
-                        textAlign: TextAlign.center, style: tt(context).bodySmall),
-                  ]),
-                ),
-            ],
-          );
-        },
-      );
+  Widget build(BuildContext context) {
+    final r = _r;
+    return AdminPage(
+      title: 'طلب تفعيل',
+      children: [
+        if (_failed)
+          const Box(child: ErrorBox())
+        else if (!_loaded)
+          const Box(child: LoadingBox())
+        else if (r == null)
+          const Box(child: EmptyBox(icon: Symbols.search_off_rounded, title: 'هذا الطلب لم يعد موجوداً'))
+        else
+          Box(child: _details(context, r)),
+      ],
+    );
+  }
+
+  Widget _details(BuildContext context, OtpReq r) {
+    final code = _ready;
+    final link = code == null ? null : otpWhatsApp(r, code);
+    Widget linkButton(Widget Function(VoidCallback? onPressed) button) => Link(
+          uri: link,
+          target: LinkTarget.blank,
+          builder: (context, follow) => button(follow == null
+              ? null
+              : () {
+                  follow(); // the browser follows the <a> in this same tap
+                  _afterOpen(r);
+                }),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(localPhone(r.phone),
+          key: const Key('otp-phone'),
+          textAlign: TextAlign.center,
+          textDirection: TextDirection.ltr,
+          style: tt(context).headlineMedium),
+      const SizedBox(height: 4),
+      Text('${dmyHm(r.createdAt)} · ${sinceText(r.createdAt)}', textAlign: TextAlign.center, style: tt(context).bodySmall),
+      const SizedBox(height: 10),
+      Center(child: otpTag(r)),
+      const SizedBox(height: 6),
+      Text(_live ? _left(r) : _closed(r),
+          key: const Key('otp-left'), textAlign: TextAlign.center, style: tt(context).titleSmall),
+      if (_live) ...[
+        const SizedBox(height: 16),
+        Text(
+          code != null
+              ? '${code.substring(0, 3)} ${code.substring(3)}'
+              : (_retryAt != null ? 'تعذّر تجهيز الكود. نحاول مرة أخرى بعد ثوانٍ…' : 'جاري تجهيز الكود…'),
+          key: const Key('otp-code'),
+          textAlign: TextAlign.center,
+          textDirection: TextDirection.ltr,
+          style: code != null
+              ? tt(context).displaySmall?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 4)
+              : tt(context).bodyMedium?.copyWith(color: _retryAt != null ? C.red : C.muted),
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          height: 60,
+          child: linkButton(
+            (onPressed) => FilledButton.icon(
+              key: const Key('otp-send'),
+              onPressed: onPressed,
+              icon: const FaIcon(FontAwesomeIcons.whatsapp, color: Colors.white),
+              label: Text('افتح واتساب بالكود', style: tt(context).titleMedium?.copyWith(color: Colors.white)),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
+          OutlinedButton.icon(
+              onPressed: code == null ? null : () => _copy(otpMessage(code), 'نُسخت الرسالة'),
+              icon: const Icon(Symbols.content_copy_rounded),
+              label: const Text('انسخ الرسالة')),
+          OutlinedButton.icon(
+              onPressed: () => _copy(r.phone, 'نُسخ الرقم'),
+              icon: const Icon(Symbols.call_rounded),
+              label: const Text('انسخ الرقم')),
+          OutlinedButton.icon(
+              onPressed: code == null ? null : () => _copy(code, 'نُسخ الكود'),
+              icon: const Icon(Symbols.pin_rounded),
+              label: const Text('انسخ الكود')),
+          TextButton.icon(
+              onPressed: r.status != 'sent'
+                  ? () => act(context, () => markOtpSent(r.id), done: 'تم تعليم الطلب "اتبعت"')
+                  : null,
+              icon: const Icon(Symbols.done_all_rounded),
+              label: const Text('اتبعت')),
+        ]),
+        const SizedBox(height: 10),
+        // The same link as a plain one, if a phone still refuses the button.
+        Center(
+          child: linkButton(
+            (onPressed) => TextButton(
+              key: const Key('otp-manual'),
+              onPressed: onPressed,
+              child: const Text('فتح واتساب يدوياً', style: TextStyle(decoration: TextDecoration.underline)),
+            ),
+          ),
+        ),
+        Text('wa.me/${intlDigits(r.phone)}?text=…',
+            key: const Key('otp-link'),
+            textAlign: TextAlign.center,
+            textDirection: TextDirection.ltr,
+            style: tt(context).bodySmall?.copyWith(color: C.muted)),
+      ],
+      const SizedBox(height: 14),
+      Text('أرسل الرسالة من واتساب بيزنس على رقم فيد تك فقط، ولهذا الرقم فقط.',
+          textAlign: TextAlign.center, style: tt(context).bodySmall),
+    ]);
+  }
 
   String _closed(OtpReq r) => switch (r.shown) {
         'verified' => 'أكمل صاحب الرقم التفعيل',
