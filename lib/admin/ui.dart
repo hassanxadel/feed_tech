@@ -220,15 +220,21 @@ class Box extends StatelessWidget {
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
           if (title != null || actions.isNotEmpty) ...[
-            Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  if (title != null) Text(title!, style: tt(context).titleMedium),
-                  if (subtitle != null) Text(subtitle!, style: tt(context).bodySmall),
-                ]),
-              ),
-              ...actions,
-            ]),
+            LayoutBuilder(builder: (context, box) {
+              final heading = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (title != null) Text(title!, style: tt(context).titleMedium),
+                if (subtitle != null) Text(subtitle!, style: tt(context).bodySmall),
+              ]);
+              // On a phone the buttons go under the title: beside it they squeezed it to one word a line.
+              if (box.maxWidth < 520 && actions.isNotEmpty) {
+                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  heading,
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 8, runSpacing: 8, children: actions),
+                ]);
+              }
+              return Row(children: [Expanded(child: heading), ...actions]);
+            }),
             const SizedBox(height: 14),
           ],
           child,

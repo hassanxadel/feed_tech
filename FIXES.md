@@ -229,3 +229,11 @@ which `stats.dart` re-exports, so the dashboard and the app write the same CSV.
   it runs out while open; the button is url_launcher's `Link` (a real `<a href>`), enabled only once the code is
   saved. "اتبعت" is saved only when the page went out of view; otherwise the page says to use "فتح واتساب يدوياً".
   The rows now open the page. `lib/admin/pages/otp_requests.dart`, `lib/admin/data.dart`, `lib/admin/alerts.dart`.
+
+## On a phone, dashboard cards with a button squeezed their title to one word a line
+
+- **What happened:** on the sign-up codes page on a phone, the notifications card showed its title and instructions
+  as a narrow column, one word a line, beside the "فعّل الإشعارات على الموبايل" button.
+- **Why:** the shared card (`Box`) always put its buttons in the same row as the title, and the title only got the
+  width the buttons left. On a laptop that is most of the row; on a phone a wide button leaves a few letters.
+- **Fix:** below 520 px the buttons go under the title (and wrap if there are several). `lib/admin/ui.dart`.
