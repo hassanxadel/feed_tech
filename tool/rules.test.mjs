@@ -1128,6 +1128,57 @@ describe('manual WhatsApp codes: asked anonymously, made by staff, checked by th
       statusUpdatedAt: serverTimestamp() }));
   });
 
+  // Sign in with Apple (docs/APPLE_SIGN_IN.md): its e-mail is Apple's (often a relay), so the account's phone is the
+  // one it proves with a code under its own uid. Until then it reaches nothing of the marketplace.
+  const apple = (uid, email = `${uid}@privaterelay.appleid.com`) =>
+    env.authenticatedContext(uid, { firebase: { sign_in_provider: 'apple.com' }, email }).firestore();
+  const activate = (uid) => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), `accounts/${uid}`),
+    { accountStatus: 'active', activatedAt: serverTimestamp(), statusUpdatedAt: serverTimestamp(), createdAt: serverTimestamp() }));
+
+  test('Sign in with Apple without a phone: no profile, account, phone, papers or market, even if staff activate it', async () => {
+    const U = id('applenophone'), phone = newPhone(), db = apple(U);
+    await assertFails(signUp(db, U, phone));
+    await assertFails(setDoc(doc(db, `users/${U}`), profile));
+    await assertFails(setDoc(doc(db, `users/${U}/private/contact`), { phone }));
+    await assertFails(setDoc(doc(db, `accounts/${U}`), { accountStatus: 'pending', createdAt: serverTimestamp(),
+      statusUpdatedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(db, `phoneIndex/${phone}`), { uid: U, at: serverTimestamp() }));
+    await assertFails(sendPapers(db, U));
+    await activate(U);
+    await assertFails(getDoc(doc(db, `users/${U1}`))); // the market's profiles: members only
+    await assertFails(setDoc(doc(db, `ads/${id('applead')}`), ad(U)));
+    await assertFails(setDoc(doc(db, `requests/${id('applereq')}`), buyRequest(U)));
+  });
+
+  test('Sign in with Apple proves its phone like any sign-up, then signs up with that phone only', async () => {
+    const U = id('applephone'), phone = newPhone(), db = apple(U);
+    const rid = await ask(db, U, phone);
+    await makeCode(rid, phone);
+    await attempt(db, U, rid, '482913');
+    await assertSucceeds(claim(db, U, rid, phone));
+    const other = newPhone();
+    await assertFails(signUp(db, U, other)); // proved one phone, claims another
+    await assertSucceeds(signUp(db, U, phone));
+    await assertSucceeds(updateDoc(doc(db, `users/${U}`), { about: 'مصنع' }));
+    await activate(U);
+    await assertSucceeds(getDoc(doc(db, `users/${U1}`)));
+    // With the optional password added, the same account signs in with its phone too: the login name agrees.
+    await assertSucceeds(updateDoc(doc(linked(U, phone), `users/${U}`), { about: 'مصنع أعلاف' }));
+    await assertSucceeds(updateDoc(doc(apple(U, `${phone.slice(1)}@phone.feedtech.invalid`), `users/${U}`), { about: 'x' }));
+  });
+
+  test('Sign in with Apple cannot claim a phone that already has an account', async () => {
+    const U = id('applefirst'), phone = newPhone();
+    await proved(U, phone);
+    await signUp(linked(U, phone), U, phone);
+    const V = id('applesecond'), b = apple(V);
+    await assertSucceeds(getDoc(doc(b, `phoneIndex/${phone}`))); // the app says so and offers to link Apple instead
+    await assertFails(ask(b, V, phone));
+    await assertFails(setDoc(doc(b, `phoneVerifications/${V}`), { phone, requestId: 'x', verifiedAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(b, `phoneIndex/${phone}`), { uid: V, at: serverTimestamp() }));
+    await assertFails(signUp(b, V, phone));
+  });
+
   test('staff devices for the push: each staff member their own, read by nobody else', async () => {
     const dev = (db, uid) => setDoc(doc(db, `adminDevices/${uid}/tokens/${TOKEN}`), { token: TOKEN, agent: 'Android Chrome',
       at: serverTimestamp() });

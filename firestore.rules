@@ -1,7 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Phone + password accounts and staff e-mail accounts (anonymous sign-ins, if ever enabled, see nothing).
+    // Phone + password accounts, Sign in with Apple accounts and staff e-mail accounts (anonymous sign-ins see nothing).
     function signedIn() {
       return request.auth != null && request.auth.token.firebase.sign_in_provider != 'anonymous';
     }
@@ -48,10 +48,15 @@ service cloud.firestore {
     }
     function updateKeys(all) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(all); }
     // The signed-in phone (+20…), from the hidden login name 20…@phone.feedtech.invalid (no other e-mail counts).
-    function isMyPhone(phone) {
-      return request.auth.token.email.matches('[0-9]+@phone[.]feedtech[.]invalid')
-        && phone == '+' + request.auth.token.email.split('@')[0];
+    // A Sign in with Apple account without a password has no login name (its e-mail is Apple's): its phone is the one
+    // it proved with a code, phoneVerifications/{uid} (docs/APPLE_SIGN_IN.md). Before that it has none.
+    function hasLoginName() { return request.auth.token.get('email', '').matches('[0-9]+@phone[.]feedtech[.]invalid'); }
+    function appleOnly() { return request.auth.token.firebase.sign_in_provider == 'apple.com' && !hasLoginName(); }
+    function myPhone() {
+      return hasLoginName() ? '+' + request.auth.token.email.split('@')[0]
+        : get(/databases/$(database)/documents/phoneVerifications/$(request.auth.uid)).data.phone;
     }
+    function isMyPhone(phone) { return (hasLoginName() || appleOnly()) && phone == myPhone(); }
     // The number in my contact record: my sign-in phone, the only one the rules let me store there.
     function isMyContact(phone) {
       return phone == get(/databases/$(database)/documents/users/$(me())/private/contact).data.phone;
@@ -81,7 +86,11 @@ service cloud.firestore {
     function memberOk(a) {
       return a.accountStatus == 'active' && (a.get('expiresAt', null) == null || a.expiresAt > request.time);
     }
-    function member() { return signedIn() && memberOk(accountOf(request.auth.uid)); }
+    // An Apple sign-in also needs its proved phone, whatever staff set (phone sign-ins proved theirs to get one).
+    function member() {
+      return signedIn() && memberOk(accountOf(request.auth.uid))
+        && (request.auth.token.firebase.sign_in_provider != 'apple.com' || proved());
+    }
     // Marketplace data: active businesses and staff.
     function reader() { return member() || isAdmin(); }
     // Still signing up, with a proved phone: may write its own profile photos and papers, nothing else of the marketplace.
@@ -406,7 +415,7 @@ service cloud.firestore {
       // A new profile claims its phone in phoneIndex in the same batch: one account per phone.
       allow create: if signedIn() && me() == uid && proved() && createKeys(userKeys(), ['company', 'name'])
         && profileOk(request.resource.data)
-        && getAfter(/databases/$(database)/documents/phoneIndex/$('+' + request.auth.token.email.split('@')[0])).data.uid == me();
+        && getAfter(/databases/$(database)/documents/phoneIndex/$(myPhone())).data.uid == me();
       allow update: if (signedIn() && me() == uid && proved() && resource.data.get('suspended', false) != true
           && updateKeys(userKeys()) && profileOk(request.resource.data))
         // Verify, reject or remove the badge (owner or head manager), with the decision in moderation/{uid}.
