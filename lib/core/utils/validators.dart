@@ -4,6 +4,7 @@
 import 'package:feedtech/core/utils/arabic.dart';
 import 'package:feedtech/core/utils/dates.dart';
 import 'package:feedtech/core/utils/formatters.dart';
+import 'package:feedtech/core/utils/word_filter.dart';
 
 /// Limits used by the forms and by firestore.rules (keep both in step).
 abstract final class Limits {
@@ -32,6 +33,7 @@ abstract final class Validate {
     if (t.isEmpty) return required;
     if (t.length < min) return 'اكتب $min أحرف على الأقل';
     if (t.length > max) return 'النص طويل: الحد ${fmt(max)} حرفاً';
+    if (objectionable(t)) return 'احذف الألفاظ غير اللائقة: فيد تك لا ينشرها';
     return null;
   }
 

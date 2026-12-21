@@ -26,6 +26,8 @@ import 'package:feedtech/features/market/domain/market_rules.dart';
 import 'package:feedtech/features/market/presentation/market_screens.dart';
 import 'package:feedtech/features/market/presentation/my_ads_screens.dart';
 import 'package:feedtech/features/notifications/presentation/notifications_screen.dart';
+import 'package:feedtech/features/moderation/domain/moderation.dart';
+import 'package:feedtech/features/moderation/presentation/moderation_widgets.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/features/profile/presentation/profile_screens.dart';
 import 'package:feedtech/features/requests/domain/buy_request.dart';
@@ -326,14 +328,31 @@ class RequestScreen extends StatelessWidget {
   const RequestScreen({super.key, required this.id});
   final String id;
   @override
-  Widget build(BuildContext context) => LiveOne<BuyRequest>(deps.requests.watch(id), builder: (context, r) {
+  Widget build(BuildContext context) => LiveOne<BuyRequest>(deps.requests.watch(id), builder: (context, r) => BlockAware(builder: (context) {
         final mine = r.buyerId == Me.uid;
-        return IosPage(title: mine ? 'طلبك' : 'طلب ${r.company}', large: false, refreshable: true, children: [
+        // Guideline 1.2: what FeedTech hid, or a business I blocked posted, is not shown (its owner still sees it).
+        if (!mine && (r.hidden || Blocked.has(r.buyerId))) {
+          return IosPage(title: 'طلب ${r.company}', large: false, children: [
+            UnavailableView(owner: r.buyerId, company: r.company, blocked: Blocked.has(r.buyerId)),
+          ]);
+        }
+        return IosPage(
+            title: mine ? 'طلبك' : 'طلب ${r.company}',
+            large: false,
+            refreshable: true,
+            trailing:
+                mine ? null : ContentMenu(type: ReportTarget.request, target: r.id, owner: r.buyerId, company: r.company),
+            children: [
           Live<List<Deal>>(deps.deals.watchMine(), loading: const SkeletonList(count: 2), builder: (context, deals) {
             final offers = deals.where((d) => d.requestId == id).toList()..sort((a, b) => a.price.compareTo(b.price));
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _RequestSummary(r),
               const SizedBox(height: 20),
+              if (mine && r.hidden)
+                const MessageView(
+                    icon: Symbols.visibility_off_rounded,
+                    title: 'أخفى فريق فيد تك هذا الطلب',
+                    text: 'بعد بلاغ عنه، لأنه يخالف شروط الاستخدام. تواصل معنا من حسابك إن كان ذلك خطأ.'),
               if (mine) ...[
                 SectionTitle('العروض التي وصلتك (${offers.length})', sub: 'مرتبة من الأرخص إلى الأغلى'),
                 if (offers.isEmpty)
@@ -382,7 +401,7 @@ class RequestScreen extends StatelessWidget {
             ]);
           }),
         ]);
-      });
+      }));
 }
 
 /// One offer, with the price difference from the budget and the answer buttons right on it.

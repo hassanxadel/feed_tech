@@ -21,12 +21,14 @@ class BuyRequest {
     this.specs = '',
     this.notes = '',
     this.open = true,
+    this.hidden = false,
   });
   final String id, buyerId, company, materialId, payment, area, gov, specs, notes;
   final String? origin, packaging; // null = any
   final int qty, budget;
   final DateTime deliveryDate, createdAt;
   final bool open;
+  final bool hidden; // FeedTech took it down after a report (App Store guideline 1.2)
 
   Want get want => Want(
         materialId: materialId,

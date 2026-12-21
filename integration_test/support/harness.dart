@@ -140,6 +140,7 @@ Future<void> _startFirebase() async {
     banners: d.banners,
     payments: d.payments,
     reports: d.reports,
+    moderation: d.moderation,
   );
 }
 

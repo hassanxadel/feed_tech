@@ -15,6 +15,7 @@ import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/ios.dart';
 import 'package:feedtech/features/auth/presentation/auth_screens.dart';
 import 'package:feedtech/features/deals/presentation/deals_screens.dart';
+import 'package:feedtech/features/moderation/domain/moderation.dart';
 import 'package:feedtech/features/notifications/domain/app_notification.dart';
 import 'package:feedtech/features/notifications/presentation/notifications_screen.dart';
 import 'package:feedtech/features/profile/domain/account.dart';
@@ -88,6 +89,7 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
   Activity? _activityOrNull;
   Activity get _activity => _activityOrNull ??= Activity(widget.uid, onNew: _arrived)..start();
   late final StreamSubscription<bool> _switch;
+  late final StreamSubscription<Map<String, String>> _blocks;
   final _reminders = SelfReminders();
   bool _pushStarted = false;
   bool _active = false; // activated, not expired and not suspended
@@ -105,6 +107,8 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
       FeatureFlags.appNotifies = on;
       _remind();
     });
+    // The businesses I blocked: the market leaves out what they post (App Store guideline 1.2).
+    _blocks = deps.moderation.watchBlocked(widget.uid).listen((b) => Blocked.ids.value = b, onError: (Object _) {});
   }
 
   @override
@@ -130,6 +134,8 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _expiry?.cancel();
     _switch.cancel();
+    _blocks.cancel();
+    Blocked.clear();
     _reminders.stop();
     deps.push.stop();
     _activityOrNull?.dispose();

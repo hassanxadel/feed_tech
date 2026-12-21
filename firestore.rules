@@ -76,6 +76,14 @@ service cloud.firestore {
       let log = getAfter(/databases/$(database)/documents/activity/$(request.resource.data.adminLog)).data;
       return log.by == me() && log.target == target && log.at == request.time;
     }
+    // App Store guideline 1.2: a business that blocked me (users/{it}/blocked/{me}) gets no new offer or price
+    // question from me; content FeedTech hid after a report takes no new ones either.
+    function blockedBy(uid) { return exists(/databases/$(database)/documents/users/$(uid)/blocked/$(me())); }
+    function shown(d) { return d.get('hidden', false) != true; }
+    // Staff hide or show again a reported ad or request, logged against its owner.
+    function hiding(owner) {
+      return isAdmin() && changesOnly(['hidden', 'adminLog']) && request.resource.data.hidden is bool && logged(owner);
+    }
     // Account activation, accounts/{uid}: staff activate a business after it pays (backend/ /admin/activate), for
     // the plan's months (expiresAt). Until then, and after expiresAt, it reads only its own records and the
     // catalogue, and cannot post. No document = pending.
@@ -153,12 +161,13 @@ service cloud.firestore {
 
     // Who did what, and when. Never edited or deleted. The head manager sees the verification entries only.
     match /activity/{id} {
-      allow read: if isOwner() || (isAdmin() && resource.data.kind in ['verification', 'activation']);
+      allow read: if isOwner() || (isAdmin() && resource.data.kind in ['verification', 'activation', 'moderation']);
       allow create: if isAdmin() && request.resource.data.by == me() && request.resource.data.at == request.time
         && request.resource.data.role == request.auth.token.role && text(request.resource.data, 'reason', 300)
         && ((request.resource.data.kind == 'verification' && request.resource.data.action in ['verify', 'reject', 'revoke'])
           || (request.resource.data.kind == 'activation'
             && request.resource.data.action in ['activate', 'extend', 'suspend', 'refuse', 'reactivate'])
+          || (request.resource.data.kind == 'moderation' && request.resource.data.action in ['hide', 'unhide', 'dismiss'])
           || (isOwner() && request.resource.data.kind in ['account', 'subscription', 'settings']));
     }
 
@@ -428,6 +437,15 @@ service cloud.firestore {
           && request.resource.data.suspended == ('suspendReason' in modAfter(uid)));
       allow delete: if signedIn() && me() == uid; // account deletion
 
+      // Businesses this one blocked (App Store guideline 1.2): their ads, requests and offers disappear for it, and
+      // they cannot send it offers or price questions. Private to the blocker.
+      match /blocked/{other} {
+        allow read, delete: if signedIn() && me() == uid;
+        allow create: if signedIn() && me() == uid && other != uid
+          && createKeys(['at', 'company'], ['at']) && request.resource.data.at == request.time
+          && text(request.resource.data, 'company', 80);
+      }
+
       // contact = {phone}: the sign-in phone, nothing else. push = phone tokens and muted topics.
       match /private/{docId} {
         allow read, delete: if signedIn() && me() == uid;
@@ -573,7 +591,8 @@ service cloud.firestore {
         && adOk(request.resource.data);
       allow update: if (active() && resource.data.sellerId == me() && updateKeys(adKeys()) && adOk(request.resource.data))
         // Suspending a business takes its live ads off the market at once.
-        || (isOwner() && changesOnly(['expiresAt']) && request.resource.data.expiresAt == request.time);
+        || (isOwner() && changesOnly(['expiresAt']) && request.resource.data.expiresAt == request.time)
+        || hiding(resource.data.sellerId);
       allow delete: if signedIn() && resource.data.sellerId == me();
     }
 
@@ -589,7 +608,9 @@ service cloud.firestore {
         && request.resource.data.parties == [me(), request.resource.data.sellerId]
         && request.resource.data.status == 'asked'
         && request.resource.data.get('buyerCompany', '') == myCompany() && text(request.resource.data, 'sellerCompany', 80)
-        && get(/databases/$(database)/documents/ads/$(request.resource.data.adId)).data.sellerId == request.resource.data.sellerId;
+        && get(/databases/$(database)/documents/ads/$(request.resource.data.adId)).data.sellerId == request.resource.data.sellerId
+        && shown(get(/databases/$(database)/documents/ads/$(request.resource.data.adId)).data)
+        && !blockedBy(request.resource.data.sellerId);
       allow update: if active() && resource.data.sellerId == me() && resource.data.status == 'asked'
         && changesOnly(['price', 'status', 'answeredAt'])
         && request.resource.data.status == 'answered' && price(request.resource.data, 'price')
@@ -620,7 +641,8 @@ service cloud.firestore {
         && text(request.resource.data, 'area', 120) && text(request.resource.data, 'gov', 60)
         && text(request.resource.data, 'company', 80) && text(request.resource.data, 'origin', 60)
         && request.resource.data.open == true && time(request.resource.data, 'createdAt');
-      allow update: if active() && resource.data.buyerId == me() && changesOnly(['open']) && request.resource.data.open == false;
+      allow update: if (active() && resource.data.buyerId == me() && changesOnly(['open']) && request.resource.data.open == false)
+        || hiding(resource.data.buyerId);
       allow delete: if signedIn() && resource.data.buyerId == me(); // account deletion
     }
 
@@ -632,12 +654,12 @@ service cloud.firestore {
       function onAd(d) {
         let ad = get(/databases/$(database)/documents/ads/$(d.adId)).data;
         return me() == d.buyerId && ad.sellerId == d.sellerId && ad.materialId == d.materialId
-          && d.get('buyerCompany', '') == myCompany();
+          && d.get('buyerCompany', '') == myCompany() && shown(ad) && !blockedBy(d.sellerId);
       }
       function onRequest(d) {
         let r = get(/databases/$(database)/documents/requests/$(d.requestId)).data;
         return me() == d.sellerId && r.buyerId == d.buyerId && r.materialId == d.materialId && r.open == true
-          && d.get('sellerCompany', '') == myCompany();
+          && d.get('sellerCompany', '') == myCompany() && shown(r) && !blockedBy(d.buyerId);
       }
       // A deleted one reads as missing ("no longer exists"), not as an error.
       allow read: if signedIn() && (resource == null || isParty(resource.data) || isAdmin());
@@ -761,6 +783,29 @@ service cloud.firestore {
     //  - without free text: only figures that match the deal. The reader's phone writes the sentence
     //    (lib/features/notifications/domain/notification_text.dart).
     // Reminders about new requests, saved searches and expiring ads are written by each business to itself.
+    // Reports about an ad, a request or a business (App Store guideline 1.2): one per reporter and thing, its id
+    // reporter_type_target. Read and handled by staff only; the reporter may only see that it sent one.
+    match /reports/{id} {
+      allow get: if (signedIn() && id.matches(me() + '_(ad|request|user)_.+')) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if member()
+        && createKeys(['reporter', 'type', 'target', 'owner', 'reason', 'note', 'at', 'status'],
+          ['reporter', 'type', 'target', 'owner', 'reason', 'at', 'status'])
+        && request.resource.data.reporter == me() && request.resource.data.type in ['ad', 'request', 'user']
+        && str(request.resource.data, 'target', 1, 128) && str(request.resource.data, 'owner', 1, 128)
+        && request.resource.data.owner != me()
+        && id == me() + '_' + request.resource.data.type + '_' + request.resource.data.target
+        && request.resource.data.reason in ['spam', 'fraud', 'offensive', 'fake', 'other']
+        && text(request.resource.data, 'note', 500) && request.resource.data.at == request.time
+        && request.resource.data.status == 'open';
+      // Staff: hidden (the ad or request was hidden in the same batch), dismissed, or suspended (the account).
+      allow update: if isAdmin() && resource.data.status == 'open'
+        && changesOnly(['status', 'handledBy', 'handledAt', 'adminLog'])
+        && request.resource.data.status in ['hidden', 'dismissed', 'suspended']
+        && request.resource.data.handledBy == me() && request.resource.data.handledAt == request.time
+        && logged(resource.data.owner);
+    }
+
     match /notifications/{id} {
       function onlyKeys(n, extra) {
         return n.keys().hasOnly(['to', 'from', 'type', 'kind', 'target', 'read', 'at'].concat(extra));

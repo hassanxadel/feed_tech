@@ -3,6 +3,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'package:feedtech/core/data/firebase.dart';
+import 'package:feedtech/features/moderation/domain/moderation.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/features/requests/domain/buy_request.dart';
 
@@ -24,17 +25,23 @@ BuyRequest requestFromDoc(Doc d) {
     payment: strOf(r['payment']),
     notes: strOf(r['notes']),
     open: r['open'] == true,
+    hidden: r['hidden'] == true,
     createdAt: timeOf(r['createdAt']),
   );
 }
 
 List<BuyRequest> _newest(List<BuyRequest> l) => l..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
+/// Others' requests without the ones FeedTech hid or a business I blocked posted.
+Stream<List<BuyRequest>> _visible(Stream<List<BuyRequest>> s) =>
+    visibleOnly(s, owner: (r) => r.buyerId, hidden: (r) => r.hidden);
+
 class FirebaseRequestRepository implements RequestRepository {
   final _requests = db.collection('requests');
 
   @override
-  Stream<List<BuyRequest>> watchOpen() => liveList(_requests.where('open', isEqualTo: true), requestFromDoc).map(_newest);
+  Stream<List<BuyRequest>> watchOpen() =>
+      _visible(liveList(_requests.where('open', isEqualTo: true), requestFromDoc).map(_newest));
 
   @override
   Stream<List<BuyRequest>> watchMine() =>
@@ -44,9 +51,9 @@ class FirebaseRequestRepository implements RequestRepository {
   Stream<BuyRequest?> watch(String id) => liveOne(_requests.doc(id), requestFromDoc);
 
   @override
-  Stream<List<BuyRequest>> watchSince(DateTime since) => liveList(
+  Stream<List<BuyRequest>> watchSince(DateTime since) => _visible(liveList(
       _requests.where('createdAt', isGreaterThan: Timestamp.fromDate(since)).orderBy('createdAt', descending: true).limit(100),
-      requestFromDoc);
+      requestFromDoc));
 
   @override
   Future<String> publish(RequestInput v) async {

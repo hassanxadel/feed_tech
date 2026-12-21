@@ -19,10 +19,14 @@ final _kinds = {
   if (FeatureFlags.subscriptions) 'subscription': 'الاشتراكات',
   'settings': 'الإعدادات',
   'admin': 'المشرفون',
+  'moderation': 'البلاغات',
 };
 
 IconData _icon(String? action) => switch (action) {
       'verify' => Symbols.verified_rounded,
+      'hide' => Symbols.visibility_off_rounded,
+      'unhide' => Symbols.visibility_rounded,
+      'dismiss' => Symbols.flag_rounded,
       'reject' || 'revoke' || 'suspend' || 'staff-disable' => Symbols.block_rounded,
       'reactivate' || 'staff-enable' => Symbols.lock_open_rounded,
       'add' => Symbols.payments_rounded,

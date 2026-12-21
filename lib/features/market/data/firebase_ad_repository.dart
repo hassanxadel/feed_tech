@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'package:feedtech/core/data/firebase.dart';
 import 'package:feedtech/core/data/photo_store.dart';
+import 'package:feedtech/features/moderation/domain/moderation.dart';
 import 'package:feedtech/features/market/domain/ad.dart';
 import 'package:feedtech/features/market/domain/market_rules.dart';
 import 'package:feedtech/features/notifications/data/notify.dart';
@@ -32,6 +33,7 @@ Ad adFromDoc(Doc d) {
     photos: strings(a['photos']),
     notes: strOf(a['notes']),
     active: a['active'] != false,
+    hidden: a['hidden'] == true,
     publishedAt: published,
     // Ads saved before expiry existed expire 24 hours after their last price.
     expiresAt: a['expiresAt'] != null ? timeOf(a['expiresAt']) : timeOf(a['priceAt']).add(adLife),
@@ -69,15 +71,17 @@ class FirebaseAdRepository implements AdRepository {
         .orderBy('expiresAt', descending: true); // expiresAt = published + 24 h, so this is newest first
   }
 
+  // The market: live ads, without the ones FeedTech hid after a report or a business I blocked posted (guideline 1.2).
   List<Ad> _liveOnly(Iterable<Ad> ads) {
     final now = DateTime.now();
-    return [for (final a in ads) if (a.isLiveAt(now)) a];
+    return keepVisible([for (final a in ads) if (a.isLiveAt(now)) a], owner: (a) => a.sellerId, hidden: (a) => a.hidden);
   }
 
   @override
   Stream<List<Ad>> watchLive({String? materialId, int? limit}) {
     final q = _live(materialId: materialId);
-    return liveList(limit == null ? q : q.limit(limit), adFromDoc).map(_liveOnly);
+    return visibleOnly(liveList(limit == null ? q : q.limit(limit), adFromDoc).map(_liveOnly),
+        owner: (a) => a.sellerId, hidden: (a) => a.hidden);
   }
 
   @override
@@ -92,8 +96,11 @@ class FirebaseAdRepository implements AdRepository {
   Stream<Ad?> watch(String id) => liveOne(_ads.doc(id), adFromDoc);
 
   @override
-  Stream<List<Ad>> watchSince(DateTime since) => liveList(
-      _ads.where('createdAt', isGreaterThan: Timestamp.fromDate(since)).orderBy('createdAt', descending: true).limit(100), adFromDoc);
+  Stream<List<Ad>> watchSince(DateTime since) => visibleOnly(
+      liveList(_ads.where('createdAt', isGreaterThan: Timestamp.fromDate(since)).orderBy('createdAt', descending: true).limit(100),
+          adFromDoc),
+      owner: (a) => a.sellerId,
+      hidden: (a) => a.hidden);
 
   /// Time fields that (re)start an ad's 24 hours in the market.
   Json _freshTimes() => {

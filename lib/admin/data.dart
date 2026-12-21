@@ -109,6 +109,9 @@ const actionNames = {
   'staff-disable': 'إيقاف مشرف',
   'staff-enable': 'تفعيل مشرف',
   'staff-reset': 'كلمة مرور مؤقتة جديدة لمشرف',
+  'hide': 'إخفاء محتوى بعد بلاغ',
+  'unhide': 'إظهار محتوى أُخفي',
+  'dismiss': 'إغلاق بلاغ بلا مخالفة',
 };
 
 // ── Account activation (accounts/{uid}) ─────────────────────────────────────
@@ -184,7 +187,7 @@ Future<void> activateAccount(AccountRec a, String name, DateTime until) {
 
 /// Owner only: [status] 'suspended' or 'rejected'. The business sees the matching waiting screen at once;
 /// suspending also takes its live ads off the market.
-Future<void> stopAccount(AccountRec a, String name, String status, {String reason = ''}) async {
+Future<void> stopAccount(AccountRec a, String name, String status, {String reason = '', ReportRec? report}) async {
   final b = db.batch();
   final log = addLog(b,
       kind: 'activation',
@@ -192,6 +195,7 @@ Future<void> stopAccount(AccountRec a, String name, String status, {String reaso
       target: a.uid,
       targetName: name,
       reason: reason);
+  if (report != null) b.update(db.doc('reports/${report.id}'), {'status': 'suspended', ..._handled(log)});
   b.set(db.doc('accounts/${a.uid}'),
       {'accountStatus': status, 'statusUpdatedAt': FieldValue.serverTimestamp(), 'adminLog': log}, SetOptions(merge: true));
   if (status == 'suspended') {
@@ -202,6 +206,64 @@ Future<void> stopAccount(AccountRec a, String name, String status, {String reaso
       }
     }
   }
+  await b.commit();
+}
+
+// ── Reports (App Store guideline 1.2) ──────────────────────────────────────────────────────────────────────────
+
+class ReportRec {
+  ReportRec(this.id, Json d)
+      : type = (d['type'] ?? '') as String,
+        target = (d['target'] ?? '') as String,
+        owner = (d['owner'] ?? '') as String,
+        reason = (d['reason'] ?? '') as String,
+        note = (d['note'] ?? '') as String,
+        status = (d['status'] as String?) ?? 'open',
+        at = timeOrNull(d['at']);
+  final String id, type, target, owner, reason, note, status;
+  final DateTime? at;
+  bool get open => status == 'open';
+
+  /// The ad or request it is about; null for a report about a business.
+  String? get path => switch (type) { 'ad' => 'ads/$target', 'request' => 'requests/$target', _ => null };
+}
+
+const reportReasons = {
+  'spam': 'مزعج أو مكرر',
+  'fraud': 'احتيال أو نصب',
+  'offensive': 'محتوى أو ألفاظ مسيئة',
+  'fake': 'بيانات أو أسعار غير حقيقية',
+  'other': 'سبب آخر',
+};
+const reportTypes = {'ad': 'إعلان', 'request': 'طلب شراء', 'user': 'نشاط تجاري'};
+const reportStatuses = {'open': 'جديد', 'hidden': 'أُخفي', 'dismissed': 'لا مخالفة', 'suspended': 'أوقف الحساب'};
+
+Stream<List<ReportRec>> watchReports() => db
+    .collection('reports')
+    .orderBy('at', descending: true)
+    .limit(300)
+    .snapshots()
+    .map((q) => [for (final d in q.docs) ReportRec(d.id, d.data())]);
+
+Json _handled(String log) =>
+    {'handledBy': Staff.me.uid, 'handledAt': FieldValue.serverTimestamp(), 'adminLog': log};
+
+/// Takes the reported ad or request off the market (its owner still sees it, marked hidden), or closes the report
+/// as no violation. Logged against the owner, in one batch the rules check.
+Future<void> decideReport(ReportRec r, String ownerName, {required bool hide}) async {
+  final b = db.batch();
+  final log = addLog(b,
+      kind: 'moderation', action: hide ? 'hide' : 'dismiss', target: r.owner, targetName: ownerName, extra: {'item': r.path ?? 'users/${r.owner}'});
+  if (hide) b.update(db.doc(r.path!), {'hidden': true, 'adminLog': log});
+  b.update(db.doc('reports/${r.id}'), {'status': hide ? 'hidden' : 'dismissed', ..._handled(log)});
+  await b.commit();
+}
+
+/// Puts back an ad or request that was hidden by mistake.
+Future<void> unhide(ReportRec r, String ownerName) async {
+  final b = db.batch();
+  final log = addLog(b, kind: 'moderation', action: 'unhide', target: r.owner, targetName: ownerName, extra: {'item': r.path});
+  b.update(db.doc(r.path!), {'hidden': false, 'adminLog': log});
   await b.commit();
 }
 

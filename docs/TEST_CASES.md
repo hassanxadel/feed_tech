@@ -22,8 +22,8 @@ when they differ: **a new, renamed or removed test is changed here too.**
 | Notifications | 5 |  | 1 | 6 |
 | Photos | 3 |  |  | 3 |
 | Admin dashboard | 14 |  |  | 14 |
-| Account activation | 5 | 5 |  | 10 |
-| Accounts: sign up, sign in, sign out |  | 20 | 4 | 24 |
+| Account activation | 5 | 6 |  | 11 |
+| Accounts: sign up, sign in, sign out |  | 21 | 4 | 25 |
 | Request form |  | 7 | 1 | 8 |
 | Ad form |  | 6 | 1 | 7 |
 | Ad card |  | 3 |  | 3 |
@@ -32,7 +32,8 @@ when they differ: **a new, renamed or removed test is changed here too.**
 | Today's prices |  | 2 |  | 2 |
 | Contact buttons |  | 7 |  | 7 |
 | Reports, payments and Excel | 15 | 6 |  | 21 |
-| **All** | **109** | **75** | **13** | **197** |
+| Reporting and blocking (App Store 1.2) |  | 5 |  | 5 |
+| **All** | **109** | **82** | **13** | **204** |
 
 - **Unit** tests check one rule or calculation, without a screen.
 - **Widget** tests use one real screen with stand-ins for the server and the phone.
@@ -1746,6 +1747,69 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Expected result:** Apple cannot be removed while it is the only way in; the password is added; after unlinking Apple the password cannot be removed; Apple links again
 - **Test:** `test/widget/apple_sign_in_test.dart`, "TC-WIDGET-075 طرق الدخول: add a password, link or unlink Apple, never the last way in"
 
+### TC-WIDGET-076: on iPhone: no price, no way to pay, no call to pay or renew; the team gets in touch
+
+- **Type / feature:** Widget / Account activation
+- **Preconditions:** The app runs on an iPhone (`AppEnv.ios`), `IOS_EXTERNAL_PAYMENT_UI` off (the default)
+- **Steps:** Open the waiting screen, then the ended-subscription screen; read the renewal reminders; switch the flag on
+- **Test data:** A pending and an expired account
+- **Expected result:** Both screens say "فريق فيد تك هيتواصل معاك" with a WhatsApp button to support, and show no price, no InstaPay, no "دفعت" and no money words; the reminders carry no call to pay. With the flag on, the InstaPay card is back (App Store 3.1.1 / 3.1.3, docs/APP_STORE.md)
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-076 on iPhone: no price, no way to pay, no call to pay or renew; the team gets in touch"
+
+### TC-WIDGET-077: report an ad: a reason is required, it goes to FeedTech once, the seller is not told
+
+- **Type / feature:** Widget / Reporting and blocking (App Store 1.2)
+- **Preconditions:** Signed in; someone else's live ad
+- **Steps:** Open the ad → ⋯ → بلّغ عن الإعلان; send with no reason; pick "احتيال", add a note, send; report it again
+- **Test data:** Reason fraud, note "سعر وهمي"
+- **Expected result:** Without a reason the form says to pick one; then one report reaches FeedTech with the reason and note, and "وصل بلاغك… خلال 24 ساعة" shows; the second time says it was already reported; the seller gets nothing
+- **Test:** `test/widget/moderation_test.dart`, "TC-WIDGET-077 report an ad: a reason is required, it goes to FeedTech once, the seller is not told"
+
+### TC-WIDGET-078: block a business: asked first, its ad disappears at once, and unblocking brings it back
+
+- **Type / feature:** Widget / Reporting and blocking (App Store 1.2)
+- **Preconditions:** Signed in; another business's ad on screen
+- **Steps:** ⋯ → احظر …; cancel; again and confirm; then الإعدادات → النشاطات المحظورة → unblock
+- **Test data:** One ad of another business
+- **Expected result:** Nothing happens on cancel; after confirming, the ad shows "حظرت …" and leaves the lists; unblocking brings it back
+- **Test:** `test/widget/moderation_test.dart`, "TC-WIDGET-078 block a business: asked first, its ad disappears at once, and unblocking brings it back"
+
+### TC-WIDGET-079: hidden content: others see "not available", the owner sees why; no menu on your own ad
+
+- **Type / feature:** Widget / Reporting and blocking (App Store 1.2)
+- **Preconditions:** An ad staff hid after a report
+- **Steps:** Open it as another business, then as its owner
+- **Test data:** One hidden ad
+- **Expected result:** Others see "هذا المحتوى غير متاح"; the owner sees "أخفى فريق فيد تك هذا الإعلان"; your own ad has no report menu
+- **Test:** `test/widget/moderation_test.dart`, "TC-WIDGET-079 hidden content: others see "not available", the owner sees why; no menu on your own ad"
+
+### TC-WIDGET-080: words FeedTech does not publish are refused in every free-text field, whatever their spelling
+
+- **Type / feature:** Widget / Reporting and blocking (App Store 1.2)
+- **Preconditions:** None
+- **Steps:** Check text with listed words written plainly, with diacritics, stretched letters, other alef forms and capitals; and inside longer words
+- **Test data:** Arabic and English words from `lib/core/utils/word_filter.dart`
+- **Expected result:** Every spelling is refused with "احذف الألفاظ غير اللائقة"; ordinary words that only contain one are accepted
+- **Test:** `test/widget/moderation_test.dart`, "TC-WIDGET-080 words FeedTech does not publish are refused in every free-text field, whatever their spelling"
+
+### TC-WIDGET-081: account deletion: asked twice, a password account confirms with its password; an iPhone account with Apple goes to Apple instead
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** Signed in with a password; then an iPhone account signed in with Apple
+- **Steps:** حسابي → حذف الحساب; confirm; type the password
+- **Test data:** Password feed1234
+- **Expected result:** The data and the login are deleted only after both confirmations and the password; with Apple on an iPhone, Apple's own sign-in confirms and the Apple link is revoked (App Store 5.1.1(v))
+- **Test:** `test/widget/moderation_test.dart`, "TC-WIDGET-081 account deletion: asked twice, a password account confirms with its password; an iPhone account with Apple goes to Apple instead"
+
+### TC-WIDGET-082: lists leave out hidden content and blocked businesses, and change when someone is blocked
+
+- **Type / feature:** Widget / Reporting and blocking (App Store 1.2)
+- **Preconditions:** A stream of ads from two businesses, one ad hidden
+- **Steps:** Listen; block one business; unblock it; stop listening
+- **Test data:** Three ads
+- **Expected result:** The hidden ad never shows; blocking removes that business's ads at once, unblocking brings them back; nothing more arrives after cancelling
+- **Test:** `test/widget/moderation_test.dart`, "TC-WIDGET-082 lists leave out hidden content and blocked businesses, and change when someone is blocked"
+
 ## Integration tests
 
 Before each integration test nobody is signed in and the app has no drafts; the photo picker returns a generated picture.
@@ -1915,3 +1979,20 @@ Before each integration test nobody is signed in and the app has no drafts; the 
   after sending again only the two new pages are stored and the old reason is gone; then "تم التوثيق ✓" and the
   badge in every place listed. The stored sizes are printed (FEEDTECH_SIZE).
 - **Test:** `integration_test/flows/account_flows.dart`, "TC-INT-013 papers with a large photo: under review, refused with a reason, sent again, approved, and the badge everywhere"
+
+## Security rules, attacks and tool scripts
+
+Node tests on the Firebase emulators with the real `firestore.rules` (`firebase emulators:start --only auth,firestore`,
+then in `tool`: `node --test rules.test.mjs`, `pentest.test.mjs`, `backup.test.mjs`, `demo.test.mjs`). They are not
+counted in the summary above. The attacks and what each proves are in [SECURITY.md](SECURITY.md).
+
+| Test | File | Proves |
+|---|---|---|
+| a member reports once per thing under its own name; only the reporter and staff read it | `tool/rules.test.mjs` | App Store 1.2: reports |
+| staff hide a reported ad and close the report only with a log entry against its owner | `tool/rules.test.mjs` | 1.2: staff action |
+| a business blocks another: private to it, and the blocked one sends it no offers or price questions | `tool/rules.test.mjs` | 1.2: blocking |
+| a hidden request takes no offers; only the owner suspends an account from a report | `tool/rules.test.mjs` | 1.2: hide, suspend |
+| S-01 … S-10 | `tool/pentest.test.mjs` | the ten attacks of SECURITY.md, each refused |
+| TC-BACKUP-001 backup and restore: every document and value type comes back; encrypted; dry run by default | `tool/backup.test.mjs` | [BACKUP.md](BACKUP.md) |
+| TC-BACKUP-002 backup refuses a passphrase shorter than 16 characters, and stops before a copy uses too many free reads | `tool/backup.test.mjs` | the free daily reads stay for the app |
+| TC-REVIEW-001 App Store reviewer account: a dry run writes nothing; then active for a year, verified, phone proved | `tool/demo.test.mjs` | `tool/reviewer-account.mjs`; the demo cleanup leaves it (the seed-and-cleanup test counts it as a real user) |

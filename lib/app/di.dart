@@ -2,6 +2,8 @@
 // main() sets [deps] to the Firebase versions; tests set it to in-memory fakes.
 
 import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/features/moderation/data/firebase_moderation_repository.dart';
+import 'package:feedtech/features/moderation/domain/moderation.dart';
 import 'package:feedtech/features/auth/data/manual_otp_service.dart';
 import 'package:feedtech/features/auth/domain/otp.dart';
 import 'package:feedtech/features/catalog/data/firebase_catalog_repository.dart';
@@ -43,6 +45,7 @@ class Deps {
     required this.banners,
     required this.payments,
     required this.reports,
+    required this.moderation,
     OtpService? manualOtp,
   }) : _manualOtp = manualOtp;
 
@@ -61,6 +64,7 @@ class Deps {
         banners: FirebaseBannerRepository(),
         payments: FirebasePaymentRepository(),
         reports: FirebaseReportRepository(),
+        moderation: FirebaseModerationRepository(),
       );
 
   final AuthRepository auth;
@@ -76,6 +80,7 @@ class Deps {
   final BannerRepository banners;
   final PaymentRepository payments;
   final ReportRepository reports;
+  final ModerationRepository moderation;
 
   /// How sign-up proves the phone (AppEnv.otpProvider): codes sent by hand, or the backend's.
   OtpService get otp => AppEnv.otpProvider == OtpProvider.cloudApi ? CloudApiOtpService(auth) : _manualOtp!;

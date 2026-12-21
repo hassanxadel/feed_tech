@@ -17,6 +17,7 @@ import 'package:feedtech/admin/pages/accounts.dart';
 import 'package:feedtech/admin/pages/otp_requests.dart';
 import 'package:feedtech/admin/pages/activity.dart';
 import 'package:feedtech/admin/pages/overview.dart';
+import 'package:feedtech/admin/pages/reports.dart';
 import 'package:feedtech/admin/pages/settings.dart';
 import 'package:feedtech/admin/pages/staff.dart';
 import 'package:feedtech/admin/pages/subscribers.dart';
@@ -363,6 +364,7 @@ enum Section {
   activation('تفعيل الحسابات', Symbols.how_to_reg_rounded),
   verification('طلبات التوثيق', Symbols.verified_user_rounded),
   users('الحسابات', Symbols.group_rounded),
+  reports('البلاغات', Symbols.flag_rounded),
   activity('سجل النشاط', Symbols.history_rounded, ownerOnly: true),
   staff('المشرفون', Symbols.admin_panel_settings_rounded, ownerOnly: true),
   settings('الإعدادات', Symbols.settings_rounded, ownerOnly: true);
@@ -513,6 +515,7 @@ class _ShellState extends State<_Shell> {
         Section.activation => const AccountsPage(),
         Section.verification => const QueuePage(),
         Section.users => const UsersPage(),
+        Section.reports => const ReportsPage(),
         Section.activity => const ActivityPage(),
         Section.staff => const StaffPage(),
         Section.settings => const SettingsPage(),

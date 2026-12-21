@@ -32,6 +32,7 @@ import 'package:feedtech/features/deals/presentation/my_orders_screen.dart';
 import 'package:feedtech/features/market/domain/ad.dart';
 import 'package:feedtech/features/market/presentation/market_screens.dart';
 import 'package:feedtech/features/notifications/presentation/notifications_screen.dart';
+import 'package:feedtech/features/moderation/presentation/moderation_widgets.dart';
 import 'package:feedtech/features/profile/domain/account.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
@@ -185,6 +186,13 @@ class ProfileScreen extends StatelessWidget {
                   subtitle: 'اختر ما يصلك على الهاتف',
                   onTap: () => open(context, const NotificationSettingsScreen()),
                 ),
+                IosTile(
+                  key: const Key('account-blocked'),
+                  icon: Symbols.block_rounded,
+                  title: 'النشاطات المحظورة',
+                  subtitle: 'من حظرتهم لا ترى ما ينشرونه',
+                  onTap: () => open(context, const BlockedScreen()),
+                ),
               ]),
               Section(header: 'المساعدة والخصوصية', inset: 66, children: [
                 IosTile(
@@ -198,6 +206,15 @@ class ProfileScreen extends StatelessWidget {
                   title: 'شروط الاستخدام',
                   trailing: const Icon(Symbols.open_in_new_rounded, color: C.muted, size: 22),
                   onTap: () => launchUrl(AppEnv.termsUrl, mode: LaunchMode.inAppBrowserView),
+                ),
+                // Guidelines 1.2 and 1.5: a way to reach FeedTech from inside the app.
+                IosTile(
+                  key: const Key('account-contact'),
+                  icon: Symbols.support_agent_rounded,
+                  title: 'تواصل معنا',
+                  subtitle: AppEnv.supportEmail,
+                  trailing: const Icon(Symbols.open_in_new_rounded, color: C.muted, size: 22),
+                  onTap: () => launchUrl(Uri(scheme: 'mailto', path: AppEnv.supportEmail, query: 'subject=FeedTech')),
                 ),
               ]),
               Section(children: [

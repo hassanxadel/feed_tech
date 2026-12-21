@@ -26,12 +26,14 @@ class Ad {
     this.photos = const [],
     this.notes = '',
     this.active = true,
+    this.hidden = false,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? publishedAt;
   final String id, sellerId, company, materialId, area, gov, specs, notes;
   final String? sellerLogo, origin;
   final String? packaging; // bulk | bagged | delivered; null on ads older than the packaging choice
   final bool delivers, active; // delivers: older ads only
+  final bool hidden; // FeedTech took it off the market after a report (App Store guideline 1.2)
   final int qty, minOrder, deliveryDays;
   final int? price; // null when the seller sends the price on request ("السعر عند الطلب")
   final List<String> payments, photos;

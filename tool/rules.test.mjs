@@ -99,10 +99,11 @@ after(async () => {
   await env.withSecurityRulesDisabled(async (c) => {
     const db = c.firestore();
     const mine = (d) => d.id.includes(run) || JSON.stringify(d.data()).includes(run);
-    const subs = { users: ['private', 'searches'], negotiations: ['steps'], orders: ['contacts'], accounts: ['staff'],
+    const subs = { users: ['private', 'searches', 'blocked'], negotiations: ['steps'], orders: ['contacts'], accounts: ['staff'],
       verification: ['files'] };
     for (const col of ['accounts', 'users', 'moderation', 'verification', 'admins', 'activity', 'subscriptions', 'ads', 'requests', 'notifications',
-      'priceHistory', 'priceRequests', 'negotiations', 'orders', 'orderPayments', 'photos', 'prices', 'phoneIndex', 'phoneVerifications']) {
+      'priceHistory', 'priceRequests', 'negotiations', 'orders', 'orderPayments', 'photos', 'prices', 'phoneIndex', 'phoneVerifications',
+      'reports']) {
       for (const d of (await getDocs(collection(db, col))).docs.filter(mine)) {
         for (const sub of subs[col] ?? []) {
           for (const s of (await getDocs(collection(db, `${col}/${d.id}/${sub}`))).docs) await deleteDoc(s.ref);
@@ -1292,5 +1293,100 @@ describe('payment records: each side keeps its own; the other side and strangers
     await assertSucceeds(setDoc(doc(buyer, `notifications/${U1}_report_2026-11`), note(U1, U1, 'report', 'report', '2026-11', words)));
     await assertFails(setDoc(doc(buyer, `notifications/${U1}_report_2026-10`), note(U1, U1, 'report', 'order', '2026-10', words)));
     await assertFails(setDoc(doc(buyer, `notifications/${U2}_report_2026-11`), note(U1, U2, 'report', 'report', '2026-11', words)));
+  });
+});
+
+describe('App Store guideline 1.2: reports, blocks, and content staff hide', () => {
+  const buyer = phoneUser, seller = phoneSeller;
+  const report = (db, reporter, type, target, over = {}) => setDoc(doc(db, `reports/${reporter}_${type}_${target}`),
+    { reporter, type, target, owner: U2, reason: 'fraud', at: serverTimestamp(), status: 'open', ...over });
+
+  test('a member reports once per thing under its own name; only the reporter and staff read it', async () => {
+    const a = await publish('ads', ad(U2, { company: 'two' }));
+    await assertFails(report(buyer, U2, 'ad', a)); // under someone else's name
+    await assertFails(setDoc(doc(buyer, `reports/${U1}_ad_other`), { reporter: U1, type: 'ad', target: a, owner: U2, reason: 'fraud',
+      at: serverTimestamp(), status: 'open' })); // the id must say who and what
+    await assertFails(report(buyer, U1, 'ad', a, { status: 'hidden' }));
+    await assertFails(report(buyer, U1, 'ad', a, { reason: 'because' }));
+    await assertFails(report(buyer, U1, 'ad', a, { note: 'x'.repeat(501) }));
+    await assertFails(report(buyer, U1, 'ad', a, { owner: U1 })); // reporting oneself
+    await assertFails(report(buyer, U1, 'ad', a, { extra: 1 }));
+    const nobody = id('noaccount');
+    await assertFails(report(as(nobody).firestore(), nobody, 'ad', a)); // no active account
+    await assertSucceeds(report(buyer, U1, 'ad', a, { note: 'سعر وهمي' }));
+    await assertFails(report(buyer, U1, 'ad', a)); // a second time changes nothing
+    await assertSucceeds(getDoc(doc(buyer, `reports/${U1}_ad_${a}`)));
+    await assertFails(getDoc(doc(seller, `reports/${U1}_ad_${a}`))); // the reported business never learns who
+    await assertFails(getDocs(collection(buyer, 'reports')));
+    await assertSucceeds(getDocs(query(collection(manager, 'reports'), orderBy('at', 'desc'))));
+  });
+
+  test('staff hide a reported ad and close the report only with a log entry against its owner', async () => {
+    const a = await publish('ads', ad(U2, { company: 'two' }));
+    await assertSucceeds(report(buyer, U1, 'ad', a));
+    const r = `reports/${U1}_ad_${a}`;
+    const handled = (log) => ({ status: 'hidden', handledBy: MGR, handledAt: serverTimestamp(), adminLog: log });
+    // Without the log, or logged against someone else: refused.
+    await assertFails(updateDoc(doc(manager, `ads/${a}`), { hidden: true }));
+    await assertFails(logged(manager, MGR, 'manager', 'moderation', 'hide', U1, (b, log) =>
+      b.update(doc(manager, `ads/${a}`), { hidden: true, adminLog: log })));
+    // The seller cannot hide or unhide it, a member cannot close a report, staff cannot change anything else.
+    await assertFails(updateDoc(doc(seller, `ads/${a}`), { hidden: false }));
+    await assertFails(updateDoc(doc(buyer, r), { status: 'dismissed' }));
+    await assertFails(logged(manager, MGR, 'manager', 'moderation', 'hide', U2, (b, log) =>
+      b.update(doc(manager, `ads/${a}`), { hidden: true, price: 1, adminLog: log })));
+    await assertSucceeds(logged(manager, MGR, 'manager', 'moderation', 'hide', U2, (b, log) => {
+      b.update(doc(manager, `ads/${a}`), { hidden: true, adminLog: log });
+      b.update(doc(manager, r), handled(log));
+    }));
+    await assertFails(logged(manager, MGR, 'manager', 'moderation', 'dismiss', U2, (b, log) =>
+      b.update(doc(manager, r), { ...handled(log), status: 'dismissed' }))); // decided once
+    // A hidden ad takes no new offers or price questions; the seller keeps editing its own ad.
+    await assertSucceeds(updateDoc(doc(seller, `ads/${a}`), { price: 24000, priceAt: serverTimestamp() }));
+    const key = doc(collection(buyer, 'negotiations')).id;
+    await assertFails(offerBatch(buyer, U1, key, { adId: a }, { notify: false }));
+    await assertFails(setDoc(doc(buyer, `priceRequests/${a}_${U1}`), { adId: a, sellerId: U2, buyerId: U1, parties: [U1, U2],
+      buyerCompany: 'one', sellerCompany: 'two', materialId: 'yellow_corn', status: 'asked', askedAt: serverTimestamp() }));
+    // Staff can put it back, logged.
+    await assertSucceeds(logged(manager, MGR, 'manager', 'moderation', 'unhide', U2, (b, log) =>
+      b.update(doc(manager, `ads/${a}`), { hidden: false, adminLog: log })));
+    await assertSucceeds(offerBatch(buyer, U1, key, { adId: a }, { notify: false }));
+  });
+
+  test('a business blocks another: private to it, and the blocked one sends it no offers or price questions', async () => {
+    const block = (db, me, other, over = {}) => setDoc(doc(db, `users/${me}/blocked/${other}`), { at: serverTimestamp(), company: 'x', ...over });
+    await assertFails(block(seller, U1, U2)); // in someone else's list
+    await assertFails(block(buyer, U1, U1)); // oneself
+    await assertFails(block(buyer, U1, U2, { at: Timestamp.fromMillis(0) }));
+    await assertFails(block(buyer, U1, U2, { extra: true }));
+    await assertSucceeds(block(buyer, U1, U2));
+    await assertSucceeds(getDocs(collection(buyer, `users/${U1}/blocked`)));
+    await assertFails(getDocs(collection(seller, `users/${U1}/blocked`))); // nobody learns who blocked them
+    await assertFails(getDoc(doc(seller, `users/${U1}/blocked/${U2}`)));
+    // U1 blocked U2: U2 cannot answer U1's request, nor U1's ads (U1 has none here); U1 can still reach U2 if it wants.
+    const r = await publish('requests', buyRequest(U1));
+    await assertFails(offerBatch(seller, U2, doc(collection(seller, 'negotiations')).id, { requestId: r }, { notify: false }));
+    // Unblocking lets offers through again.
+    await assertFails(deleteDoc(doc(seller, `users/${U1}/blocked/${U2}`)));
+    await assertSucceeds(deleteDoc(doc(buyer, `users/${U1}/blocked/${U2}`)));
+    await assertSucceeds(offerBatch(seller, U2, doc(collection(seller, 'negotiations')).id, { requestId: r }, { notify: false }));
+  });
+
+  test('a hidden request takes no offers; only the owner suspends an account from a report', async () => {
+    const r = await publish('requests', buyRequest(U1, { company: 'one' }));
+    await assertSucceeds(setDoc(doc(seller, `reports/${U2}_request_${r}`),
+      { reporter: U2, type: 'request', target: r, owner: U1, reason: 'spam', at: serverTimestamp(), status: 'open' }));
+    await assertSucceeds(logged(manager, MGR, 'manager', 'moderation', 'hide', U1, (b, log) =>
+      b.update(doc(manager, `requests/${r}`), { hidden: true, adminLog: log })));
+    await assertFails(offerBatch(seller, U2, doc(collection(seller, 'negotiations')).id, { requestId: r }, { notify: false }));
+    // A manager may not suspend (owner only, as before); the owner suspends and closes the report in one batch.
+    const rep = `reports/${U2}_request_${r}`;
+    const suspend = (db, by, role) => logged(db, by, role, 'activation', 'suspend', U1, (b, log) => {
+      b.set(doc(db, `accounts/${U1}`), { accountStatus: 'suspended', statusUpdatedAt: serverTimestamp(), adminLog: log }, { merge: true });
+      b.update(doc(db, rep), { status: 'suspended', handledBy: by, handledAt: serverTimestamp(), adminLog: log });
+    });
+    await assertFails(suspend(manager, MGR, 'manager'));
+    await assertSucceeds(suspend(owner, OWNER, 'owner'));
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), `accounts/${U1}`), { accountStatus: 'active' }));
   });
 });

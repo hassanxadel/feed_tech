@@ -12,6 +12,7 @@ import 'package:url_launcher_platform_interface/url_launcher_platform_interface.
 import 'package:feedtech/app/di.dart';
 import 'package:feedtech/core/data/save_file.dart';
 import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/features/moderation/domain/moderation.dart';
 import 'package:feedtech/features/auth/data/manual_otp_service.dart' show maxTries;
 import 'package:feedtech/features/auth/domain/otp.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
@@ -68,6 +69,9 @@ class FakeAds implements AdRepository {
       offline ? Stream.error(StateError('offline')) : Stream.fromFuture(liveNow(materialId: materialId));
 
   @override
+  Stream<Ad?> watch(String id) => Stream.value(live.where((a) => a.id == id).firstOrNull);
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -112,6 +116,11 @@ class FakeDeals implements DealRepository {
 
   @override
   Future<void> moveOrder(Order order, String to) async => moves.add((order, to));
+
+  /// The deals on screen; none unless a test adds them.
+  var mine = <Deal>[];
+  @override
+  Stream<List<Deal>> watchMine() => Stream.value(mine);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -282,6 +291,8 @@ class FakePush implements PushService {
   @override
   Future<bool> allowed() async => true;
   @override
+  Future<void> forget() async {}
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -312,6 +323,9 @@ class FakeProfiles implements ProfileRepository {
   @override
   Future<Plan> plan() async => plan0;
   int claims = 0, welcomes = 0;
+  final deleted = <String>[]; // the password each deletion was confirmed with
+  @override
+  Future<void> deleteAccount(String password) async => deleted.add(password);
   @override
   Future<void> claimPaid() async => claims++;
   @override
@@ -369,6 +383,40 @@ class Unused implements CatalogRepository, NotificationRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Reports sent and businesses blocked since useFakes().
+class FakeModeration implements ModerationRepository {
+  final sent = <(ReportTarget, String, String, ReportReason, String)>[];
+  final _blocked = StreamController<Map<String, String>>.broadcast();
+  final blocked = <String, String>{};
+
+  @override
+  Future<bool> report(
+      {required ReportTarget type, required String target, required String owner, required ReportReason reason, String note = ''}) async {
+    if (sent.any((r) => r.$1 == type && r.$2 == target)) return false;
+    sent.add((type, target, owner, reason, note));
+    return true;
+  }
+
+  @override
+  Stream<Map<String, String>> watchBlocked(String me) => _blocked.stream;
+
+  @override
+  Future<void> block(String uid, String company) async {
+    blocked[uid] = company;
+    Blocked.ids.value = {...blocked};
+    _blocked.add({...blocked});
+  }
+
+  @override
+  Future<void> unblock(String uid) async {
+    blocked.remove(uid);
+    Blocked.ids.value = {...blocked};
+    _blocked.add({...blocked});
+  }
+}
+
+FakeModeration moderation = FakeModeration();
+
 /// Files the app shared or downloaded since useFakes(): name and bytes.
 final savedFiles = <(String, Uint8List)>[];
 
@@ -413,7 +461,9 @@ final savedFiles = <(String, Uint8List)>[];
     banners: _NoBanners(),
     payments: f.payments,
     reports: f.reports,
+    moderation: moderation = FakeModeration(),
   );
+  Blocked.clear();
   Catalog.all = const [
     Commodity('yellow_corn', 'ذرة صفراء', icon: 'corn', origins: ['أرجنتيني', 'برازيلي']),
     Commodity('soy_46', 'كسب صويا 46%', icon: 'soy', origins: ['محلي']),
@@ -465,6 +515,7 @@ Ad testAd({
   String area = 'السادات',
   String gov = 'المنوفية',
   bool active = true,
+  bool hidden = false,
   DateTime? at, // the moment [age] counts back from; screens look at the real clock: DateTime.now()
 }) {
   final published = (at ?? now).subtract(age);
@@ -483,6 +534,7 @@ Ad testAd({
     area: area,
     gov: gov,
     active: active,
+    hidden: hidden,
     publishedAt: published,
     expiresAt: published.add(const Duration(hours: 24)),
   );

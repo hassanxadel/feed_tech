@@ -25,6 +25,8 @@ import 'package:feedtech/features/market/domain/market_rules.dart';
 import 'package:feedtech/features/market/domain/use_cases.dart';
 import 'package:feedtech/features/market/presentation/market_controller.dart';
 import 'package:feedtech/features/market/presentation/my_ads_screens.dart';
+import 'package:feedtech/features/moderation/domain/moderation.dart';
+import 'package:feedtech/features/moderation/presentation/moderation_widgets.dart';
 import 'package:feedtech/features/notifications/presentation/notifications_screen.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/features/profile/presentation/profile_screens.dart';
@@ -531,14 +533,21 @@ class AdScreen extends StatelessWidget {
   final String id;
 
   @override
-  Widget build(BuildContext context) => LiveOne<Ad>(deps.ads.watch(id), builder: (context, a) {
+  Widget build(BuildContext context) => LiveOne<Ad>(deps.ads.watch(id), builder: (context, a) => BlockAware(builder: (context) {
         final c = Catalog.byId(a.materialId);
         final mine = a.sellerId == Me.uid;
         final live = a.isLiveAt(DateTime.now());
         final specs = specsText(a.specs);
+        // Guideline 1.2: what FeedTech hid, or a business I blocked posted, is not shown (its owner still sees it).
+        if (!mine && (a.hidden || Blocked.has(a.sellerId))) {
+          return IosPage(title: c.name, large: false, children: [
+            UnavailableView(owner: a.sellerId, company: a.company, blocked: Blocked.has(a.sellerId)),
+          ]);
+        }
         return IosPage(
           title: c.name,
           large: false,
+          trailing: mine ? null : ContentMenu(type: ReportTarget.ad, target: a.id, owner: a.sellerId, company: a.company),
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           bottomBar: BottomActions(children: [
             mine
@@ -553,6 +562,13 @@ class AdScreen extends StatelessWidget {
                     : _BuyerAction(ad: a),
           ]),
           children: [
+            if (mine && a.hidden) ...[
+              const MessageView(
+                  icon: Symbols.visibility_off_rounded,
+                  title: 'أخفى فريق فيد تك هذا الإعلان',
+                  text: 'بعد بلاغ عنه، لأنه يخالف شروط الاستخدام. تواصل معنا من حسابك إن كان ذلك خطأ.'),
+              const SizedBox(height: 12),
+            ],
             if (a.photos.isNotEmpty) ...[
               SizedBox(
                 height: 220,
@@ -604,7 +620,7 @@ class AdScreen extends StatelessWidget {
             ]),
           ],
         );
-      });
+      }));
 }
 
 class _QuoteBox extends StatelessWidget {

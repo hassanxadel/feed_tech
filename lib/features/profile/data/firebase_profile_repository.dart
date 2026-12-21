@@ -349,6 +349,7 @@ class FirebaseProfileRepository implements ProfileRepository {
       ...await refs(db.collection('orderPayments').where('owner', isEqualTo: uid)).catchError((Object _) => <DocumentReference<Json>>[]),
       ...await refs(db.collection('users/$uid/private')),
       ...await refs(db.collection('users/$uid/searches')),
+      ...await refs(db.collection('users/$uid/blocked')),
       _review(uid),
       for (final o in orders.docs) o.reference.collection('contacts').doc(uid),
       db.doc('users/$uid'),
