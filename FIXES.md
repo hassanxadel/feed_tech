@@ -63,6 +63,10 @@ the same batch, and the replay did not. Change: the replay writes the phone inde
 **14. [Release] No way to build for iOS on this Windows computer.** Change: codemagic.yaml (TestFlight on a cloud Mac)
 and the Mac steps in docs/APP_STORE.md.
 
+**15. [1.2] The dashboard's Reports page named the product by its internal id ("bran" instead of "ردة").** Found while
+walking a report from the app to the dashboard (docs/TEST_REPORT.md, manual checks). Why: staff decide fast from this
+card. Change: the card uses the catalogue's Arabic name, as the other dashboard pages do.
+
 ## Sign-up codes sent by hand on WhatsApp, and staff phone pushes (15 Dec 2026)
 
 docs/MANUAL_OTP.md describes the feature. Related problems found on the way and fixed:

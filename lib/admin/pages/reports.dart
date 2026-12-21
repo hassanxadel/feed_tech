@@ -171,7 +171,7 @@ class _Item extends StatelessWidget {
           if (!s.hasData) return const SizedBox(height: 24);
           final d = s.data!.data();
           if (d == null) return const KeyValue('المحتوى', 'حذفه صاحبه');
-          final text = [d['materialId'], d['specs'], d['notes']].whereType<String>().where((x) => x.isNotEmpty).join(' · ');
+          final text = [materialName(d['materialId']), d['specs'], d['notes']].whereType<String>().where((x) => x.isNotEmpty).join(' · ');
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             KeyValue(type == 'ad' ? 'الإعلان' : 'الطلب', text.isEmpty ? '—' : text),
             if (d['hidden'] == true) const KeyValue('الحالة', 'مخفي عن السوق'),
