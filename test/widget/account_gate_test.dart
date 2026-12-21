@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/features/notifications/domain/notification_text.dart';
 import 'package:feedtech/features/profile/domain/account.dart';
 import 'package:feedtech/features/profile/presentation/profile_screens.dart';
 
@@ -85,6 +86,34 @@ void main() {
     f.profiles.plan0 = const Plan(price: 1800, instapayUrl: 'https://ipn.eg/S/x', supportPhone: '01000000000');
     await show(t, const AccountGateScreen(access: Access.rejected, onRefresh: _none));
     expect(byKey('support-whatsapp'), findsOneWidget);
+  });
+
+  testWidgets('TC-WIDGET-076 on iPhone: no price, no way to pay, no call to pay or renew; the team gets in touch',
+      (t) async {
+    final f = useFakes();
+    f.profiles.plan0 = const Plan(price: 1800, instapayUrl: 'https://ipn.eg/S/x', supportPhone: '01000000000');
+    AppEnv.ios = true;
+    addTearDown(() => AppEnv.ios = false);
+    const money = 'اشتراك|اشترك|ادفع|دفعت|باقة|سعر|ج\\.م|إنستاباي|جدّد|جدد|تجديد|لتفعيل حسابك على واتساب';
+    for (final (access, title) in [(Access.pending, 'حسابك قيد التفعيل'), (Access.expired, 'انتهت مدة تفعيل حسابك')]) {
+      await show(t, AccountGateScreen(key: ValueKey(access), access: access, onRefresh: _none));
+      expect(find.text(title), findsOneWidget);
+      expect(words(t), contains('فريق فيد تك هيتواصل معاك'));
+      expect(words(t), isNot(matches(RegExp(money))));
+      expect(byKey('plan-instapay'), findsNothing);
+      expect(byKey('plan-price'), findsNothing);
+      expect(byKey('support-whatsapp'), findsOneWidget, reason: 'contact details stay (guideline 1.5)');
+    }
+    for (final type in ['renew-soon', 'renew-today']) {
+      final (title, body) = notificationText(type, until: DateTime(2027, 1, 10));
+      expect('$title $body', isNot(matches(RegExp('جدّد|جدد|تفاصيل التجديد'))));
+      expect(body, contains('فريق فيد تك هيتواصل معاك'));
+    }
+    // A US-only build could show the web app's payment screens (IOS_EXTERNAL_PAYMENT_UI); off by default.
+    AppEnv.iosExternalPaymentUi = true;
+    addTearDown(() => AppEnv.iosExternalPaymentUi = false);
+    await show(t, const AccountGateScreen(key: Key('us'), access: Access.pending, onRefresh: _none));
+    expect(byKey('plan-instapay'), findsOneWidget);
   });
 }
 

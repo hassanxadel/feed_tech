@@ -1,6 +1,7 @@
 // The sentence of a notification written by another phone. It carries only figures that firestore.rules can
 // check, never text, so the reader's phone writes the words. Keep the wording in step with functions/notify.js.
 
+import 'package:feedtech/core/env/app_env.dart';
 import 'package:feedtech/core/env/feature_flags.dart';
 import 'package:feedtech/core/utils/formatters.dart';
 
@@ -39,6 +40,10 @@ import 'package:feedtech/core/utils/formatters.dart';
     'activated' when until != null => ('تم تفعيل حسابك', 'أهلاً بك في سوق فيد تك. حسابك مفعّل حتى $end.'),
     'activated' => ('تم تفعيل حسابك', 'تم تفعيل حسابك بنجاح، يمكنك الآن تسجيل الدخول.'),
     'renewed' => ('تم تجديد تفعيل حسابك', 'حسابك مفعّل حتى $end.'),
+    // iPhone: no call to renew (AppEnv.quietPayment, App Store guideline 3.1.3).
+    'renew-soon' when AppEnv.quietPayment =>
+      ('تفعيل حسابك ينتهي بعد 3 أيام', 'ينتهي تفعيل حسابك يوم $end. فريق فيد تك هيتواصل معاك.'),
+    'renew-today' when AppEnv.quietPayment => ('تفعيل حسابك ينتهي اليوم', 'فريق فيد تك هيتواصل معاك.'),
     'renew-soon' => ('تفعيل حسابك ينتهي بعد 3 أيام', 'ينتهي تفعيل حسابك يوم $end. أرسلنا لك تفاصيل التجديد على واتساب.'),
     'renew-today' => ('تفعيل حسابك ينتهي اليوم', 'جدّد تفعيل حسابك لتبقى في السوق. أرسلنا لك التفاصيل على واتساب.'),
     'verified' => ('مبروك! تم توثيق حسابك', 'أصبحت علامة "موثّق" تظهر بجانب اسمك وعلى إعلاناتك وعروضك.'),

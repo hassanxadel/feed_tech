@@ -365,6 +365,18 @@ class _AccountGateScreenState extends State<AccountGateScreen> {
   Widget build(BuildContext context) {
     final pay = AppEnv.showPayment;
     final (icon, title, text) = switch (widget.access) {
+      // iPhone: no call to pay or renew anywhere (AppEnv.quietPayment); the team gets in touch on WhatsApp.
+      Access.pending when AppEnv.quietPayment => (
+          Symbols.verified_user_rounded,
+          'حسابك قيد التفعيل',
+          'حسابك قيد التفعيل، فريق فيد تك هيتواصل معاك. فيد تك سوق لشركات حقيقية، لذلك نراجع كل حساب قبل تفعيله، '
+              'وسيصلك إشعار فور تفعيله.',
+        ),
+      Access.expired when AppEnv.quietPayment => (
+          Symbols.event_busy_rounded,
+          'انتهت مدة تفعيل حسابك',
+          'فريق فيد تك هيتواصل معاك. يعود حسابك إلى السوق فور تفعيله من جديد، وسيصلك إشعار بذلك.',
+        ),
       Access.pending => (
           Symbols.verified_user_rounded,
           'فعّل حسابك',

@@ -12,6 +12,7 @@ class AppEnv {
           : 'https://feedtech-prod.web.app';
   static Uri get privacyUrl => Uri.parse('$webUrl/privacy.html');
   static Uri get termsUrl => Uri.parse('$webUrl/terms.html');
+  static const supportEmail = 'support@feedtech.app'; // also in web/terms.html and web/privacy.html
 
   /// The account backend (backend/, on Netlify): WhatsApp codes, account creation, staff decisions.
   static const backendUrl = String.fromEnvironment('BACKEND_URL', defaultValue: 'https://feedtech-api.netlify.app');
@@ -40,7 +41,19 @@ class AppEnv {
   /// Only on the web app: Google Play and the App Store do not allow an app to send people to pay outside
   /// the store for what the app unlocks. Phones get the same details in the WhatsApp message instead.
   static bool web = kIsWeb;
-  static bool get showPayment => paymentGateEnabled && web;
+  static bool get showPayment => paymentGateEnabled && (web || (ios && iosExternalPaymentUi));
+
+  /// The iPhone app. App Store guidelines 3.1.1 and 3.1.3: outside the United States storefront an app may not show
+  /// a price, a way to pay, or any call to pay or renew elsewhere for what it unlocks. This is the iPhone app's
+  /// permanent behaviour, not a switch for the review (guideline 2.3.1). Not final, so a test can switch it.
+  static bool ios = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+  /// `--dart-define=IOS_EXTERNAL_PAYMENT_UI=true` shows the web app's payment screens on iPhone too: allowed only
+  /// for a build sold on the United States storefront alone (docs/APP_STORE.md). Off.
+  static bool iosExternalPaymentUi = const bool.fromEnvironment('IOS_EXTERNAL_PAYMENT_UI');
+
+  /// No price, payment or renewal wording at all: "FeedTech will contact you" instead (iPhone, see [ios]).
+  static bool get quietPayment => ios && !iosExternalPaymentUi;
 }
 
 enum OtpProvider { manual, cloudApi }
