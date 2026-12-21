@@ -5,6 +5,8 @@ floods or guesses passwords ran only against the local Firebase emulators with t
 got read-only checks without any account (security headers; unauthenticated reads, which must be refused). No
 third-party service (Meta/WhatsApp, Apple, Google, InstaPay) was attacked.
 
+The run itself, attack by attack with before and after: [SECURITY_TEST_REPORT.md](SECURITY_TEST_REPORT.md).
+
 Severity: **High** = data of other businesses or staff powers; **Medium** = abuse that harms the business or hides
 abuse; **Low** = needs unusual conditions or gives little.
 

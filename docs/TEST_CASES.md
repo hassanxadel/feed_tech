@@ -4,6 +4,8 @@ Every automatic test of the app. Each case has an ID that also starts the name o
 leads straight to its description here. `test_automation/run_tests` compares this document with the tests and fails
 when they differ: **a new, renamed or removed test is changed here too.**
 
+The latest full run and its results: [TEST_REPORT.md](TEST_REPORT.md).
+
 ## Summary
 
 | Feature | Unit | Widget | Integration | Total |
