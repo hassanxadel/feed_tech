@@ -1,0 +1,60 @@
+# A nightly encrypted copy of the whole Firestore database (tool/backup.mjs), kept 14 days. Free: GitHub Actions and
+# its artifact storage. How to set it up, open a copy and restore it: docs/BACKUP.md.
+# Settings → Secrets and variables → Actions: secrets FIREBASE_BACKUP_KEY (a read-only service-account key) and
+# BACKUP_PASSPHRASE (keep a copy outside GitHub too: without it no backup can be opened).
+name: Daily backup
+
+on:
+  schedule:
+    - cron: '30 1 * * *' # 03:30 Cairo in winter, 04:30 in summer
+  workflow_dispatch: # Actions → Daily backup → Run workflow
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check the secrets
+        id: ready
+        env:
+          KEY: ${{ secrets.FIREBASE_BACKUP_KEY }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$KEY" ] || [ -z "$PASS" ]; then
+            echo "::warning::No backup: set the secrets FIREBASE_BACKUP_KEY and BACKUP_PASSPHRASE (docs/BACKUP.md)."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.go == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.ready.outputs.go == 'true'
+        with:
+          node-version: 22
+      - name: Back up
+        id: copy
+        if: steps.ready.outputs.go == 'true'
+        working-directory: tool
+        env:
+          KEY: ${{ secrets.FIREBASE_BACKUP_KEY }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          npm ci --omit=dev --no-audit --no-fund
+          umask 077
+          printf '%s' "$KEY" > "$RUNNER_TEMP/key.json"
+          day=$(date -u +%F)
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/key.json" node backup.mjs backup --out "$RUNNER_TEMP/feedtech-$day.ftbk"
+          rm -f "$RUNNER_TEMP/key.json"
+          echo "day=$day" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.ready.outputs.go == 'true'
+        with:
+          name: firestore-${{ steps.copy.outputs.day }}
+          path: ${{ runner.temp }}/feedtech-*.ftbk
+          retention-days: 14
+          compression-level: 0 # already compressed and encrypted
+          if-no-files-found: error
