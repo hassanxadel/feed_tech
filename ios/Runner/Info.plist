@@ -50,9 +50,9 @@
 			<string>remote-notification</string>
 		</array>
 		<key>NSCameraUsageDescription</key>
-		<string>يستخدم فيد تك الكاميرا لتصوير منتجاتك وشعار شركتك وأوراق التوثيق، فقط عندما تضغط "صوّر".</string>
+		<string>يستخدم فيد تك الكاميرا لتصوير منتجاتك وشعار شركتك وأوراق التوثيق، فقط عندما تضغط "صوّر". — FeedTech uses the camera only when you tap "صوّر" (Take photo), to photograph your products, your company logo and your verification papers.</string>
 		<key>NSPhotoLibraryUsageDescription</key>
-		<string>يستخدم فيد تك الصور لتختار منها صور منتجاتك وشعار شركتك وأوراق التوثيق، فقط الصور التي تختارها أنت.</string>
+		<string>يستخدم فيد تك الصور لتختار منها صور منتجاتك وشعار شركتك وأوراق التوثيق، فقط الصور التي تختارها أنت. — FeedTech uses only the photos you pick, for your product photos, your company logo and your verification papers.</string>
 		<key>ITSAppUsesNonExemptEncryption</key>
 		<false/>
 		<key>CADisableMinimumFrameDurationOnPhone</key>

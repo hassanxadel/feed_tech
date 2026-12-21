@@ -2,7 +2,7 @@
 
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart' show BuildContext, IconData;
+import 'package:flutter/material.dart' show BuildContext, IconData, MediaQuery, Offset, Rect;
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -131,13 +131,16 @@ Future<void> shareOrderPdf(BuildContext context, Order o, PaymentRecord? pay, St
     ('print', 'طباعة', Symbols.print_rounded),
   ]);
   if (how == null || !context.mounted) return;
+  final size = MediaQuery.sizeOf(context);
+  final middle = Rect.fromCenter(center: size.center(Offset.zero), width: 1, height: 1);
   try {
     final bytes = await orderPdf(o, pay,
         // Not Cairo: it has no isolated "ي" form, so "المشتري" and "إنستاباي" lost their last letter. Noto Kufi has every
         // Arabic form and Latin too (the order number, the web address), so no fallback font reverses them.
         myUid: myUid, regular: await PdfGoogleFonts.notoKufiArabicRegular(), bold: await PdfGoogleFonts.notoKufiArabicBold());
     how == 'share'
-        ? await Printing.sharePdf(bytes: bytes, filename: orderPdfName(o))
+        // On an iPad the share sheet needs a point to come from: the middle of the screen.
+        ? await Printing.sharePdf(bytes: bytes, filename: orderPdfName(o), bounds: middle)
         : await Printing.layoutPdf(onLayout: (_) async => bytes, name: orderPdfName(o));
   } catch (e, st) {
     reportError(e, st, reason: 'order pdf');

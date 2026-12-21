@@ -1,0 +1,52 @@
+# Builds the iPhone app and uploads it to TestFlight from Codemagic (no Mac needed). docs/APP_STORE.md, "Building
+# without a Mac", lists the one-time setup: an App Store Connect API key added to Codemagic as the integration
+# "FeedTech ASC", and automatic signing for com.feedtech.app. Nothing secret lives in this file.
+#
+# Codemagic's free plan: 500 macOS build minutes a month; one build takes about 20-30 minutes.
+workflows:
+  ios-testflight:
+    name: iPhone → TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: FeedTech ASC
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.feedtech.app
+      # Apple has required the iOS 26 SDK (Xcode 26) for uploads since April 28, 2026.
+      xcode: latest
+      cocoapods: default
+      # The version the app is developed and tested with. If Xcode 26 refuses it, upgrade Flutter first (see
+      # docs/APP_STORE.md, "Top risks").
+      flutter: 3.24.3
+    triggering:
+      events: [] # started by hand: Codemagic → FeedTech → Start new build
+    scripts:
+      - name: Packages
+        script: flutter pub get
+      - name: Checks
+        script: |
+          flutter analyze
+          flutter test
+      - name: Signing
+        script: xcode-project use-profiles
+      - name: CocoaPods
+        script: cd ios && pod install --repo-update
+      - name: Build
+        # ENV=prod: the live project. No APPLE_SIGN_IN_ENABLED until Apple is set up (docs/APPLE_SIGN_IN.md).
+        # Obfuscated, with the symbols kept for Crashlytics. The build number is Codemagic's, so every upload is new.
+        script: |
+          flutter build ipa --release \
+            --dart-define=ENV=prod \
+            --obfuscate --split-debug-info=build/symbols \
+            --build-number=$BUILD_NUMBER \
+            --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - build/symbols/**
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
