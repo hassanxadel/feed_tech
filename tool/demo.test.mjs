@@ -69,7 +69,9 @@ test('the app could have written every demo document: firestore.rules accept the
   const without = (d, ...keys) => Object.fromEntries(Object.entries(d).filter(([k]) => !keys.includes(k)));
 
   for (const u of users) {
-    await act(u.uid, [`users/${u.uid}`, without(docs[`users/${u.uid}`], 'verified', 'verifiedAt', 'adminLog')], [`users/${u.uid}/private/contact`, { phone: e164(u.phone) }]);
+    // A new profile claims its phone in the same batch (one account per phone); not part of the demo set.
+    await act(u.uid, [`users/${u.uid}`, without(docs[`users/${u.uid}`], 'verified', 'verifiedAt', 'adminLog')], [`users/${u.uid}/private/contact`, { phone: e164(u.phone) }],
+      [`phoneIndex/${e164(u.phone)}`, { uid: u.uid, at: now }]);
     for (const [p, d] of at(`photos/${u.uid}_`)) await act(u.uid, [p, d]);
     for (const [p, d] of at(`users/${u.uid}/searches/`)) await act(u.uid, [p, d]);
     const v = docs[`verification/${u.uid}`]; // the papers and their pages, in one batch
@@ -120,10 +122,10 @@ test('the app could have written every demo document: firestore.rules accept the
   for (const [p, d] of at('requests/')) if (!d.open) await act(d.buyerId, [p, { open: false }, 'update']);
   for (const [p, d] of at('notifications/')) if (d.to === d.from) await act(d.to, [p, fresh(d)]);
 
-  assert.deepEqual([...done].sort(), Object.keys(docs).sort());
+  assert.deepEqual([...done].filter((p) => !p.startsWith('phoneIndex/')).sort(), Object.keys(docs).sort());
   // The result is the same market, apart from the times, what was read, and the demo's contact number.
   const apart = (d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v instanceof Date || v?.toDate || ['read', 'phone', 'days'].includes(k) ? '·' : v]));
-  for (const [p, d] of Object.entries(await all())) if (p !== `admins/${STAFF}` && !p.startsWith('accounts/')) assert.deepEqual(apart(d), apart(docs[p]), p);
+  for (const [p, d] of Object.entries(await all())) if (p !== `admins/${STAFF}` && !p.startsWith('accounts/') && !p.startsWith('phoneIndex/')) assert.deepEqual(apart(d), apart(docs[p]), p);
 });
 
 const run = (script, args = [], extra = {}) => {
@@ -132,6 +134,36 @@ const run = (script, args = [], extra = {}) => {
 };
 const ok = (r) => { assert.equal(r.code, 0, r.out); return r.out; };
 const seed = (...a) => run('seed-demo-prod.mjs', ['--emulator', ...a]), cleanup = (...a) => run('cleanup-demo-data.mjs', ['--emulator', ...a]);
+const reviewer = (...a) => run('reviewer-account.mjs', ['--emulator', ...a]);
+
+test('TC-REVIEW-001 App Store reviewer account: a dry run writes nothing; then active for a year, verified, phone proved', async () => {
+  await clear();
+  assert.match(reviewer().out, /Pass --password|REVIEWER_PASSWORD/); // no account yet, no password
+  assert.match(reviewer('--password', 'short1').out, /8 characters/);
+  assert.match(ok(reviewer('--password', 'Review2026x')), /Nothing written/);
+  assert.deepEqual(await all(), {});
+  assert.equal((await auth.listUsers()).users.length, 0);
+
+  ok(reviewer('--apply', '--password', 'Review2026x'));
+  const u = await auth.getUser('app-review');
+  assert.equal(u.email, loginName('01000009090'));
+  assert.equal(u.customClaims.phoneVerified, true);
+  const a = (await admin.doc('accounts/app-review').get()).data();
+  assert.equal(a.accountStatus, 'active');
+  assert.ok(a.expiresAt.toDate() > new Date(Date.now() + 364 * 24 * 3600e3));
+  assert.equal((await admin.doc('users/app-review').get()).get('verified'), true);
+  assert.equal((await admin.doc('phoneIndex/+201000009090').get()).get('uid'), 'app-review');
+  const docs = await all();
+  assert.ok(Object.keys(docs).every((p) => docs[p].isTestData === undefined), 'nothing tagged as demo data');
+
+  // Renewing needs no password and keeps it; a number that belongs to someone else is refused.
+  ok(reviewer('--apply'));
+  await admin.doc('phoneIndex/+201000009191').set({ uid: 'someone', at: new Date() });
+  const r = reviewer('--apply', '--phone', '01000009191');
+  assert.equal(r.code, 1);
+  assert.match(r.out, /belongs to another account/);
+  assert.equal((await admin.doc('users/app-review/private/contact').get()).get('phone'), '+201000009090');
+});
 
 test('seed, seed again and cleanup leave the catalogue, staff and real users exactly as they were', async () => {
   await clear();
@@ -149,6 +181,7 @@ test('seed, seed again and cleanup leave the catalogue, staff and real users exa
   await put('photos/real_0', { owner: 'real', data: 'x' });
   await put('ads/real-ad', { sellerId: 'real', materialId: 'bran', price: 13000 });
   await put('prices/bran', { days: { [dayKey(new Date())]: 13000 } }); // the app's own average of real ads
+  ok(reviewer('--apply', '--password', 'Review2026x')); // the App Store reviewer is not demo data
   const real = json(await all());
   const demoOnly = async () => Object.fromEntries(Object.entries(await all()).filter(([p]) => !(p in real)));
   const realNow = async () => Object.fromEntries(Object.entries(json(await all())).filter(([p]) => p in real));
@@ -158,7 +191,7 @@ test('seed, seed again and cleanup leave the catalogue, staff and real users exa
   const dir = mkdtempSync(join(tmpdir(), 'key-'));
   writeFileSync(join(dir, 'key.json'), JSON.stringify({ project_id: 'another-project' }));
   const live = { FIREBASE_AUTH_EMULATOR_HOST: '', FIRESTORE_EMULATOR_HOST: '', GOOGLE_APPLICATION_CREDENTIALS: join(dir, 'key.json') };
-  for (const s of ['seed-demo-prod.mjs', 'cleanup-demo-data.mjs']) {
+  for (const s of ['seed-demo-prod.mjs', 'cleanup-demo-data.mjs', 'reviewer-account.mjs']) {
     const r = run(s, [], live);
     assert.equal(r.code, 1);
     assert.match(r.out, /not for feedtech-prod/);
@@ -209,7 +242,7 @@ test('seed, seed again and cleanup leave the catalogue, staff and real users exa
   assert.equal((await admin.doc('prices/ddgs').get()).get('days')['2026-01-01'], undefined);
   assert.equal((await signIn('01000008001', '246810')).localId, 'demo01');
   assert.deepEqual(await realNow(), real);
-  assert.equal((await auth.listUsers()).users.length, 12);
+  assert.equal((await auth.listUsers()).users.length, 13); // 10 demo, 2 real, the reviewer
 
   // An account deleted in the app during a demo: its documents are gone, a subcollection can be left.
   await auth.deleteUser('demo10');
@@ -217,16 +250,16 @@ test('seed, seed again and cleanup leave the catalogue, staff and real users exa
   await during();
 
   const full = json(await all());
-  const listed = ok(cleanup('--dry-run'));
+  const listed = ok(cleanup()); // a dry run unless --apply
   assert.deepEqual(json(await all()), full);
-  assert.equal((await auth.listUsers()).users.length, 11);
+  assert.equal((await auth.listUsers()).users.length, 12);
   for (const p of Object.keys(full)) {
     assert.equal(listed.includes(`  ${p}\n`), !(p in real) && !(p in mixed), `dry run: ${p}`);
   }
   for (const p of ['negotiations/mixed', 'notifications/mixed', 'activity/mixed']) assert.match(listed, new RegExp(`${p}  \\(`));
 
-  ok(cleanup());
+  ok(cleanup('--apply'));
   assert.deepEqual(json(await all()), json({ ...real, ...mixed }));
-  assert.deepEqual((await auth.listUsers()).users.map((u) => u.uid).sort(), ['boss', 'real']);
-  ok(cleanup()); // nothing left is fine too
+  assert.deepEqual((await auth.listUsers()).users.map((u) => u.uid).sort(), ['app-review', 'boss', 'real']);
+  ok(cleanup('--apply')); // nothing left is fine too
 });

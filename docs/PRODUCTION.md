@@ -134,8 +134,8 @@ them back on the market, and it removes what the demo accounts did last time. No
 
 ### Before launch
 ```
-node cleanup-demo-data.mjs --dry-run
 node cleanup-demo-data.mjs
+node cleanup-demo-data.mjs --apply
 ```
 The first command only lists what would go; the second deletes it, and that cannot be undone. It removes every tagged
 document with its subcollections, what the demo accounts added in the app, their price averages and the 10 logins. The
