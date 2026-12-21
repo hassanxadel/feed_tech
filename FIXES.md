@@ -2,6 +2,67 @@
 
 Each entry: the issue, why it mattered, and what changed. Newest work first.
 
+## App Store review and security audit (21 Dec 2026)
+
+docs/APP_STORE.md has the guideline table and the release steps; docs/SECURITY.md has the attacks and their proofs.
+
+**1. [3.1.1, 3.1.3] The iPhone app showed the 1,800 EGP fee, the InstaPay link and "دفعت".** Why: a digital
+subscription unlocked inside an iOS app must use In-App Purchase, and an app may not point to another way to pay.
+Change: on iOS (unless the build sets `IOS_EXTERNAL_PAYMENT_UI=true`) the waiting and ended screens and the renewal
+reminders say only that the FeedTech team will get in touch, with a WhatsApp button to support: no price, link or
+payment action (`AppEnv.quietPayment`, `lib/core/env/app_env.dart`). Web and Android are unchanged. TC-WIDGET-076.
+
+**2. [1.2] Businesses could not report or block each other, and nothing filtered abusive text.** Why: apps with
+user-generated content must offer all four. Change: a ⋯ menu on every ad, request and business (report with a reason,
+report the business, block), a "النشاطات المحظورة" list in the account menu, a word filter in every free-text field
+(`lib/core/utils/word_filter.dart`), and a Reports page in the dashboard where staff hide content or (owner) suspend
+the account, each logged. The rules keep reports private and block offers and price questions from a blocked
+business. TC-WIDGET-077 to 080 and 082; four rules tests.
+
+**3. [1.2] The terms had no zero-tolerance clause and the app showed no contact.** Change: web/terms.html, section 5,
+now bans obscene, abusive, sexual, violent and hateful content with removal and suspension without refund, and says how
+reports are handled within 24 hours; the account menu has "تواصل معنا" (support@feedtech.app).
+
+**4. [5.1.1(v)] Account deletion left the block list behind, and could erase a suspension.** Change: deletion also
+removes `users/{uid}/blocked`, and keeps the `accounts` record of a suspended business (status only). TC-WIDGET-081.
+
+**5. [5.1.1] Camera and photo purpose strings were Arabic only.** Change: Arabic with English after it
+(ios/Runner/Info.plist), so a reviewer reads why the app asks.
+
+**6. [5.1.2] No privacy manifest.** Change: ios/Runner/PrivacyInfo.xcprivacy (no tracking, the data types FeedTech
+collects, all for app functionality; UserDefaults reason CA92.1), added to the Runner target.
+
+**7. [2.1] Sharing the Excel file or an order PDF would crash on an iPad.** Why: iPadOS shows the share sheet as a
+popover and needs a place to point at; without it UIKit throws. Change: both pass the middle of the screen
+(`sharePositionOrigin`, `bounds`).
+
+**8. [2.1] No way for App Review to sign in.** Change: `tool/reviewer-account.mjs` makes an active, verified business
+with a password, one ad and one request, never tagged as demo data (the demo cleanup leaves it). TC-REVIEW-001.
+
+**9. [Security S-06] A suspended business could delete its account record and make a new pending one.** Change: the
+rules refuse that delete while suspended. **[S-08] Anyone could publish under another company's name or logo.**
+Change: an ad or request carries the author's own company and logo (`ownBrand` in firestore.rules). **[S-10] One
+anonymous sign-in could ask for codes for any number of phones.** Why: staff would message strangers on WhatsApp,
+which risks the business number. Change: at most 6 per sign-in a day (`otpAskers`). **[S-11] A report could name
+any business as the owner of what it reports**, so staff could suspend an innocent one. Change: the rules check the
+owner against the ad's seller, the request's buyer or the reported business. tool/pentest.test.mjs.
+
+**10. [Security] The app's web site sent no security headers.** Change: both sites send a Content-Security-Policy,
+X-Frame-Options, nosniff, Referrer-Policy, HSTS and Permissions-Policy (firebase.json); the dashboard may never be
+framed. The page's inline script moved to web/boot.js. Tested on a production build and signed in on the emulators.
+
+**11. [Data loss] No backup, and the demo cleanup deleted unless told not to.** Change: a nightly encrypted backup on
+GitHub Actions kept 14 days, with a restore that never deletes (docs/BACKUP.md, TC-BACKUP-001/002); the cleanup now
+only lists unless given `--apply`.
+
+**12. [Android] `allowBackup` let adb or a cloud restore copy the signed-in session.** Change: `android:allowBackup="false"`.
+
+**13. [Tests] demo.test.mjs had failed since the Apple rules (9d3657f).** Why: a new profile must claim its phone in
+the same batch, and the replay did not. Change: the replay writes the phone index as the app does.
+
+**14. [Release] No way to build for iOS on this Windows computer.** Change: codemagic.yaml (TestFlight on a cloud Mac)
+and the Mac steps in docs/APP_STORE.md.
+
 ## Sign-up codes sent by hand on WhatsApp, and staff phone pushes (15 Dec 2026)
 
 docs/MANUAL_OTP.md describes the feature. Related problems found on the way and fixed:
