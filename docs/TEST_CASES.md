@@ -1992,7 +1992,7 @@ counted in the summary above. The attacks and what each proves are in [SECURITY.
 | staff hide a reported ad and close the report only with a log entry against its owner | `tool/rules.test.mjs` | 1.2: staff action |
 | a business blocks another: private to it, and the blocked one sends it no offers or price questions | `tool/rules.test.mjs` | 1.2: blocking |
 | a hidden request takes no offers; only the owner suspends an account from a report | `tool/rules.test.mjs` | 1.2: hide, suspend |
-| S-01 … S-10 | `tool/pentest.test.mjs` | the ten attacks of SECURITY.md, each refused |
+| S-01 … S-11 | `tool/pentest.test.mjs` | the eleven attacks of SECURITY.md, each refused |
 | TC-BACKUP-001 backup and restore: every document and value type comes back; encrypted; dry run by default | `tool/backup.test.mjs` | [BACKUP.md](BACKUP.md) |
 | TC-BACKUP-002 backup refuses a passphrase shorter than 16 characters, and stops before a copy uses too many free reads | `tool/backup.test.mjs` | the free daily reads stay for the app |
 | TC-REVIEW-001 App Store reviewer account: a dry run writes nothing; then active for a year, verified, phone proved | `tool/demo.test.mjs` | `tool/reviewer-account.mjs`; the demo cleanup leaves it (the seed-and-cleanup test counts it as a real user) |

@@ -353,7 +353,8 @@ class FirebaseProfileRepository implements ProfileRepository {
       _review(uid),
       for (final o in orders.docs) o.reference.collection('contacts').doc(uid),
       db.doc('users/$uid'),
-      db.doc('accounts/$uid'),
+      // A suspension stays: just the status, no personal data (firestore.rules, docs/SECURITY.md S-06).
+      if ((await db.doc('accounts/$uid').get()).data()?['accountStatus'] != 'suspended') db.doc('accounts/$uid'),
       // The phone is free for a new account.
       if (Me.phone.isNotEmpty) db.doc('phoneIndex/${Me.phone}'),
       db.doc('phoneVerifications/$uid'),

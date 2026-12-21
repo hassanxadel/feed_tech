@@ -17,7 +17,7 @@ import 'package:feedtech/features/profile/domain/business.dart';
 int cairoDay(DateTime t) => (t.millisecondsSinceEpoch + 7200000) ~/ 86400000;
 
 /// Tries per code and requests per phone per day, as firestore.rules allow.
-const maxTries = 5, maxRequestsPerDay = 5;
+const maxTries = 5, maxRequestsPerDay = 5, maxAsksPerSignIn = 6; // firestore.rules: otpPhones, otpAskers
 
 /// Statuses of a request that still waits for its code to be used.
 const openStatuses = ['pending', 'emailed', 'coded', 'sent'];
@@ -50,10 +50,18 @@ class ManualOtpService implements OtpService {
         final tomorrow = DateTime.fromMillisecondsSinceEpoch((today + 1) * 86400000 - 7200000);
         throw AuthFailure('too-many-sends', {'retryAfter': tomorrow.difference(now).inSeconds});
       }
+      // This sign-in's own count (firestore.rules: at most 6 requests a day, whatever the numbers).
+      final mine = (await db.doc('otpAskers/$uid').get()).data();
+      final asked = mine?['day'] == today ? (mine!['count'] as num).toInt() : 0;
+      if (asked >= maxAsksPerSignIn) {
+        final tomorrow = DateTime.fromMillisecondsSinceEpoch((today + 1) * 86400000 - 7200000);
+        throw AuthFailure('too-many-sends', {'retryAfter': tomorrow.difference(now).inSeconds});
+      }
       final r = db.collection('otpRequests').doc();
       final b = db.batch()
         ..set(r, {'phone': e164, 'uid': uid, 'createdAt': FieldValue.serverTimestamp(), 'status': 'pending'})
-        ..set(counter, {'last': r.id, 'lastAt': FieldValue.serverTimestamp(), 'day': today, 'count': count + 1});
+        ..set(counter, {'last': r.id, 'lastAt': FieldValue.serverTimestamp(), 'day': today, 'count': count + 1})
+        ..set(db.doc('otpAskers/$uid'), {'lastAt': FieldValue.serverTimestamp(), 'day': today, 'count': asked + 1});
       // This phone's previous request, if it is ours and still open, is closed: only the newest counts.
       final prev = c?['last'] as String?;
       if (prev != null && openStatuses.contains(await _statusOf(prev))) {

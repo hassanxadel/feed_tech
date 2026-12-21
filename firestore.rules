@@ -140,7 +140,9 @@ service cloud.firestore {
       allow update: if signedIn() && me() == uid && changesOnly(['paymentClaimedAt'])
         && request.resource.data.paymentClaimedAt == request.time
         && resource.data.accountStatus in ['pending', 'active', 'expired'];
-      allow delete: if signedIn() && me() == uid; // account deletion
+      // Account deletion. A suspension stays (just this status, no personal data): deleting it and making a new
+      // pending record would hide the suspension from staff (docs/SECURITY.md, S-06).
+      allow delete: if signedIn() && me() == uid && resource.data.accountStatus != 'suspended';
 
       // statusNote: staff only, never shown to the business.
       match /staff/{doc} {
@@ -237,6 +239,18 @@ service cloud.firestore {
           : (request.resource.data.count == resource.data.count + 1 && request.resource.data.count <= 5));
     }
 
+    // Per sign-in: at most 6 code requests a day, whatever the numbers, so one sign-in cannot fill the staff queue
+    // with requests for many numbers (docs/SECURITY.md, S-10). otpPhones limits each number.
+    match /otpAskers/{uid} {
+      allow get: if anyAuth() && me() == uid;
+      allow create, update: if anyAuth() && me() == uid
+        && request.resource.data.keys().hasOnly(['lastAt', 'day', 'count'])
+        && request.resource.data.lastAt == request.time && request.resource.data.day == cairoDay()
+        && ((resource == null || resource.data.day != cairoDay())
+          ? request.resource.data.count == 1
+          : (request.resource.data.count == resource.data.count + 1 && request.resource.data.count <= 6));
+    }
+
     match /otpRequests/{id} {
       allow read: if (anyAuth() && resource.data.uid == me()) || isAdmin();
       allow list: if isAdmin();
@@ -245,7 +259,8 @@ service cloud.firestore {
         && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time
         && !registered(request.resource.data.phone)
         && getAfter(otpPhone(request.resource.data.phone)).data.last == id
-        && getAfter(otpPhone(request.resource.data.phone)).data.lastAt == request.time;
+        && getAfter(otpPhone(request.resource.data.phone)).data.lastAt == request.time
+        && getAfter(/databases/$(database)/documents/otpAskers/$(me())).data.lastAt == request.time;
       // Its asker: replaced by a newer request for the phone, or verified together with phoneVerifications.
       allow update: if anyAuth() && resource.data.uid == me() && (
           (changesOnly(['status']) && request.resource.data.status == 'replaced'
@@ -572,8 +587,17 @@ service cloud.firestore {
         'minOrder', 'hidePrice', 'price', 'payments', 'deliveryDays', 'photos', 'notes', 'active', 'priceAt',
         'publishedAt', 'expiresAt', 'createdAt'];
     }
+    // What I publish carries my own business name and logo, never another company's (docs/SECURITY.md, S-08). An
+    // ad keeps the name and logo it had until they change, so a business that renamed itself can still renew it.
+    function ownBrand(d) {
+      let u = get(/databases/$(database)/documents/users/$(me())).data;
+      let old = resource == null ? {} : resource.data;
+      return (d.get('company', '') in ['', u.get('company', '')] || d.get('company', '') == old.get('company', null))
+        && (d.get('sellerLogo', null) in [null, '', u.get('logo', null)]
+          || d.get('sellerLogo', null) == old.get('sellerLogo', null));
+    }
     function adOk(d) {
-      return d.sellerId == me()
+      return d.sellerId == me() && ownBrand(d)
         && d.get('expiresAt', null) is timestamp && d.expiresAt < request.time + duration.value(25, 'h')
         && (d.get('hidePrice', false) != true || d.get('price', null) == null)
         && (d.get('price', null) == null || price(d, 'price'))
@@ -634,7 +658,7 @@ service cloud.firestore {
       allow create: if active()
         && createKeys(['buyerId', 'company', 'area', 'gov', 'materialId', 'origin', 'qty', 'specs', 'packaging', 'budget',
           'deliveryDate', 'payment', 'notes', 'open', 'createdAt'], ['buyerId', 'materialId', 'qty', 'budget', 'deliveryDate', 'payment', 'area'])
-        && request.resource.data.buyerId == me() && str(request.resource.data, 'materialId', 1, 60)
+        && request.resource.data.buyerId == me() && ownBrand(request.resource.data) && str(request.resource.data, 'materialId', 1, 60)
         && tons(request.resource.data, 'qty') && price(request.resource.data, 'budget') && deliveryDay(request.resource.data)
         && request.resource.data.payment in payMethods() && oneOf(request.resource.data, 'packaging', packings())
         && text(request.resource.data, 'notes', 500) && text(request.resource.data, 'specs', 300)
@@ -786,6 +810,13 @@ service cloud.firestore {
     // Reports about an ad, a request or a business (App Store guideline 1.2): one per reporter and thing, its id
     // reporter_type_target. Read and handled by staff only; the reporter may only see that it sent one.
     match /reports/{id} {
+      // Who is behind the reported thing. The report must name them: staff hide, suspend and log against this
+      // owner, so a reporter may not point it at another business (docs/SECURITY.md, S-11).
+      function ownerOf(type, target) {
+        return type == 'user' ? target
+          : get(/databases/$(database)/documents/$(type == 'ad' ? 'ads' : 'requests')/$(target)).data
+            .get(type == 'ad' ? 'sellerId' : 'buyerId', '');
+      }
       allow get: if (signedIn() && id.matches(me() + '_(ad|request|user)_.+')) || isAdmin();
       allow list: if isAdmin();
       allow create: if member()
@@ -794,6 +825,7 @@ service cloud.firestore {
         && request.resource.data.reporter == me() && request.resource.data.type in ['ad', 'request', 'user']
         && str(request.resource.data, 'target', 1, 128) && str(request.resource.data, 'owner', 1, 128)
         && request.resource.data.owner != me()
+        && request.resource.data.owner == ownerOf(request.resource.data.type, request.resource.data.target)
         && id == me() + '_' + request.resource.data.type + '_' + request.resource.data.target
         && request.resource.data.reason in ['spam', 'fraud', 'offensive', 'fake', 'other']
         && text(request.resource.data, 'note', 500) && request.resource.data.at == request.time

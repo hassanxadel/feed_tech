@@ -358,12 +358,12 @@ describe('a suspended business', () => {
   test('cannot post, but can still read', async () => {
     await assertFails(setDoc(doc(collection(suspended, 'ads')), ad(SUS, { company: id('ad') })));
     await assertSucceeds(getDocs(query(collection(suspended, 'ads'), where('sellerId', '==', SUS))));
-    await assertSucceeds(setDoc(doc(collection(pending, 'ads')), ad(U2, { company: id('ad') }))); // others can
+    await assertSucceeds(setDoc(doc(collection(pending, 'ads')), ad(U2, { company: 'two', notes: id('ad') }))); // others can
   });
 });
 
 describe('the server checks every form like the app does', () => {
-  const tag = { company: id('form') }; // marks the documents for clean-up
+  const tag = { notes: id('form') }; // marks the documents for clean-up
   test('ads: sensible numbers, a known packaging and payment, at most 24 hours, no extra fields', async () => {
     const add = (over) => setDoc(doc(collection(user, 'ads')), ad(U1, { ...tag, ...over }));
     await assertSucceeds(add({}));
@@ -927,11 +927,13 @@ describe('manual WhatsApp codes: asked anonymously, made by staff, checked by th
   /** Asks for a code: the request and the phone's counter, in one batch. */
   async function ask(db, uid, phone, { as: asker = uid } = {}) {
     const prev = (await getDoc(doc(db, `otpPhones/${phone}`))).data();
+    const mine = (await getDoc(doc(db, `otpAskers/${uid}`)).catch(() => null))?.data();
     const r = doc(collection(db, 'otpRequests'));
     await writeBatch(db)
       .set(r, { phone, uid: asker, createdAt: serverTimestamp(), status: 'pending' })
       .set(doc(db, `otpPhones/${phone}`), { last: r.id, lastAt: serverTimestamp(), day: today(),
         count: prev?.day === today() ? prev.count + 1 : 1 })
+      .set(doc(db, `otpAskers/${uid}`), { lastAt: serverTimestamp(), day: today(), count: mine?.day === today() ? mine.count + 1 : 1 })
       .commit();
     return r.id;
   }
@@ -975,7 +977,7 @@ describe('manual WhatsApp codes: asked anonymously, made by staff, checked by th
       await deleteDoc(doc(db, `otpPhones/${p}`));
       await deleteDoc(doc(db, `phoneIndex/${p}`));
     }
-    for (const col of ['otpRequests', 'otpSecrets', 'otpAttempts', 'phoneVerifications']) {
+    for (const col of ['otpRequests', 'otpSecrets', 'otpAttempts', 'phoneVerifications', 'otpAskers']) {
       for (const d of (await getDocs(collection(db, col))).docs) {
         if (d.id.includes(run) || JSON.stringify(d.data()).includes(run) || phones.includes(d.data().phone)) await deleteDoc(d.ref);
       }
