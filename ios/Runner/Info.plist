@@ -26,6 +26,21 @@
 		<string>????</string>
 		<key>CFBundleVersion</key>
 		<string>$(FLUTTER_BUILD_NUMBER)</string>
+		<!-- Sign in with Google: Google's page returns to the app through REVERSED_CLIENT_ID from GoogleService-Info.plist.
+		     Without it, Google Sign-In stops the app the moment the button is tapped. -->
+		<key>CFBundleURLTypes</key>
+		<array>
+			<dict>
+				<key>CFBundleTypeRole</key>
+				<string>Editor</string>
+				<key>CFBundleURLSchemes</key>
+				<array>
+					<string>com.googleusercontent.apps.46602944359-0u53ekfr4nkd2sdc1beo8gniav9n9nop</string>
+				</array>
+			</dict>
+		</array>
+		<key>GIDClientID</key>
+		<string>46602944359-0u53ekfr4nkd2sdc1beo8gniav9n9nop.apps.googleusercontent.com</string>
 		<key>LSApplicationQueriesSchemes</key>
 		<array>
 			<string>whatsapp</string>

@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "46602944359-kol19sscmvvf1dh8f1bv3qc6bo9dn59v.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.feedtech.app",
+            "certificate_hash": "f029e744546d6d524d2caadba76f15346aad06b0"
+          }
+        },
+        {
           "client_id": "46602944359-a83gqbq4gs178vdfgourocvnvcj0nk2p.apps.googleusercontent.com",
           "client_type": 3
         }

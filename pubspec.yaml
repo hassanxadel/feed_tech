@@ -41,6 +41,8 @@ dependencies:
   printing: ^5.14.3
   archive: ^4.0.9
   xml: ^6.5.0
+  # Sign in with Google on Android and iPhone (the web uses Firebase's popup or page). 6.2.2 and 7.x need a newer Flutter.
+  google_sign_in: ^6.2.1
 
 dev_dependencies:
   flutter_test:
