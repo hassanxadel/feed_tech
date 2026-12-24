@@ -85,7 +85,8 @@ S-06, S-08, S-10 and S-11 failed; after them all eleven pass, with the 85 rules 
    - The git history has keys of older test projects. If those projects still exist, delete them.
 2. **Authorized domains:** Firebase → Authentication → Settings → Authorized domains: keep `localhost`, the two
    `web.app` and two `firebaseapp.com` domains; remove anything else.
-3. **Sign-in providers:** keep Email/Password and Anonymous (used to ask for a code). Phone and Google: turn off if on.
+3. **Sign-in providers:** keep Email/Password and Anonymous (used to ask for a code). Google: on since 23 Dec 2026
+   (a Google account still proves a phone before anything else, docs/APPLE_SIGN_IN.md). Phone: turn off if on.
    Apple: only when you set it up (docs/APPLE_SIGN_IN.md).
 4. **Email enumeration protection:** Authentication → Settings → User actions → turn it on.
 5. **Password policy:** Authentication → Settings → Password policy: minimum length 8, require a number, mode

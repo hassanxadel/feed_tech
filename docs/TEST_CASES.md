@@ -25,7 +25,7 @@ The latest full run and its results: [TEST_REPORT.md](TEST_REPORT.md).
 | Photos | 3 |  |  | 3 |
 | Admin dashboard | 14 |  |  | 14 |
 | Account activation | 5 | 6 |  | 11 |
-| Accounts: sign up, sign in, sign out |  | 21 | 4 | 25 |
+| Accounts: sign up, sign in, sign out |  | 25 | 4 | 29 |
 | Request form |  | 7 | 1 | 8 |
 | Ad form |  | 6 | 1 | 7 |
 | Ad card |  | 3 |  | 3 |
@@ -35,7 +35,9 @@ The latest full run and its results: [TEST_REPORT.md](TEST_REPORT.md).
 | Contact buttons |  | 7 |  | 7 |
 | Reports, payments and Excel | 15 | 6 |  | 21 |
 | Reporting and blocking (App Store 1.2) |  | 5 |  | 5 |
-| **All** | **109** | **82** | **13** | **204** |
+| Pull-to-refresh |  | 5 |  | 5 |
+| New version on the web |  | 1 |  | 1 |
+| **All** | **109** | **92** | **13** | **214** |
 
 - **Unit** tests check one rule or calculation, without a screen.
 - **Widget** tests use one real screen with stand-ins for the server and the phone.
@@ -1695,14 +1697,14 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Expected result:** The template is saved; row 2 is ready, row 3 says the product is unknown; only the good ad is published, with the seller's place
 - **Test:** `test/widget/reports_test.dart`, "TC-WIDGET-069 import ads: the template, each row checked with its errors, then the valid ones in one go"
 
-### TC-WIDGET-070: the Apple button: only with the flag, black, as tall as the main button, on both screens
+### TC-WIDGET-070: the Apple button: only once switched on, black, as tall as the main button, on both screens
 
 - **Type / feature:** Widget / Accounts: sign up, sign in, sign out
-- **Preconditions:** The flag APPLE_SIGN_IN_ENABLED, codes sent by hand
-- **Steps:** Open the sign-in screen without and with the flag; tap the Apple button; open the new-account screen; show the button on a dark screen; switch to the backend's codes
+- **Preconditions:** Codes sent by hand; the web on a computer
+- **Steps:** Open the sign-in screen with Apple off, then switched on in config/auth; tap the Apple button; open the new-account screen; show the button on a dark screen; switch to the backend's codes
 - **Test data:** None
-- **Expected result:** No button without the flag. With it: "أو", then a black "تسجيل الدخول باستخدام Apple" as tall as "دخول"; the tap starts the Apple sign-in; "المتابعة باستخدام Apple" on the new-account screen; white on a dark screen; no button with the backend's codes
-- **Test:** `test/widget/apple_sign_in_test.dart`, "TC-WIDGET-070 the Apple button: only with the flag, black, as tall as the main button, on both screens"
+- **Expected result:** No button while off. Switched on: "أو", then a black "المتابعة باستخدام Apple" as tall as "دخول"; the tap starts the Apple sign-in; the button on the new-account screen too; white on a dark screen; no button with the backend's codes
+- **Test:** `test/widget/apple_sign_in_test.dart`, "TC-WIDGET-070 the Apple button: only once switched on, black, as tall as the main button, on both screens"
 
 ### TC-WIDGET-071: an Apple account proves its phone first; the password is optional
 
@@ -1811,6 +1813,96 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Test data:** Three ads
 - **Expected result:** The hidden ad never shows; blocking removes that business's ads at once, unblocking brings them back; nothing more arrives after cancelling
 - **Test:** `test/widget/moderation_test.dart`, "TC-WIDGET-082 lists leave out hidden content and blocked businesses, and change when someone is blocked"
+
+### TC-WIDGET-083: the buttons on each platform: Android Google only, Apple first on Apple devices
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** Google and Apple switched on in config/auth, codes sent by hand
+- **Steps:** Ask which buttons show on: the Android app; the App Store iPhone build (with the Apple entitlement), with and without Apple switched on; the Sideloadly iPhone build; a browser on an iPhone, an iPad/Mac, and a computer; with both switched off; with the backend's codes
+- **Test data:** None
+- **Expected result:** Android: Google. App Store build: Apple then Google, and nothing when Apple is off (guideline 4.8). Sideloadly: Google. iPhone/iPad/Mac browser: Apple then Google (Google alone while Apple is off). Computer: Google then Apple. Nothing when both are off or with the backend's codes
+- **Test:** `test/widget/google_sign_in_test.dart`, "TC-WIDGET-083 the buttons on each platform: Android Google only, Apple first on Apple devices"
+
+### TC-WIDGET-084: the Google button: white with the four-colour G, as tall as the main button, on both screens
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** The Android app, Google switched on
+- **Steps:** Open the sign-in screen; tap the Google button; open the new-account screen; show the button on a dark screen; close Google's sheet; let Google refuse
+- **Test data:** None
+- **Expected result:** "أو", then a white "المتابعة باستخدام Google" with a #747775 border and the G, as tall as "دخول", and no Apple button; the tap starts the Google sign-in; the button on the new-account screen too; #131314 on a dark screen; closing the sheet says nothing; a refusal says "تعذّر الدخول بـ Google"
+- **Test:** `test/widget/google_sign_in_test.dart`, "TC-WIDGET-084 the Google button: white with the four-colour G, as tall as the main button, on both screens"
+
+### TC-WIDGET-085: a new Google account proves its phone; a number that has an account gets Google linked
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** Signed in with Google, no proved phone
+- **Steps:** Enter 01012345678, ask for the code, type it, skip the password; then, as a second Google sign-in, enter the same number, which now has an account, and type its password
+- **Test data:** 01012345678, code 482913, password feed1234
+- **Expected result:** "أكّد رقم موبايلك"; the code is asked for +201012345678 and the step ends. The second time: no code, "ربط Google" and its text, and the password moves Google to that account (google.com, +201012345678, feed1234)
+- **Test:** `test/widget/google_sign_in_test.dart`, "TC-WIDGET-085 a new Google account proves its phone; a number that has an account gets Google linked"
+
+### TC-WIDGET-086: طرق الدخول: link or unlink Google, never the last way in; Apple not offered on Android
+
+- **Type / feature:** Widget / Accounts: sign up, sign in, sign out
+- **Preconditions:** The Android app; an account with Google only; Google and Apple switched on
+- **Steps:** Open طرق الدخول; add a password; unlink Google; link it again
+- **Test data:** Password feed1234
+- **Expected result:** "Google مربوط بحسابك", no unlink while Google is the only way in, no Apple on Android; the password is added; after unlinking Google the password cannot be removed; Google links again and the password can be removed
+- **Test:** `test/widget/google_sign_in_test.dart`, "TC-WIDGET-086 طرق الدخول: link or unlink Google, never the last way in; Apple not offered on Android"
+
+### TC-WIDGET-087: the market: a pull reads the first page again, keeps the ads meanwhile, says تم التحديث
+
+- **Type / feature:** Widget / Pull-to-refresh
+- **Preconditions:** The market with one ad
+- **Steps:** A second ad is published; pull the market down; then pull while the server fails; then open it while the server fails and pull until it answers
+- **Test data:** Two ads
+- **Expected result:** While it reloads the first ad stays and no skeleton shows; the ads are read again with the first page's size, the new ad shows, and "تم التحديث"; a failing server says "تعذّر التحديث"; the error screen can be pulled and then shows the ads
+- **Test:** `test/widget/refresh_test.dart`, "TC-WIDGET-087 the market: a pull reads the first page again, keeps the ads meanwhile, says تم التحديث"
+
+### TC-WIDGET-088: my orders: a pull reads the deals again, from the server
+
+- **Type / feature:** Widget / Pull-to-refresh
+- **Preconditions:** طلباتي with no deals
+- **Steps:** A negotiation starts elsewhere; pull the page down
+- **Test data:** One deal
+- **Expected result:** "لا توجد مفاوضات جارية" first; after the pull the deals are read a second time (a new listener), the negotiation is counted, and "تم التحديث"
+- **Test:** `test/widget/refresh_test.dart`, "TC-WIDGET-088 my orders: a pull reads the deals again, from the server"
+
+### TC-WIDGET-089: notifications: pulled when empty, it shows the new one; without internet it says so
+
+- **Type / feature:** Widget / Pull-to-refresh
+- **Preconditions:** No notifications
+- **Steps:** A notification arrives; pull the empty list; then lose the internet and pull again
+- **Test data:** One notification
+- **Expected result:** The empty list can be pulled; the notifications are read again and the new one shows, with "تم التحديث"; without internet nothing is read and "لا يوجد اتصال بالإنترنت" shows
+- **Test:** `test/widget/refresh_test.dart`, "TC-WIDGET-089 notifications: pulled when empty, it shows the new one; without internet it says so"
+
+### TC-WIDGET-090: the iOS control on iPhones, iPads and Macs; the Android circle elsewhere; both green
+
+- **Type / feature:** Widget / Pull-to-refresh
+- **Preconditions:** A page with data that changes
+- **Steps:** Show it on Android; show it on an iPhone and pull its large title down; show a page without changing data
+- **Test data:** None
+- **Expected result:** Android: the Material circle in #1B7A43. iPhone: the iOS control, whose spinner shows in #1B7A43 under the large title (it no longer stretches into the pull), then "تم التحديث". No control on a page without changing data
+- **Test:** `test/widget/refresh_test.dart`, "TC-WIDGET-090 the iOS control on iPhones, iPads and Macs; the Android circle elsewhere; both green"
+
+### TC-WIDGET-091: the dashboard: a pull starts the list stream again, says تم التحديث or the error
+
+- **Type / feature:** Widget / Pull-to-refresh
+- **Preconditions:** A dashboard page with a live list showing 1
+- **Steps:** Pull it down and let the new stream answer 2; pull again and let it fail
+- **Test data:** None
+- **Expected result:** The pull starts a new listener while 1 stays on screen; 2 shows with "تم التحديث"; a failure says "تعذّر التحديث"
+- **Test:** `test/widget/refresh_test.dart`, "TC-WIDGET-091 the dashboard: a pull starts the list stream again, says تم التحديث or the error"
+
+### TC-WIDGET-092: a newer deploy shows "نسخة جديدة متاحة" and a tap reloads; the same or an older one does not
+
+- **Type / feature:** Widget / New version on the web
+- **Preconditions:** A web build with a build id
+- **Steps:** Open the app while the site serves the same build, an older one, none it can read, and a newer one; tap "تحديث"; open a build without a build id
+- **Test data:** Build ids 20261224T0100-abc1234 (this app), 20261223T2300-0ffee11 (older), 20261224T0230-beef123 (newer)
+- **Expected result:** The strip shows only for the newer build, above the app; the tap reloads the page; a build without an id never asks
+- **Test:** `test/widget/new_version_test.dart`, "TC-WIDGET-092 a newer deploy shows "نسخة جديدة متاحة" and a tap reloads; the same or an older one does not"
 
 ## Integration tests
 
@@ -1985,7 +2077,8 @@ Before each integration test nobody is signed in and the app has no drafts; the 
 ## Security rules, attacks and tool scripts
 
 Node tests on the Firebase emulators with the real `firestore.rules` (`firebase emulators:start --only auth,firestore`,
-then in `tool`: `node --test rules.test.mjs`, `pentest.test.mjs`, `backup.test.mjs`, `demo.test.mjs`). They are not
+then in `tool`: `node --test rules.test.mjs`, `pentest.test.mjs`, `google-flow.test.mjs`, `backup.test.mjs`,
+`demo.test.mjs`). They are not
 counted in the summary above. The attacks and what each proves are in [SECURITY.md](SECURITY.md).
 
 | Test | File | Proves |
@@ -1994,6 +2087,11 @@ counted in the summary above. The attacks and what each proves are in [SECURITY.
 | staff hide a reported ad and close the report only with a log entry against its owner | `tool/rules.test.mjs` | 1.2: staff action |
 | a business blocks another: private to it, and the blocked one sends it no offers or price questions | `tool/rules.test.mjs` | 1.2: blocking |
 | a hidden request takes no offers; only the owner suspends an account from a report | `tool/rules.test.mjs` | 1.2: hide, suspend |
+| Sign in with Google, and with Apple (each test runs for both): without a phone no profile, account, phone, papers or market, even if staff activate it; it proves its phone like any sign-up, then signs up with that phone only; a password for another phone proves nothing; it cannot claim a phone that already has an account | `tool/rules.test.mjs` | a Google or Apple account proves a phone before anything else |
+| config/auth: the sign-in screen reads which buttons show before anyone signs in; only the console changes it | `tool/rules.test.mjs` | the switch for Google and Apple |
+| a new Google account: nothing before its phone, then the code, the profile with Google's name, pending | `tool/google-flow.test.mjs` | real sign-ins on the Auth emulator |
+| a number that already has an account: Google joins that account, never a second one | `tool/google-flow.test.mjs` | linking, not a duplicate |
+| closed half-way: Google opens the same account at the phone step, still blocked, and finishes | `tool/google-flow.test.mjs` | resuming at the phone step |
 | S-01 … S-11 | `tool/pentest.test.mjs` | the eleven attacks of SECURITY.md, each refused |
 | TC-BACKUP-001 backup and restore: every document and value type comes back; encrypted; dry run by default | `tool/backup.test.mjs` | [BACKUP.md](BACKUP.md) |
 | TC-BACKUP-002 backup refuses a passphrase shorter than 16 characters, and stops before a copy uses too many free reads | `tool/backup.test.mjs` | the free daily reads stay for the app |

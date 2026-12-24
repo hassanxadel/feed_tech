@@ -324,13 +324,18 @@ type, the phone's own log, `junit.xml` for CI servers, and a screenshot of the p
 
 **Firebase Hosting, rules and indexes** (after `firebase login`):
 
-```
-flutter build web --release --pwa-strategy=none
-flutter build web --release --pwa-strategy=none -t lib/admin/main.dart -o build/admin
+```powershell
+$id = "$((Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmm'))-$(git rev-parse --short HEAD)"
+flutter build web --release --pwa-strategy=none --dart-define=ENV=prod --dart-define=BUILD_ID=$id
+Set-Content -NoNewline -Encoding ascii build/web/build-id.txt $id
+flutter build web --release --pwa-strategy=none -t lib/admin/main.dart -o build/admin --dart-define=VAPID_KEY=<key>
 firebase deploy --only hosting,firestore:rules,firestore:indexes --project feedtech-prod
 ```
 
-Keep `--pwa-strategy=none`: Flutter's own service worker kept showing old versions after an update.
+Keep `--pwa-strategy=none`: Flutter's own service worker kept showing old versions after an update. `BUILD_ID` and
+`build/web/build-id.txt` hold the same text: a web app left open (the home-screen app) asks for that file every 15
+minutes and shows "نسخة جديدة متاحة" once the site serves a newer build. Without them nothing breaks; it just never
+asks.
 
 **Android.** Create an upload key and `android/key.properties` once ([docs/PRODUCTION.md](docs/PRODUCTION.md), part 6),
 raise the version in `pubspec.yaml`, then build the file for Google Play:

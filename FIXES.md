@@ -2,6 +2,48 @@
 
 Each entry: the issue, why it mattered, and what changed. Newest work first.
 
+## Sign in with Google and Apple, and pull-to-refresh (23 Dec 2026)
+
+docs/APPLE_SIGN_IN.md has how sign-in with Google and Apple works, the switch (`config/auth`), and the steps left
+for Apple.
+
+**1. Pull-to-refresh did not reload, and one list never even tried.** Why: the page "refreshed" by giving its
+content a new key. The market's ads come from a controller that the key does not touch, so a pull spun for 0.6 s and
+changed nothing. The other lists were rebuilt with the same Firestore stream, and a Firestore stream shares one
+listener while anyone listens: the new list joined it before the old one left, so no fresh read started, and the
+list could sit on its skeleton until something changed. Change: a pull now makes every `Live()` cancel and listen
+again, which starts a new listener read from the server, keeping its rows on screen meanwhile (one spinner, the
+page's). The market starts again from the first page. The month summary, customers and suppliers, حسابي
+(subscription and papers) and the dashboard lists reload too. It ends with "تم التحديث", or with what went wrong (no
+internet, or the server's error). TC-WIDGET-087 to 091.
+
+**2. On iPhone, pull-to-refresh never showed on the main screens.** Why: their large title stretched to fill the pull,
+so the refresh control below it got no room. Change: a page that can be refreshed no longer stretches its title on
+Apple devices; the other platforms get Android's refresh circle. Both are in the app's green. TC-WIDGET-090.
+
+**3. Google could not sign anyone in, on any platform.** Why, one per platform: Android had no SHA-1 registered, so
+`google-services.json` had no OAuth client and Google refuses the app; the iPhone app had no URL scheme for Google's
+answer, and Google Sign-In stops the app when the button is tapped without it; and the web uses the site's own
+domain for sign-in (for Safari, see lib/main.dart), while the web OAuth client allowed only the `firebaseapp.com`
+return address, so Google would answer "redirect_uri_mismatch". Change: the debug SHA-1 and SHA-256 added and
+`google-services.json` downloaded again, the URL scheme and `GIDClientID` in `ios/Runner/Info.plist`, and
+`https://feedtech-prod.web.app` with its `/__/auth/handler` added to the web OAuth client. There is no release
+keystore yet: when there is, its SHA-1 must be added too (docs/APPLE_SIGN_IN.md).
+
+**4. Google's account picker would have said "project-46602944359".** Why: that is the public name Firebase gives a
+new project. Change: it is "FeedTech" (Authentication → Sign-in method → Google).
+
+**5. Apple needed a new build to switch on.** Why: a build flag hid the button. Change: the button now follows
+`config/auth` in Firestore, which the sign-in screen reads before anyone signs in and only the console can change;
+the flag now only says whether the iPhone build has the Apple entitlement. The App Store build shows Google only
+together with Apple (guideline 4.8).
+
+**6. A web app left open never learned about a new deploy.** Why: the site has no service worker and is served with
+no-cache, so a fresh open always gets the new build, but the home-screen app is rarely opened fresh: it stays in
+memory for days. Change: the web build carries a build id (`BUILD_ID`) and the deploy writes the same id to
+`/build-id.txt`; every 15 minutes, and when the app comes back to the screen, it reads that file and, if the site's
+build is newer, shows "نسخة جديدة متاحة" with "تحديث", which reloads the page. TC-WIDGET-092.
+
 ## App Store review and security audit (21 Dec 2026)
 
 docs/APP_STORE.md has the guideline table and the release steps; docs/SECURITY.md has the attacks and their proofs.

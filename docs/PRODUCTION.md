@@ -43,9 +43,8 @@ flutterfire configure --project=feedtech-prod --out=lib/firebase_options.dart --
 Then run `git diff`: only those two files, `lib/firebase_options.dart` and `firebase.json` should change.
 
 ## 3. Rules, websites, catalogue
+The build commands, with the build id for "نسخة جديدة متاحة", are in the README (Firebase Hosting, rules and indexes).
 ```
-flutter build web --release --pwa-strategy=none
-flutter build web --release --pwa-strategy=none -t lib/admin/main.dart -o build/admin
 firebase deploy --only hosting,firestore:rules,firestore:indexes --project feedtech-prod
 ```
 The app's site hosts `privacy.html`, `terms.html` and the banner photos that the phone apps open.
