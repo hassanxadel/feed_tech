@@ -25,7 +25,7 @@ The latest full run and its results: [TEST_REPORT.md](TEST_REPORT.md).
 | Photos | 3 |  |  | 3 |
 | Admin dashboard | 14 |  |  | 14 |
 | Account activation | 5 | 6 |  | 11 |
-| Accounts: sign up, sign in, sign out |  | 25 | 4 | 29 |
+| Accounts: sign up, sign in, sign out | 1 | 25 | 4 | 30 |
 | Request form |  | 7 | 1 | 8 |
 | Ad form |  | 6 | 1 | 7 |
 | Ad card |  | 3 |  | 3 |
@@ -37,7 +37,7 @@ The latest full run and its results: [TEST_REPORT.md](TEST_REPORT.md).
 | Reporting and blocking (App Store 1.2) |  | 5 |  | 5 |
 | Pull-to-refresh |  | 5 |  | 5 |
 | New version on the web |  | 1 |  | 1 |
-| **All** | **109** | **92** | **13** | **214** |
+| **All** | **110** | **92** | **13** | **215** |
 
 - **Unit** tests check one rule or calculation, without a screen.
 - **Widget** tests use one real screen with stand-ins for the server and the phone.
@@ -1060,6 +1060,15 @@ No preparation is needed for the unit tests.
 - **Test data:** Coded and sent requests a few minutes old; one two days old; a verified one
 - **Expected result:** A new code for the recent ones; none for the old or verified one
 - **Test:** `test/unit/otp_whatsapp_test.dart`, "TC-UNIT-109 a code that runs out while its page is open is made again, but not for a request a day old"
+
+### TC-UNIT-110: linking or unlinking a way in needs a sign-in from the last 5 minutes
+
+- **Type / feature:** Unit / Accounts: sign up, sign in, sign out
+- **Preconditions:** None
+- **Steps:** Ask whether a sign-in 4 min 59 s, 5 min and 3 days ago, and one with no time, is recent
+- **Test data:** Now 10 Dec 2026 12:00
+- **Expected result:** Only 4 min 59 s ago is recent. Otherwise طرق الدخول says "اخرج وادخل مرة أخرى"
+- **Test:** `test/unit/account_test.dart`, "TC-UNIT-110 linking or unlinking a way in needs a sign-in from the last 5 minutes"
 
 ## Widget tests
 

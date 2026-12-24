@@ -1,9 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:feedtech/features/profile/domain/account.dart';
+import 'package:feedtech/features/profile/domain/business.dart' show signedInRecently;
 
 void main() {
   final now = DateTime(2026, 12, 10, 12);
+
+  test('TC-UNIT-110 linking or unlinking a way in needs a sign-in from the last 5 minutes', () {
+    expect(signedInRecently(now.subtract(const Duration(minutes: 4, seconds: 59)), now), isTrue);
+    expect(signedInRecently(now.subtract(const Duration(minutes: 5)), now), isFalse);
+    expect(signedInRecently(now.subtract(const Duration(days: 3)), now), isFalse);
+    expect(signedInRecently(null, now), isFalse, reason: 'Firebase does not know when');
+  });
   Access of(AccountStatus s, {DateTime? until}) => accessFor(Account(s, expiresAt: until), now);
 
   test('TC-UNIT-081 only an active account, with no end or one still ahead, opens the market', () {

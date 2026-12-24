@@ -35,7 +35,7 @@ AppleAuthProvider get _apple => AppleAuthProvider()
   ..addScope('email')
   ..addScope('name');
 
-/// Google's account chooser each time on the web; on phones the plugin's own sign-in, ended at sign-out, does it.
+/// Google's account chooser each time, on the web and on phones (_googleCredential).
 GoogleAuthProvider get _googleWeb => GoogleAuthProvider()..setCustomParameters({'prompt': 'select_account'});
 AuthProvider _web(String provider) => provider == 'google.com' ? _googleWeb : _apple;
 
@@ -43,9 +43,12 @@ AuthProvider _web(String provider) => provider == 'google.com' ? _googleWeb : _a
 /// use, so the web and the tests never touch the plugin.
 final _google = GoogleSignIn(scopes: const ['email']);
 
-Future<AuthCredential> _googleCredential() async {
+/// [reuse]: the account chosen a moment ago (linking it after the password); otherwise the chooser shows again,
+/// since the plugin would silently hand back whichever account it last held (another person's, on a shared phone).
+Future<AuthCredential> _googleCredential({bool reuse = false}) async {
   try {
-    final account = await _google.signIn(); // the account already chosen, if the plugin still has one
+    if (!reuse) await _googleOut();
+    final account = await _google.signIn();
     if (account == null) throw const AuthFailure('canceled');
     final t = await account.authentication;
     return GoogleAuthProvider.credential(idToken: t.idToken, accessToken: t.accessToken);
@@ -147,13 +150,17 @@ class FirebaseAuthRepository implements AuthRepository {
       });
 
   @override
-  Future<void> link(String provider) => _wrap(() => _link(provider));
+  Future<void> link(String provider) => _wrap(() {
+        if (!signedInRecently(_auth.currentUser!.metadata.lastSignInTime)) throw const AuthFailure('methods-again');
+        return _link(provider);
+      });
 
   /// [page]: the whole page on the web, for a link that does not follow a tap at once (a popup would be blocked).
-  Future<void> _link(String provider, {bool page = false}) async {
+  /// [reuse]: on phones, Google's account just chosen.
+  Future<void> _link(String provider, {bool page = false, bool reuse = false}) async {
     final u = _auth.currentUser!;
     if (!kIsWeb && provider == 'google.com') {
-      await u.linkWithCredential(await _googleCredential());
+      await u.linkWithCredential(await _googleCredential(reuse: reuse));
     } else if (!kIsWeb) {
       await u.linkWithProvider(_apple);
     } else if (page || _redirect) {
@@ -166,6 +173,7 @@ class FirebaseAuthRepository implements AuthRepository {
   @override
   Future<void> unlink(String method) => _wrap(() async {
         if (methods.length < 2) throw const AuthFailure('last-method');
+        if (!signedInRecently(_auth.currentUser!.metadata.lastSignInTime)) throw const AuthFailure('methods-again');
         await _auth.currentUser!.unlink(method);
         if (method == 'google.com') await _googleOut(revoke: true);
       });
@@ -185,7 +193,7 @@ class FirebaseAuthRepository implements AuthRepository {
         }
         await _auth.signInWithEmailAndPassword(email: loginName(e164), password: password);
         // On phones Google's plugin still has the account just chosen: it links without asking again.
-        await _link(provider, page: true);
+        await _link(provider, page: true, reuse: true);
       });
 
   @override
@@ -219,7 +227,7 @@ class FirebaseAuthRepository implements AuthRepository {
   @override
   Future<void> signOut() async {
     await Drafts.clearAll();
-    if (methods.contains('google.com')) await _googleOut();
+    await _googleOut(); // also a Google account chosen for a sign-in that then failed
     await _auth.signOut();
   }
 }

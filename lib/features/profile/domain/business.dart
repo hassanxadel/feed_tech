@@ -119,6 +119,11 @@ class AuthFailure implements Exception {
   final Map<String, Object?> extra;
 }
 
+/// Linking or unlinking a way in needs a sign-in from the last 5 minutes (Firebase's own window for a new
+/// password): an unlocked phone left signed in cannot add someone else's Google or Apple for later.
+bool signedInRecently(DateTime? at, [DateTime? now]) =>
+    at != null && (now ?? DateTime.now()).difference(at) < const Duration(minutes: 5);
+
 abstract class AuthRepository {
   /// The signed-in user's id, or null when signed out.
   Stream<String?> watchUser();

@@ -44,6 +44,15 @@ memory for days. Change: the web build carries a build id (`BUILD_ID`) and the d
 `/build-id.txt`; every 15 minutes, and when the app comes back to the screen, it reads that file and, if the site's
 build is newer, shows "نسخة جديدة متاحة" with "تحديث", which reloads the page. TC-WIDGET-092.
 
+**7. On phones, Google could hand back the last account without asking, and a signed-in phone could link another
+Google.** Why: Google's plugin returns the account it still holds instead of showing the chooser, and it kept one
+after a sign-in that failed (and after sign-out from a non-Google account); so another person on the same phone
+could get it, and "confirm with Google" before deleting the account asked nothing. Linking needed no recent sign-in,
+so anyone holding an unlocked, signed-in phone could link their own Google and keep access after a password change.
+Change: the chooser shows every time, except to link the account just chosen after its password; sign-out always ends
+the plugin's sign-in; linking and unlinking in طرق الدخول need a sign-in from the last 5 minutes, as Firebase asks for
+a new password. TC-UNIT-110. Found by the automated security review of the commits.
+
 ## App Store review and security audit (21 Dec 2026)
 
 docs/APP_STORE.md has the guideline table and the release steps; docs/SECURITY.md has the attacks and their proofs.

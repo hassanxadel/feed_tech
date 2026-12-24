@@ -72,6 +72,7 @@ String authMessage(Object e) {
     'operation-not-allowed' => 'الدخول غير متاح الآن. تواصل معنا وسنحل المشكلة سريعاً.',
     'apple-again' => 'لحماية حسابك، اخرج وادخل بـ Apple مرة أخرى، ثم كمّل من نفس المكان.',
     'google-again' => 'لحماية حسابك، اخرج وادخل بـ Google مرة أخرى، ثم كمّل من نفس المكان.',
+    'methods-again' => 'لحماية حسابك، اخرج وادخل مرة أخرى، ثم غيّر طرق الدخول خلال 5 دقائق.',
     'credential-already-in-use' => 'الحساب ده مربوط بحساب تاني في فيد تك.',
     'provider-already-linked' => 'الطريقة دي مربوطة بحسابك بالفعل.',
     'account-exists-with-different-credential' => 'البريد ده عليه حساب تاني في فيد تك. ادخل برقمك وكلمة السر.',
