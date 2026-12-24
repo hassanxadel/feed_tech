@@ -10,6 +10,7 @@ import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import 'package:feedtech/app/di.dart';
+import 'package:feedtech/features/auth/presentation/auth_screens.dart' show forgetSwitches;
 import 'package:feedtech/core/data/save_file.dart';
 import 'package:feedtech/core/env/app_env.dart';
 import 'package:feedtech/features/moderation/domain/moderation.dart';
@@ -168,19 +169,25 @@ class FakeAuth implements AuthRepository {
     signIns.add((e164, password));
   }
 
-  // Sign in with Apple: [phone] is empty for an Apple account without a password, [proved] its proved phone.
+  // Sign in with Google or Apple: [phone] is empty for such an account without a password, [proved] its proved
+  // phone. [switchedOn] plays config/auth: none by default, so the other screens' tests see no extra buttons.
   @override
   String phone = '', displayName = '';
   String? proved;
   @override
   List<String> methods = ['password'];
-  int appleSignIns = 0, appleLinks = 0, signOuts = 0;
-  final added = <(String, String)>[], moved = <(String, String)>[], unlinked = <String>[];
+  Set<String> switchedOn = {};
+  int signOuts = 0;
+  final signedInWith = <String>[], links = <String>[];
+  final added = <(String, String)>[], moved = <(String, String, String)>[], unlinked = <String>[];
 
   @override
-  Future<void> signInWithApple() async {
+  Future<Set<String>> providers() async => switchedOn;
+
+  @override
+  Future<void> signInWith(String provider) async {
     if (failWith != null) throw failWith!;
-    appleSignIns++;
+    signedInWith.add(provider);
   }
 
   @override
@@ -193,9 +200,9 @@ class FakeAuth implements AuthRepository {
   }
 
   @override
-  Future<void> linkApple() async {
-    appleLinks++;
-    methods = [...methods, 'apple.com'];
+  Future<void> link(String provider) async {
+    links.add(provider);
+    methods = [...methods, provider];
   }
 
   @override
@@ -205,9 +212,9 @@ class FakeAuth implements AuthRepository {
   }
 
   @override
-  Future<void> moveAppleTo(String e164, String password) async {
+  Future<void> moveTo(String provider, String e164, String password) async {
     if (failWith != null) throw failWith!;
-    moved.add((e164, password));
+    moved.add((provider, e164, password));
   }
 
   @override
@@ -444,6 +451,7 @@ final savedFiles = <(String, Uint8List)>[];
   );
   final unused = Unused();
   AppEnv.otpProvider = OtpProvider.manual;
+  forgetSwitches(); // config/auth is read again, from this test's FakeAuth
   savedFiles.clear();
   saveFile = (name, bytes, _) async => savedFiles.add((name, bytes));
   deps = Deps(

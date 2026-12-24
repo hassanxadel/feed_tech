@@ -149,35 +149,40 @@ abstract class AuthRepository {
   Future<void> changePassword(String password);
   Future<void> signOut();
 
-  // Sign in with Apple (AppEnv.appleSignIn, docs/APPLE_SIGN_IN.md). An Apple account has no login name: its phone is
-  // the one it proves with a code (phoneVerifications/{uid}), and it cannot use the app before.
+  // Sign in with Google or Apple (docs/APPLE_SIGN_IN.md): [provider] 'google.com' or 'apple.com'. Such an account has
+  // no login name: its phone is the one it proves with a code (phoneVerifications/{uid}), and it cannot use the app
+  // before.
 
-  /// Apple's sheet on iPhone, Apple's page elsewhere: a popup on computers, the whole page in phones' browsers
-  /// (Safari blocks popups), which come back signed in.
-  Future<void> signInWithApple();
+  /// Which of 'google.com' and 'apple.com' are switched on (config/auth, set in the Firebase console). Google alone
+  /// when the switch cannot be read.
+  Future<Set<String>> providers();
 
-  /// Back from Apple's page in a phone's browser: Firebase finishes the sign-in or link itself; this says why not.
+  /// Google's or Apple's own sheet on phones. On the web a popup on Windows and Linux computers, and the whole page
+  /// everywhere else (Safari blocks popups), which comes back signed in.
+  Future<void> signInWith(String provider);
+
+  /// Back from Google's or Apple's page in a browser: Firebase finishes the sign-in or link itself; this says why not.
   Future<void> finishRedirect();
 
   /// The phone this sign-in proved, live; null until it proves one.
   Stream<String?> watchProvedPhone(String uid);
 
-  /// The name Apple gave at the first sign-in (empty if none), to fill in the profile.
+  /// The name Google or Apple gave (empty if none), to fill in the profile.
   String get displayName;
 
-  /// How the account signs in: 'password' (phone + password), 'apple.com'.
+  /// How the account signs in: 'password' (phone + password), 'google.com', 'apple.com'.
   List<String> get methods;
 
   /// A password for the account's proved phone [e164], so it can also sign in with phone + password.
   Future<void> addPassword(String e164, String password);
-  Future<void> linkApple();
+  Future<void> link(String provider);
 
   /// Never the last way in ('last-method').
   Future<void> unlink(String method);
 
-  /// [e164] already has an account: this Apple sign-in, still at its phone step with nothing saved, is deleted, the
-  /// account is signed in with [password], and Apple is linked to it.
-  Future<void> moveAppleTo(String e164, String password);
+  /// [e164] already has an account: this Google or Apple sign-in, still at its phone step with nothing saved, is
+  /// deleted, the account is signed in with [password], and [provider] is linked to it.
+  Future<void> moveTo(String provider, String e164, String password);
 }
 
 abstract class ProfileRepository {

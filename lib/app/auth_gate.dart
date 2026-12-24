@@ -41,7 +41,7 @@ class AuthGate extends StatelessWidget {
       );
 }
 
-/// No phone, no app: an Apple account without a password has no login name, so it proves a phone first
+/// No phone, no app: a Google or Apple account without a password has no login name, so it proves a phone first
 /// (phoneVerifications/{uid}, also required by firestore.rules). Closed half-way, it opens here again.
 class PhoneGate extends StatefulWidget {
   const PhoneGate({super.key, required this.uid});
@@ -64,7 +64,7 @@ class _PhoneGateState extends State<PhoneGate> {
           final phone = s.data;
           if (phone == null || _proving) {
             _proving = true;
-            return PhoneCodeFlow(purpose: 'apple', onDone: () => setState(() => _proving = false));
+            return PhoneCodeFlow(purpose: 'idp', onDone: () => setState(() => _proving = false));
           }
           return ProfileGate(uid: widget.uid, phone: phone);
         },

@@ -30,10 +30,18 @@ class AppEnv {
   /// The backend answers only with the Cloud API: welcome messages, staff decisions, WhatsApp notices.
   static bool get usesBackend => otpProvider == OtpProvider.cloudApi;
 
-  /// "تسجيل الدخول باستخدام Apple" (docs/APPLE_SIGN_IN.md). Off until the Apple provider is set up in Firebase
-  /// Authentication; switch it on with `--dart-define=APPLE_SIGN_IN_ENABLED=true`. Apple accounts prove a phone with
-  /// the codes sent by hand, so the button shows only with those. Not const, so a test can switch it.
-  static bool appleSignIn = const bool.fromEnvironment('APPLE_SIGN_IN_ENABLED');
+  /// This iPhone build carries the Sign in with Apple entitlement, which only a build signed with the paid Apple
+  /// Developer account can have: the TestFlight workflow (codemagic.yaml) passes
+  /// `--dart-define=APPLE_SIGN_IN_ENABLED=true`, the unsigned build for Sideloadly does not. The web and Android need
+  /// no flag: config/auth in Firestore switches Google and Apple there (docs/APPLE_SIGN_IN.md). Not const, so a test
+  /// can switch it.
+  static bool appleEntitlement = const bool.fromEnvironment('APPLE_SIGN_IN_ENABLED');
+
+  /// The Android app (not the web on an Android phone). Not final, so a test can switch it.
+  static bool android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// An iPhone, iPad or Mac, in the app or in a browser (Safari, the home-screen app): Apple's button comes first.
+  static bool get appleDevice => const {TargetPlatform.iOS, TargetPlatform.macOS}.contains(defaultTargetPlatform);
 
   /// The plan, the InstaPay button and "دفعت" on the activation screens and the subscription card.
   static bool paymentGateEnabled = const bool.fromEnvironment('PAYMENT_GATE_ENABLED', defaultValue: true);

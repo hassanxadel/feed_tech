@@ -164,12 +164,13 @@ class ProfileScreen extends StatelessWidget {
                 ),
               ]),
               Section(header: 'الإعدادات', inset: 66, children: [
-                if (appleOffered || deps.auth.methods.contains('apple.com'))
+                // Google and Apple come with the codes sent by hand (or were linked before the backend's).
+                if (deps.otp.manual || deps.auth.methods.length > 1)
                   IosTile(
                     key: const Key('account-methods'),
                     icon: Symbols.key_rounded,
                     title: 'طرق الدخول',
-                    subtitle: 'رقمك وكلمة السر، وApple',
+                    subtitle: AppEnv.android ? 'رقمك وكلمة السر، وGoogle' : 'رقمك وكلمة السر، وGoogle وApple',
                     onTap: () => open(context, const SignInMethodsScreen()),
                   )
                 else
@@ -332,7 +333,7 @@ Future<void> deleteAccountFlow(BuildContext context) async {
 }
 
 Future<void> _delete(BuildContext context, String password) async {
-  String? problem; // empty: Apple's sheet was closed, nothing to say
+  String? problem; // empty: Google's or Apple's sheet was closed, nothing to say
   final nav = Navigator.of(context);
   final ok = await attempt(context, () async {
     try {
@@ -341,8 +342,8 @@ Future<void> _delete(BuildContext context, String password) async {
     } on AuthFailure catch (e) {
       if (const {'wrong-password', 'invalid-credential', 'invalid-login-credentials'}.contains(e.code)) {
         problem = 'كلمة السر غير صحيحة. لم يُحذف الحساب.';
-      } else if (e.code == 'apple-again' || appleCancelled(e)) {
-        problem = appleCancelled(e) ? '' : authMessage(e);
+      } else if (e.code == 'apple-again' || e.code == 'google-again' || signInCancelled(e)) {
+        problem = signInCancelled(e) ? '' : authMessage(e);
       } else {
         rethrow;
       }

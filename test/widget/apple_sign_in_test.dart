@@ -1,5 +1,6 @@
-// Sign in with Apple (docs/APPLE_SIGN_IN.md): the button only with the flag, and an Apple account proves a phone
-// before anything else; a phone that already has an account gets Apple linked instead of a second account.
+// Sign in with Apple (docs/APPLE_SIGN_IN.md): the button only once switched on (config/auth), and an Apple account
+// proves a phone before anything else; a phone that already has an account gets Apple linked instead of a second
+// account. Google's own cases are in google_sign_in_test.dart.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,9 +18,13 @@ import '../support/screens.dart';
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  void appleOn() {
-    AppEnv.appleSignIn = true;
-    addTearDown(() => AppEnv.appleSignIn = false);
+  // Apple switched on in config/auth, on the web of a computer (the tests' platform is Android, which never shows it).
+  void appleOn(FakeAuth auth) {
+    auth.switchedOn = {'apple.com'};
+    forgetSwitches(); // read once per launch
+    final android = AppEnv.android;
+    AppEnv.android = false;
+    addTearDown(() => AppEnv.android = android);
   }
 
   Color fill(WidgetTester t, Finder button) => t
@@ -28,42 +33,44 @@ void main() {
       .backgroundColor!
       .resolve({})!;
 
-  testWidgets('TC-WIDGET-070 the Apple button: only with the flag, black, as tall as the main button, on both screens',
+  testWidgets('TC-WIDGET-070 the Apple button: only once switched on, black, as tall as the main button, on both screens',
       (t) async {
     final f = useFakes();
     await show(t, const LoginScreen());
     expect(byKey('login-apple'), findsNothing, reason: 'off until Apple is set up in Firebase');
 
-    appleOn();
-    await show(t, const LoginScreen());
+    appleOn(f.auth);
+    await show(t, const LoginScreen(key: Key('on'))); // a new screen: the same const one would not be built again
     expect(find.text('أو'), findsOneWidget);
-    expect(find.text('تسجيل الدخول باستخدام Apple'), findsOneWidget);
+    expect(find.text('المتابعة باستخدام Apple'), findsOneWidget);
     expect(fill(t, byKey('login-apple')), Colors.black);
     expect(t.getSize(byKey('login-apple')).height, t.getSize(byKey('login-submit')).height);
     await tapKey(t, 'login-apple');
-    expect(f.auth.appleSignIns, 1);
+    expect(f.auth.signedInWith, ['apple.com']);
 
     await show(t, const PhoneCodeFlow(purpose: 'signup'));
-    expect(find.text('المتابعة باستخدام Apple'), findsOneWidget);
+    expect(byKey('signup-apple'), findsOneWidget);
 
     // White on a dark screen.
     await show(
         t,
         Theme(
             data: ThemeData(brightness: Brightness.dark),
-            child: Scaffold(body: AppleButton(key: const Key('dark'), label: 'Apple', onPressed: () async {}))));
+            child: Scaffold(
+                body: IdpButton(key: const Key('dark'), provider: 'apple.com', label: 'Apple', onPressed: () async {}))));
     expect(fill(t, byKey('dark')), Colors.white);
 
     // Apple accounts prove their phone with the codes sent by hand: none with the backend's codes.
     AppEnv.otpProvider = OtpProvider.cloudApi;
-    await show(t, const LoginScreen());
+    forgetSwitches();
+    await show(t, const LoginScreen(key: Key('backend')));
     expect(byKey('login-apple'), findsNothing);
   });
 
   testWidgets('TC-WIDGET-071 an Apple account proves its phone first; the password is optional', (t) async {
     final f = useFakes();
     var done = 0;
-    await show(t, PhoneCodeFlow(purpose: 'apple', onDone: () => done++));
+    await show(t, PhoneCodeFlow(purpose: 'idp', onDone: () => done++));
     expect(find.text('أكّد رقم موبايلك'), findsOneWidget);
     await tapKey(t, 'step-back');
     expect(f.auth.signOuts, 1, reason: 'the first screen: back signs out, nothing opens without the phone');
@@ -78,7 +85,7 @@ void main() {
     expect(f.auth.added, isEmpty);
 
     // Or with a password, so the phone signs in too.
-    await show(t, PhoneCodeFlow(key: const Key('again'), purpose: 'apple', onDone: () => done++));
+    await show(t, PhoneCodeFlow(key: const Key('again'), purpose: 'idp', onDone: () => done++));
     await typeIn(t, 'code-phone', '01012345678');
     await next(t);
     await typeIn(t, 'code-digits', '482913');
@@ -92,7 +99,8 @@ void main() {
 
   testWidgets('TC-WIDGET-072 a phone that already has an account: Apple joins it, no second account', (t) async {
     final f = useFakes()..otp.requestFails = const AuthFailure('already-registered');
-    await show(t, PhoneCodeFlow(purpose: 'apple', onDone: () {}));
+    f.auth.methods = ['apple.com'];
+    await show(t, PhoneCodeFlow(purpose: 'idp', onDone: () {}));
     await typeIn(t, 'code-phone', '01012345678');
     await next(t);
     expect(find.text('الرقم ده عليه حساب بالفعل'), findsOneWidget);
@@ -100,15 +108,15 @@ void main() {
     expect(find.text('01012345678'), findsOneWidget);
 
     f.auth.failWith = const AuthFailure('invalid-credential');
-    await typeIn(t, 'link-apple-password', 'wrong123');
-    await tapKey(t, 'link-apple-submit');
+    await typeIn(t, 'link-password', 'wrong123');
+    await tapKey(t, 'link-submit');
     expect(find.textContaining('رقم الهاتف أو كلمة السر غير صحيحة'), findsOneWidget);
     expect(f.auth.moved, isEmpty);
 
     f.auth.failWith = null;
-    await typeIn(t, 'link-apple-password', 'feed1234');
-    await tapKey(t, 'link-apple-submit');
-    expect(f.auth.moved, [('+201012345678', 'feed1234')]);
+    await typeIn(t, 'link-password', 'feed1234');
+    await tapKey(t, 'link-submit');
+    expect(f.auth.moved, [('apple.com', '+201012345678', 'feed1234')]);
     expect(f.otp.requests, isEmpty, reason: 'no code for a number that has an account');
     await messageLeaves(t);
   });
@@ -128,7 +136,7 @@ void main() {
 
   testWidgets('TC-WIDGET-075 طرق الدخول: add a password, link or unlink Apple, never the last way in', (t) async {
     final f = useFakes()..auth.methods = ['apple.com'];
-    appleOn();
+    appleOn(f.auth);
     Me.phone = '+201012345678';
     await show(t, const SignInMethodsScreen());
     expect(byKey('methods-apple-off'), findsNothing, reason: 'Apple is the only way in');
@@ -147,7 +155,7 @@ void main() {
     expect(byKey('methods-password-off'), findsNothing, reason: 'the password is now the only way in');
 
     await tapKey(t, 'methods-apple');
-    expect(f.auth.appleLinks, 1);
+    expect(f.auth.links, ['apple.com']);
     expect(byKey('methods-password-off'), findsOneWidget);
     await messageLeaves(t);
     Me.clear();

@@ -12,6 +12,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import 'package:feedtech/core/data/backend.dart';
 import 'package:feedtech/core/env/app_env.dart';
@@ -33,9 +35,42 @@ AppleAuthProvider get _apple => AppleAuthProvider()
   ..addScope('email')
   ..addScope('name');
 
-/// Phones' browsers leave for Apple's page and come back: Safari blocks the popup a computer gets.
+/// Google's account chooser each time on the web; on phones the plugin's own sign-in, ended at sign-out, does it.
+GoogleAuthProvider get _googleWeb => GoogleAuthProvider()..setCustomParameters({'prompt': 'select_account'});
+AuthProvider _web(String provider) => provider == 'google.com' ? _googleWeb : _apple;
+
+/// Sign in with Google on Android and iPhone (google_sign_in): its tokens become a Firebase credential. Made on first
+/// use, so the web and the tests never touch the plugin.
+final _google = GoogleSignIn(scopes: const ['email']);
+
+Future<AuthCredential> _googleCredential() async {
+  try {
+    final account = await _google.signIn(); // the account already chosen, if the plugin still has one
+    if (account == null) throw const AuthFailure('canceled');
+    final t = await account.authentication;
+    return GoogleAuthProvider.credential(idToken: t.idToken, accessToken: t.accessToken);
+  } on PlatformException catch (e) {
+    throw AuthFailure(switch (e.code) {
+      'sign_in_canceled' => 'canceled',
+      'network_error' => 'network-request-failed',
+      _ => 'google-failed',
+    });
+  }
+}
+
+/// Ends the plugin's sign-in, so the next one asks which account; [revoke] also withdraws FeedTech's access.
+Future<void> _googleOut({bool revoke = false}) async {
+  if (kIsWeb) return;
+  try {
+    await (revoke ? _google.disconnect() : _google.signOut());
+  } catch (_) {} // nothing signed in with the plugin on this phone
+}
+
+/// Browsers on phones, tablets and Macs leave for Google's or Apple's page and come back: Safari blocks the popup
+/// a Windows or Linux computer gets.
 bool get _redirect =>
-    kIsWeb && (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.android);
+    kIsWeb &&
+    const {TargetPlatform.iOS, TargetPlatform.android, TargetPlatform.macOS}.contains(defaultTargetPlatform);
 
 class FirebaseAuthRepository implements AuthRepository {
   final _auth = FirebaseAuth.instance;
@@ -58,7 +93,8 @@ class FirebaseAuthRepository implements AuthRepository {
   @override
   String? get uid => _auth.currentUser?.uid;
 
-  /// Empty for an Apple account without a password: its e-mail is Apple's, and its phone is in phoneVerifications.
+  /// Empty for a Google or Apple account without a password: its e-mail is theirs, and its phone is in
+  /// phoneVerifications.
   @override
   String get phone {
     final u = _auth.currentUser;
@@ -67,14 +103,23 @@ class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> signInWithApple() => _wrap(() async {
-        if (!kIsWeb) {
+  Future<Set<String>> providers() async {
+    final on = await db.doc('config/auth').get().then((d) => d.data() ?? const <String, Object?>{},
+        onError: (Object _) => const <String, Object?>{});
+    return {if (on['google'] != false) 'google.com', if (on['apple'] == true) 'apple.com'};
+  }
+
+  @override
+  Future<void> signInWith(String provider) => _wrap(() async {
+        if (!kIsWeb && provider == 'google.com') {
+          await _auth.signInWithCredential(await _googleCredential());
+        } else if (!kIsWeb) {
           // iPhone: Firebase saves the name Apple gives at the first sign-in as the account's display name.
           await _auth.signInWithProvider(_apple);
         } else if (_redirect) {
-          await _auth.signInWithRedirect(_apple);
+          await _auth.signInWithRedirect(_web(provider));
         } else {
-          await _auth.signInWithPopup(_apple);
+          await _auth.signInWithPopup(_web(provider));
         }
       });
 
@@ -102,17 +147,19 @@ class FirebaseAuthRepository implements AuthRepository {
       });
 
   @override
-  Future<void> linkApple() => _wrap(() => _linkApple());
+  Future<void> link(String provider) => _wrap(() => _link(provider));
 
-  /// [page]: Apple's whole page on the web, for a link that does not follow a tap at once (a popup would be blocked).
-  Future<void> _linkApple({bool page = false}) async {
+  /// [page]: the whole page on the web, for a link that does not follow a tap at once (a popup would be blocked).
+  Future<void> _link(String provider, {bool page = false}) async {
     final u = _auth.currentUser!;
-    if (!kIsWeb) {
+    if (!kIsWeb && provider == 'google.com') {
+      await u.linkWithCredential(await _googleCredential());
+    } else if (!kIsWeb) {
       await u.linkWithProvider(_apple);
     } else if (page || _redirect) {
-      await u.linkWithRedirect(_apple);
+      await u.linkWithRedirect(_web(provider));
     } else {
-      await u.linkWithPopup(_apple);
+      await u.linkWithPopup(_web(provider));
     }
   }
 
@@ -120,23 +167,25 @@ class FirebaseAuthRepository implements AuthRepository {
   Future<void> unlink(String method) => _wrap(() async {
         if (methods.length < 2) throw const AuthFailure('last-method');
         await _auth.currentUser!.unlink(method);
+        if (method == 'google.com') await _googleOut(revoke: true);
       });
 
   @override
-  Future<void> moveAppleTo(String e164, String password) => _wrap(() async {
+  Future<void> moveTo(String provider, String e164, String password) => _wrap(() async {
         final u = _auth.currentUser;
-        // The Apple sign-in still at its phone step (none after a wrong password, when it is already gone).
-        if (u != null && phone.isEmpty && methods.contains('apple.com')) {
+        // The Google or Apple sign-in still at its phone step (none after a wrong password, when it is already gone).
+        if (u != null && phone.isEmpty && methods.contains(provider)) {
           if ((await db.doc('phoneVerifications/${u.uid}').get()).exists) throw const AuthFailure('already-registered');
           try {
-            await u.delete(); // frees Apple for the account; it has no profile, phone or data to lose
+            await u.delete(); // frees Google or Apple for the account; it has no profile, phone or data to lose
           } on FirebaseAuthException catch (e) {
             // Firebase deletes only a sign-in from the last few minutes.
-            throw AuthFailure(e.code == 'requires-recent-login' ? 'apple-again' : e.code);
+            throw AuthFailure(e.code == 'requires-recent-login' ? '${provider.split('.').first}-again' : e.code);
           }
         }
         await _auth.signInWithEmailAndPassword(email: loginName(e164), password: password);
-        await _linkApple(page: true);
+        // On phones Google's plugin still has the account just chosen: it links without asking again.
+        await _link(provider, page: true);
       });
 
   @override
@@ -170,6 +219,7 @@ class FirebaseAuthRepository implements AuthRepository {
   @override
   Future<void> signOut() async {
     await Drafts.clearAll();
+    if (methods.contains('google.com')) await _googleOut();
     await _auth.signOut();
   }
 }
@@ -301,22 +351,26 @@ class FirebaseProfileRepository implements ProfileRepository {
 
   /// Kept on purpose: negotiations and orders, because they are also the other company's records.
   /// The user's phone number is removed from those orders, and the profile they point to is deleted.
-  /// [password] is empty for an account that signs in with Apple only, and on phones whenever Apple is linked.
+  /// [password] is empty for an account without one (Google or Apple only), and on phones whenever Apple is linked.
   @override
   Future<void> deleteAccount(String password) async {
     final auth = FirebaseAuth.instance, user = auth.currentUser!;
+    final ways = {for (final p in user.providerData) p.providerId};
+    final iphone = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
     String? appleCode;
     try {
       // Firebase only deletes a sign-in that was confirmed recently, and it proves this is the owner.
       if (password.isNotEmpty) {
         await user.reauthenticateWithCredential(EmailAuthProvider.credential(email: user.email!, password: password));
-      } else if (!kIsWeb) {
+      } else if (!kIsWeb && ways.contains('apple.com') && (iphone || !ways.contains('google.com'))) {
         // Apple asks again; on iPhone its answer carries the code that withdraws FeedTech's Apple access (App Store).
         appleCode = (await user.reauthenticateWithProvider(_apple)).additionalUserInfo?.authorizationCode;
+      } else if (!kIsWeb && ways.contains('google.com')) {
+        await user.reauthenticateWithCredential(await _googleCredential());
       } else if (DateTime.now().difference(user.metadata.lastSignInTime ?? DateTime(2000)) > const Duration(minutes: 4)) {
         // shortcut: the web cannot withdraw Apple's access without a server (docs/APPLE_SIGN_IN.md), and a popup
         // after the questions would be blocked, so a recent sign-in is asked for; use a server on Blaze.
-        throw const AuthFailure('apple-again');
+        throw AuthFailure(ways.contains('apple.com') ? 'apple-again' : 'google-again');
       }
     } on FirebaseAuthException catch (e) {
       throw AuthFailure(e.code);
@@ -326,9 +380,9 @@ class FirebaseProfileRepository implements ProfileRepository {
       await _store.remove(user.uid); // the papers first: they are the most sensitive
       await _deleteData(user.uid);
       await Drafts.clearAll();
-      if (appleCode != null && defaultTargetPlatform == TargetPlatform.iOS) {
-        await auth.revokeTokenWithAuthorizationCode(appleCode);
-      }
+      if (appleCode != null && iphone) await auth.revokeTokenWithAuthorizationCode(appleCode);
+      // Google's plugin on phones: FeedTech's access is withdrawn and the next sign-in asks for an account again.
+      if (ways.contains('google.com')) await _googleOut(revoke: true);
       await user.delete();
     } finally {
       deleting = false;

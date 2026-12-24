@@ -34,11 +34,15 @@ workflows:
       - name: CocoaPods
         script: cd ios && pod install --repo-update
       - name: Build
-        # ENV=prod: the live project. No APPLE_SIGN_IN_ENABLED until Apple is set up (docs/APPLE_SIGN_IN.md).
+        # ENV=prod: the live project. Signed with the paid account, this build keeps the Sign in with Apple entitlement
+        # (ios/Runner/Runner.entitlements), so APPLE_SIGN_IN_ENABLED=true: Apple's button then shows once config/auth
+        # switches it on, and Google's only together with it (App Store guideline 4.8, docs/APPLE_SIGN_IN.md).
+        # An unsigned build for Sideloadly must NOT pass it: a free Apple ID cannot sign the entitlement.
         # Obfuscated, with the symbols kept for Crashlytics. The build number is Codemagic's, so every upload is new.
         script: |
           flutter build ipa --release \
             --dart-define=ENV=prod \
+            --dart-define=APPLE_SIGN_IN_ENABLED=true \
             --obfuscate --split-debug-info=build/symbols \
             --build-number=$BUILD_NUMBER \
             --export-options-plist=/Users/builder/export_options.plist
@@ -80,6 +84,7 @@ workflows:
       - name: CocoaPods
         script: cd ios && pod install --repo-update
       - name: Build unsigned
+        # No APPLE_SIGN_IN_ENABLED: without the entitlement this build offers Google only (docs/APPLE_SIGN_IN.md).
         script: |
           flutter build ios --release --no-codesign --dart-define=ENV=prod
           mkdir -p Payload
