@@ -149,6 +149,28 @@ void main() {
     expect(find.byType(RefreshIndicator), findsNothing, reason: 'only on pages with data that changes');
   });
 
+  testWidgets('TC-WIDGET-093 on Android a slow pull of under a third of the screen refreshes; iPhones keep the bounce',
+      (t) async {
+    useFakes();
+    await show(t, const IosPage(title: 'التنبيهات', refreshable: true, children: [Text('x')]));
+    final finger = await t.startGesture(t.getCenter(find.text('x')));
+    for (var i = 0; i < 30; i++) {
+      await finger.moveBy(const Offset(0, 10)); // 300 of 1000 px, slowly: no fling to help it
+      await t.pump(const Duration(milliseconds: 32));
+    }
+    await finger.up();
+    for (var i = 0; i < 12; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('تم التحديث'), findsOneWidget);
+    await messageLeaves(t);
+    expect(pagePhysics.parent, isA<ClampingScrollPhysics>());
+
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    expect(pagePhysics.parent, isA<BouncingScrollPhysics>());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   testWidgets('TC-WIDGET-091 the dashboard: a pull starts the list stream again, says تم التحديث or the error',
       (t) async {
     var listens = 0;

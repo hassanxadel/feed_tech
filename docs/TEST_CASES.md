@@ -35,9 +35,9 @@ The latest full run and its results: [TEST_REPORT.md](TEST_REPORT.md).
 | Contact buttons |  | 7 |  | 7 |
 | Reports, payments and Excel | 15 | 6 |  | 21 |
 | Reporting and blocking (App Store 1.2) |  | 5 |  | 5 |
-| Pull-to-refresh |  | 5 |  | 5 |
+| Pull-to-refresh |  | 6 |  | 6 |
 | New version on the web |  | 1 |  | 1 |
-| **All** | **110** | **92** | **13** | **215** |
+| **All** | **110** | **93** | **13** | **216** |
 
 - **Unit** tests check one rule or calculation, without a screen.
 - **Widget** tests use one real screen with stand-ins for the server and the phone.
@@ -1912,6 +1912,15 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Test data:** Build ids 20261224T0100-abc1234 (this app), 20261223T2300-0ffee11 (older), 20261224T0230-beef123 (newer)
 - **Expected result:** The strip shows only for the newer build, above the app; the tap reloads the page; a build without an id never asks
 - **Test:** `test/widget/new_version_test.dart`, "TC-WIDGET-092 a newer deploy shows "نسخة جديدة متاحة" and a tap reloads; the same or an older one does not"
+
+### TC-WIDGET-093: on Android a slow pull of under a third of the screen refreshes; iPhones keep the bounce
+
+- **Type / feature:** Widget / Pull-to-refresh
+- **Preconditions:** A page with data that changes, on Android, 1000 px tall
+- **Steps:** Drag it down slowly by 300 px (no fling) and let go
+- **Test data:** None
+- **Expected result:** The list refreshes and "تم التحديث" shows. Pages use Android's own scrolling on Android and the bounce on iPhones (under the bounce the same pull did not refresh)
+- **Test:** `test/widget/refresh_test.dart`, "TC-WIDGET-093 on Android a slow pull of under a third of the screen refreshes; iPhones keep the bounce"
 
 ## Integration tests
 

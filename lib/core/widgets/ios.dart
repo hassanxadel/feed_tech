@@ -135,7 +135,7 @@ class _IosPageState extends State<IosPage> {
           border: const Border(bottom: _hairline),
         ),
         body: _scope(CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+          physics: pagePhysics,
           slivers: [
             if (_iosControl) CupertinoSliverRefreshControl(onRefresh: _refresh, builder: _spinner),
             body,
@@ -147,7 +147,7 @@ class _IosPageState extends State<IosPage> {
     }
     return Scaffold(
       body: _scope(top: MediaQuery.paddingOf(context).top + 96, CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+        physics: pagePhysics,
         slivers: [
           CupertinoSliverNavigationBar(
             largeTitle: widget.titleWidget ?? Text(widget.title),
@@ -170,6 +170,11 @@ class _IosPageState extends State<IosPage> {
     );
   }
 }
+
+/// Scrolling of the app's pages: iOS's bounce on iPhones, iPads and Macs, Android's own edge elsewhere. Under the
+/// bounce, Android's refresh circle needed a pull of about half the screen; at Android's edge, a quarter.
+ScrollPhysics get pagePhysics => AlwaysScrollableScrollPhysics(
+    parent: AppEnv.appleDevice ? const BouncingScrollPhysics() : const ClampingScrollPhysics());
 
 // The iOS pull-to-refresh spinner, in the app's green.
 Widget _spinner(BuildContext context, RefreshIndicatorMode mode, double pulled, double trigger, double _) => Center(

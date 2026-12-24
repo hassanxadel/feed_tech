@@ -79,7 +79,7 @@ class StepFlow extends StatelessWidget {
             if (banner != null) banner!,
             Expanded(
               child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+                physics: pagePhysics,
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                 children: [child],
               ),

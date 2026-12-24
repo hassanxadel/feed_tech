@@ -54,6 +54,13 @@ the plugin's sign-in; linking and unlinking in طرق الدخول need a sign-i
 a new password, measured with a fresh ID token's own times (auth_time and iat, set by the server): the first version
 used the phone's clock, which its holder can turn back. TC-UNIT-110. Found by the automated security review.
 
+**8. On Android, a pull had to cover about half the screen before the list refreshed.** Why: every page used iOS's
+bouncing scroll, also on Android. The bounce gives less movement the further it is pulled, and Android's refresh
+circle starts only once the movement reaches a quarter of the list's height, so the finger had to travel about twice
+that; a short pull showed the circle and then cancelled it. Change: pages keep the bounce on iPhones, iPads and Macs
+and use Android's own scrolling elsewhere (the edge stretches, the list does not bounce), so a pull of a quarter of
+the screen refreshes. TC-WIDGET-093.
+
 ## App Store review and security audit (21 Dec 2026)
 
 docs/APP_STORE.md has the guideline table and the release steps; docs/SECURITY.md has the attacks and their proofs.
