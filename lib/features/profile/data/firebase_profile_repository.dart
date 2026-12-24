@@ -150,10 +150,16 @@ class FirebaseAuthRepository implements AuthRepository {
       });
 
   @override
-  Future<void> link(String provider) => _wrap(() {
-        if (!signedInRecently(_auth.currentUser!.metadata.lastSignInTime)) throw const AuthFailure('methods-again');
-        return _link(provider);
+  Future<void> link(String provider) => _wrap(() async {
+        await _recentSignIn();
+        await _link(provider);
       });
+
+  /// A token issued now by Firebase says when this sign-in was made: both times are the server's.
+  Future<void> _recentSignIn() async {
+    final t = await _auth.currentUser!.getIdTokenResult(true);
+    if (!signedInRecently(t.authTime, t.issuedAtTime)) throw const AuthFailure('methods-again');
+  }
 
   /// [page]: the whole page on the web, for a link that does not follow a tap at once (a popup would be blocked).
   /// [reuse]: on phones, Google's account just chosen.
@@ -173,7 +179,7 @@ class FirebaseAuthRepository implements AuthRepository {
   @override
   Future<void> unlink(String method) => _wrap(() async {
         if (methods.length < 2) throw const AuthFailure('last-method');
-        if (!signedInRecently(_auth.currentUser!.metadata.lastSignInTime)) throw const AuthFailure('methods-again');
+        await _recentSignIn();
         await _auth.currentUser!.unlink(method);
         if (method == 'google.com') await _googleOut(revoke: true);
       });

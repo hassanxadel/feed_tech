@@ -51,7 +51,8 @@ could get it, and "confirm with Google" before deleting the account asked nothin
 so anyone holding an unlocked, signed-in phone could link their own Google and keep access after a password change.
 Change: the chooser shows every time, except to link the account just chosen after its password; sign-out always ends
 the plugin's sign-in; linking and unlinking in طرق الدخول need a sign-in from the last 5 minutes, as Firebase asks for
-a new password. TC-UNIT-110. Found by the automated security review of the commits.
+a new password, measured with a fresh ID token's own times (auth_time and iat, set by the server): the first version
+used the phone's clock, which its holder can turn back. TC-UNIT-110. Found by the automated security review.
 
 ## App Store review and security audit (21 Dec 2026)
 

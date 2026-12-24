@@ -1065,8 +1065,8 @@ No preparation is needed for the unit tests.
 
 - **Type / feature:** Unit / Accounts: sign up, sign in, sign out
 - **Preconditions:** None
-- **Steps:** Ask whether a sign-in 4 min 59 s, 5 min and 3 days ago, and one with no time, is recent
-- **Test data:** Now 10 Dec 2026 12:00
+- **Steps:** Ask whether a sign-in 4 min 59 s, 5 min and 3 days ago is recent; with no sign-in time, no token time, and times out of order
+- **Test data:** The token's issue time 10 Dec 2026 12:00 (the server's times, never the phone's clock)
 - **Expected result:** Only 4 min 59 s ago is recent. Otherwise طرق الدخول says "اخرج وادخل مرة أخرى"
 - **Test:** `test/unit/account_test.dart`, "TC-UNIT-110 linking or unlinking a way in needs a sign-in from the last 5 minutes"
 

@@ -11,6 +11,8 @@ void main() {
     expect(signedInRecently(now.subtract(const Duration(minutes: 5)), now), isFalse);
     expect(signedInRecently(now.subtract(const Duration(days: 3)), now), isFalse);
     expect(signedInRecently(null, now), isFalse, reason: 'Firebase does not know when');
+    expect(signedInRecently(now, null), isFalse, reason: 'no fresh token');
+    expect(signedInRecently(now.add(const Duration(minutes: 1)), now), isFalse, reason: 'times out of order');
   });
   Access of(AccountStatus s, {DateTime? until}) => accessFor(Account(s, expiresAt: until), now);
 
