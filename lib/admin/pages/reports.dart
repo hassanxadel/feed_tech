@@ -19,12 +19,19 @@ class ReportsPage extends StatefulWidget {
 }
 
 class _ReportsPageState extends State<ReportsPage> {
-  late final _reports = watchReports();
+  late var _reports = watchReports();
+
+  Future<void> _refresh() {
+    final (reports, first) = watched(watchReports());
+    setState(() => _reports = reports);
+    return first;
+  }
   bool _history = false;
 
   @override
   Widget build(BuildContext context) => AdminPage(
         title: 'البلاغات',
+        onRefresh: _refresh,
         subtitle: 'راجع كل بلاغ خلال 24 ساعة: أخفِ المخالف أو أغلق البلاغ',
         children: [
           SegmentedButton<bool>(

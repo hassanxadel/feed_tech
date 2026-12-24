@@ -9,7 +9,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
+import 'package:feedtech/core/env/app_env.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/core/widgets/feedback.dart';
 
 TextTheme _tt(BuildContext c) => Theme.of(c).textTheme;
 
@@ -30,7 +32,9 @@ const _hairline = BorderSide(color: C.line, width: 0.6);
 
 /// A screen in the iOS style. With [large] (default) the title is large and shrinks into the
 /// navigation bar on scroll; pushed screens get a "رجوع" back button and swipe-back.
-/// [refreshable] adds pull-to-refresh, which reloads every live list on the page.
+/// [refreshable] adds pull-to-refresh: every Live() on the page listens again (Firestore reads it from the server),
+/// and [onRefresh] reloads what is not a Live(): a list controller, a report read once. Then "تم التحديث", or what
+/// went wrong.
 class IosPage extends StatefulWidget {
   const IosPage({
     super.key,
@@ -43,24 +47,71 @@ class IosPage extends StatefulWidget {
     this.large = true,
     this.padding = const EdgeInsets.fromLTRB(16, 8, 16, 32),
     this.titleWidget,
+    this.onRefresh,
   });
   final String title;
   final List<Widget> children;
   final Widget? trailing, leading, bottomBar, titleWidget;
   final bool refreshable, large;
   final EdgeInsets padding;
+  final Future<void> Function()? onRefresh;
   @override
   State<IosPage> createState() => _IosPageState();
 }
 
+/// Pull-to-refresh, for the Live() widgets below a page: how many times it was pulled, and where each one hands
+/// the wait for its new data.
+class Refresh extends InheritedWidget {
+  const Refresh({super.key, required this.gen, required this.wait, required super.child});
+  final int gen;
+  final void Function(Future<void>) wait;
+  static Refresh? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<Refresh>();
+  @override
+  bool updateShouldNotify(Refresh oldWidget) => gen != oldWidget.gen;
+}
+
 class _IosPageState extends State<IosPage> {
   var _gen = 0;
+  final _waits = <Future<bool>>[];
+
+  // Caught at once: an error nobody listens to yet would escape as an uncaught one.
+  Future<bool> _ok(Future<void> f) => f.then((_) => true, onError: (Object _) => false);
 
   Future<void> _refresh() async {
     Haptic.select();
-    setState(() => _gen++); // new key → every Live() below subscribes again
-    await Future<void>.delayed(const Duration(milliseconds: 600));
+    if (!await Net.online()) {
+      if (mounted) showProblem(context, 'لا يوجد اتصال بالإنترنت. اتصل بالإنترنت ثم اسحب للتحديث.');
+      return;
+    }
+    _waits.clear();
+    setState(() => _gen++); // every Live() below listens again, keeping its rows until the new ones come
+    final own = widget.onRefresh == null ? null : _ok(widget.onRefresh!());
+    await WidgetsBinding.instance.endOfFrame; // by now each Live() has handed its wait
+    final ok = await Future.wait([..._waits, if (own != null) own])
+        .timeout(const Duration(seconds: 20), onTimeout: () => const [false]);
+    if (!mounted) return;
+    ok.every((x) => x)
+        ? showDone(context, 'تم التحديث', short: true)
+        : showProblem(context, 'تعذّر التحديث. تأكد من الاتصال بالإنترنت ثم حاول مرة أخرى.');
   }
+
+  // On iPhones, iPads and Macs the iOS control, elsewhere Android's; both in the app's green. [top]: where the
+  // page's content starts below the bars, for Android's circle.
+  Widget _scope(Widget scroll, {double top = 0}) => Refresh(
+        gen: _gen,
+        wait: (f) => _waits.add(_ok(f)),
+        child: !widget.refreshable || AppEnv.appleDevice
+            ? scroll
+            : RefreshIndicator(
+                key: const Key('page-refresh'),
+                onRefresh: _refresh,
+                color: C.green,
+                backgroundColor: Colors.white,
+                edgeOffset: top,
+                child: scroll),
+      );
+
+  bool get _iosControl => widget.refreshable && AppEnv.appleDevice;
 
   // Room for the tab bar (pages scroll behind it) and the home indicator.
   Widget _bottomSpace(BuildContext c) => SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(c).bottom));
@@ -69,7 +120,6 @@ class _IosPageState extends State<IosPage> {
   Widget build(BuildContext context) {
     final canPop = ModalRoute.of(context)?.canPop ?? false;
     final body = SliverPadding(
-      key: ValueKey(_gen),
       padding: widget.padding,
       sliver: SliverList.list(children: widget.children),
     );
@@ -84,19 +134,19 @@ class _IosPageState extends State<IosPage> {
           backgroundColor: const Color(0xF2FFFFFF),
           border: const Border(bottom: _hairline),
         ),
-        body: CustomScrollView(
+        body: _scope(CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
           slivers: [
-            if (widget.refreshable) CupertinoSliverRefreshControl(onRefresh: _refresh),
+            if (_iosControl) CupertinoSliverRefreshControl(onRefresh: _refresh, builder: _spinner),
             body,
             _bottomSpace(context),
           ],
-        ),
+        )),
         bottomNavigationBar: widget.bottomBar,
       );
     }
     return Scaffold(
-      body: CustomScrollView(
+      body: _scope(top: MediaQuery.paddingOf(context).top + 96, CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
         slivers: [
           CupertinoSliverNavigationBar(
@@ -109,17 +159,27 @@ class _IosPageState extends State<IosPage> {
             automaticallyImplyLeading: canPop,
             backgroundColor: const Color(0xF2FFFFFF),
             border: const Border(bottom: _hairline),
-            stretch: true,
+            stretch: !_iosControl, // a stretching title would take the pull, and the spinner never showed
           ),
-          if (widget.refreshable) CupertinoSliverRefreshControl(onRefresh: _refresh),
+          if (_iosControl) CupertinoSliverRefreshControl(onRefresh: _refresh, builder: _spinner),
           body,
           _bottomSpace(context),
         ],
-      ),
+      )),
       bottomNavigationBar: widget.bottomBar,
     );
   }
 }
+
+// The iOS pull-to-refresh spinner, in the app's green.
+Widget _spinner(BuildContext context, RefreshIndicatorMode mode, double pulled, double trigger, double _) => Center(
+      child: switch (mode) {
+        RefreshIndicatorMode.inactive => null,
+        RefreshIndicatorMode.drag => CupertinoActivityIndicator.partiallyRevealed(
+            radius: 14, color: C.green, progress: (pulled / trigger).clamp(0.0, 1.0)),
+        _ => const CupertinoActivityIndicator(radius: 14, color: C.green),
+      },
+    );
 
 /// The page's main action(s), pinned above the home indicator with a frosted background.
 class BottomActions extends StatelessWidget {

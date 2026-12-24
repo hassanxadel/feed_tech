@@ -65,9 +65,13 @@ class FakeAds implements AdRepository {
     return [for (final a in live) if (materialId == null || a.materialId == materialId) a];
   }
 
+  /// The page size of each watchLive(), in order: a pull-to-refresh starts again at the first page.
+  final watched = <int?>[];
   @override
-  Stream<List<Ad>> watchLive({String? materialId, int? limit}) =>
-      offline ? Stream.error(StateError('offline')) : Stream.fromFuture(liveNow(materialId: materialId));
+  Stream<List<Ad>> watchLive({String? materialId, int? limit}) {
+    watched.add(limit);
+    return offline ? Stream.error(StateError('offline')) : Stream.fromFuture(liveNow(materialId: materialId));
+  }
 
   @override
   Stream<Ad?> watch(String id) => Stream.value(live.where((a) => a.id == id).firstOrNull);
@@ -89,6 +93,11 @@ class FakeRequests implements RequestRepository {
 
   @override
   Future<int> sellersOf(String materialId) async => sellersFail ? throw StateError('offline') : sellers;
+
+  @override
+  Stream<List<BuyRequest>> watchMine() => Stream.value(const []);
+  @override
+  Stream<List<BuyRequest>> watchOpen() => Stream.value(const []);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -118,10 +127,14 @@ class FakeDeals implements DealRepository {
   @override
   Future<void> moveOrder(Order order, String to) async => moves.add((order, to));
 
-  /// The deals on screen; none unless a test adds them.
+  /// The deals on screen; none unless a test adds them. [listens]: how often they were read (a pull reads again).
   var mine = <Deal>[];
+  var listens = 0;
   @override
-  Stream<List<Deal>> watchMine() => Stream.value(mine);
+  Stream<List<Deal>> watchMine() => again(() => mine, () => listens++);
+
+  @override
+  Stream<List<Order>> watchOrders() => Stream.value(const []);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -385,6 +398,31 @@ class FakeReports implements ReportRepository {
   Future<List<ReportOrder>> allOrders() async => fail ? throw StateError('offline') : orders;
 }
 
+/// A one-answer stream that can be listened to again, as Firestore's can (pull-to-refresh listens again): each
+/// listen reads [read] anew, after [counted].
+Stream<T> again<T>(T Function() read, void Function() counted) => Stream.multi((c) {
+      counted();
+      c
+        ..add(read())
+        ..close();
+    }, isBroadcast: true);
+
+/// The business's notifications; none unless a test adds them. [listens]: how often they were read.
+class FakeNotifications implements NotificationRepository {
+  var mine = <AppNotification>[];
+  var listens = 0;
+  @override
+  Stream<List<AppNotification>> watchMine() => again(() => mine, () => listens++);
+  @override
+  Stream<Set<String>> watchMuted() => Stream.value(const {});
+  @override
+  Stream<bool> watchAppNotifies() => Stream.value(false);
+  @override
+  Future<void> markRead(String id) async {}
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class Unused implements CatalogRepository, NotificationRepository {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -423,6 +461,9 @@ class FakeModeration implements ModerationRepository {
 }
 
 FakeModeration moderation = FakeModeration();
+
+/// The notifications on screen since useFakes().
+FakeNotifications notifications = FakeNotifications();
 
 /// Files the app shared or downloaded since useFakes(): name and bytes.
 final savedFiles = <(String, Uint8List)>[];
@@ -463,7 +504,7 @@ final savedFiles = <(String, Uint8List)>[];
     searches: FakeSearches(),
     requests: f.requests,
     deals: f.deals,
-    notifications: unused,
+    notifications: notifications = FakeNotifications(),
     push: FakePush(),
     prices: FakePrices(),
     banners: _NoBanners(),

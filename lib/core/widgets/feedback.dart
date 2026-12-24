@@ -18,9 +18,10 @@ TextTheme tt(BuildContext c) => Theme.of(c).textTheme;
 
 // ── Feedback ────────────────────────────────────────────────────────────────
 
-void showDone(BuildContext context, String text) {
+/// [short]: a passing word (after a pull-to-refresh), gone in 2 seconds instead of 5.
+void showDone(BuildContext context, String text, {bool short = false}) {
   Haptic.success();
-  _toast(context, text, Symbols.check_circle_rounded, C.green);
+  _toast(context, text, Symbols.check_circle_rounded, C.green, seconds: short ? 2 : 5);
 }
 
 void showProblem(BuildContext context, String text) {
@@ -33,17 +34,18 @@ final appNavigator = GlobalKey<NavigatorState>();
 
 void showInfo(BuildContext context, String text) => _toast(context, text, Symbols.info_rounded, C.ink);
 
-void _toast(BuildContext context, String text, IconData icon, Color color) => ScaffoldMessenger.of(context)
-  ..hideCurrentSnackBar()
-  ..showSnackBar(SnackBar(
-    backgroundColor: color,
-    duration: const Duration(seconds: 5),
-    content: Row(children: [
-      Icon(icon, color: Colors.white, size: 28, fill: 1),
-      const SizedBox(width: 12),
-      Expanded(child: Text(text)),
-    ]),
-  ));
+void _toast(BuildContext context, String text, IconData icon, Color color, {int seconds = 5}) =>
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        backgroundColor: color,
+        duration: Duration(seconds: seconds),
+        content: Row(children: [
+          Icon(icon, color: Colors.white, size: 28, fill: 1),
+          const SizedBox(width: 12),
+          Expanded(child: Text(text)),
+        ]),
+      ));
 
 /// A yes/no question in plain words (an iOS alert). Returns true only on "yes".
 Future<bool> confirm(BuildContext context, String question,
@@ -144,21 +146,75 @@ Widget errorView([VoidCallback? retry]) => MessageView(
       onAction: retry,
     );
 
-/// A live stream with loading (skeleton) and error states built in.
-class Live<T> extends StatelessWidget {
+/// A live stream with loading (skeleton) and error states built in. Pulled to refresh (an [IosPage] above), it
+/// listens again and keeps its rows on screen until the new ones come: one spinner, the page's.
+class Live<T> extends StatefulWidget {
   const Live(this.stream, {super.key, required this.builder, this.loading = const SkeletonList()});
   final Stream<T> stream;
   final Widget Function(BuildContext, T) builder;
   final Widget loading;
   @override
-  Widget build(BuildContext context) => StreamBuilder<T>(
-        stream: stream,
-        builder: (context, s) {
-          if (s.hasError) return errorView();
-          if (!s.hasData) return loading;
-          return AnimatedSwitcher(duration: Motion.of(context, Motion.fast), child: builder(context, s.data as T));
-        },
-      );
+  State<Live<T>> createState() => _LiveState<T>();
+}
+
+class _LiveState<T> extends State<Live<T>> {
+  StreamSubscription<T>? _sub;
+  late T _data;
+  var _has = false;
+  Object? _error;
+  int? _gen;
+
+  void _listen([Completer<void>? fresh]) {
+    // Cancel first: a Firestore stream shares one listener while anyone listens, so only then does listening
+    // again start a new one, read from the server.
+    _sub?.cancel();
+    _sub = widget.stream.listen((d) {
+      if (mounted) {
+        setState(() {
+          _data = d;
+          _has = true;
+          _error = null;
+        });
+      }
+      if (fresh?.isCompleted == false) fresh!.complete();
+    }, onError: (Object e) {
+      if (mounted) setState(() => _error = e);
+      if (fresh?.isCompleted == false) fresh!.completeError(e);
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final refresh = Refresh.of(context), gen = refresh?.gen ?? 0;
+    if (gen == _gen) return;
+    final first = _gen == null;
+    _gen = gen;
+    if (first) return _listen();
+    if (!widget.stream.isBroadcast) return; // a one-time stream (in tests) cannot be listened to twice
+    final fresh = Completer<void>();
+    refresh!.wait(fresh.future);
+    _listen(fresh);
+  }
+
+  @override
+  void didUpdateWidget(Live<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.stream != widget.stream) _listen();
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_error != null) return errorView();
+    if (!_has) return widget.loading;
+    return AnimatedSwitcher(duration: Motion.of(context, Motion.fast), child: widget.builder(context, _data));
+  }
 }
 
 /// A live single item for a whole screen: skeleton while loading, a message when it no longer exists.
@@ -205,7 +261,8 @@ void showTopBanner(String title, String text, {VoidCallback? onTap}) {
     if (_closeBanner == close) _closeBanner = null;
   }
 
-  entry = OverlayEntry(builder: (c) => _TopBanner(key: const Key('top-banner'), title: title, text: text, onTap: onTap, onClose: close));
+  entry = OverlayEntry(
+      builder: (c) => _TopBanner(key: const Key('top-banner'), title: title, text: text, onTap: onTap, onClose: close));
   _closeBanner = close;
   overlay.insert(entry);
   Haptic.select();
@@ -281,10 +338,15 @@ class _TopBannerState extends State<_TopBanner> with SingleTickerProviderStateMi
                           const IconSquare(Symbols.notifications_rounded, color: C.green),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                              Text(widget.title, style: tt(context).titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
-                              Text(widget.text, style: tt(context).bodyMedium, maxLines: 3, overflow: TextOverflow.ellipsis),
-                            ]),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(widget.title,
+                                      style: tt(context).titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                                  Text(widget.text,
+                                      style: tt(context).bodyMedium, maxLines: 3, overflow: TextOverflow.ellipsis),
+                                ]),
                           ),
                         ]),
                       ),

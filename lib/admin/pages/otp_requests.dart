@@ -38,7 +38,13 @@ class OtpRequestsPage extends StatefulWidget {
 }
 
 class _OtpRequestsPageState extends State<OtpRequestsPage> {
-  late final _requests = watchOtpRequests();
+  late var _requests = watchOtpRequests();
+
+  Future<void> _refresh() {
+    final (requests, first) = watched(watchOtpRequests());
+    setState(() => _requests = requests);
+    return first;
+  }
   bool _history = false;
 
   Future<void> _cleanUp() async {
@@ -57,6 +63,7 @@ class _OtpRequestsPageState extends State<OtpRequestsPage> {
   @override
   Widget build(BuildContext context) => AdminPage(
         title: 'طلبات التفعيل',
+        onRefresh: _refresh,
         subtitle: 'أكواد التسجيل: ولّد الكود وأرسله على واتساب من رقم فيد تك',
         actions: [
           OutlinedButton.icon(

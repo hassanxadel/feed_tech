@@ -565,7 +565,16 @@ class VerificationCard extends StatefulWidget {
 
 class _VerificationCardState extends State<VerificationCard> {
   // The status and the refusal reason are private (verification/{uid}); the badge is on the public profile.
-  final _review = deps.profiles.watchPapers();
+  Stream<PaperReview?>? _review;
+  int? _gen;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final gen = Refresh.of(context)?.gen;
+    if (_review == null || gen != _gen) _review = deps.profiles.watchPapers(); // pulled: a new listener
+    _gen = gen;
+  }
 
   @override
   Widget build(BuildContext context) => StreamBuilder<PaperReview?>(

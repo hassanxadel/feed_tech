@@ -1,12 +1,15 @@
 // The admin dashboard's look and building blocks: the app's colours (white, green, gold) and Cairo font,
 // sized for a desktop screen, plus cards, charts, tables and dialogs shared by every page.
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/admin/data.dart' show staffDecisionProblem;
+import 'package:feedtech/core/env/app_env.dart' show Net;
 import 'package:feedtech/core/theme/app_theme.dart';
 import 'package:feedtech/core/utils/formatters.dart';
 
@@ -141,12 +144,29 @@ String sinceText(DateTime? t) => t == null ? '—' : ago(t);
 
 /// A dashboard page: title, actions on the other side, then its sections 16px apart.
 /// Pages opened from a page (a business's details) get a back button.
+/// A page of the dashboard. With [onRefresh], pulling it down (on a phone) reloads the page, then says so.
 class AdminPage extends StatelessWidget {
-  const AdminPage({super.key, required this.title, this.subtitle, this.actions = const [], required this.children});
+  const AdminPage(
+      {super.key, required this.title, this.subtitle, this.actions = const [], required this.children, this.onRefresh});
   final String title;
   final String? subtitle;
   final List<Widget> actions;
   final List<Widget> children;
+  final Future<void> Function()? onRefresh;
+
+  Future<void> _pull(BuildContext context) async {
+    if (!await Net.online()) {
+      if (context.mounted) toast(context, 'لا يوجد اتصال بالإنترنت', error: true);
+      return;
+    }
+    try {
+      await onRefresh!().timeout(const Duration(seconds: 20));
+      if (context.mounted) toast(context, 'تم التحديث');
+    } catch (_) {
+      if (context.mounted) toast(context, 'تعذّر التحديث. تأكد من الاتصال ثم حاول مرة أخرى.', error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final back = Navigator.of(context).canPop();
@@ -170,7 +190,8 @@ class AdminPage extends StatelessWidget {
           ),
           if (!narrow) ...actions.expand((a) => [const SizedBox(width: 8), a]),
         ]);
-        return ListView(
+        final list = ListView(
+          physics: const AlwaysScrollableScrollPhysics(), // pulled even when short, empty or showing an error
           padding: EdgeInsets.fromLTRB(narrow ? 14 : 28, 20, narrow ? 14 : 28, 48),
           children: [
             head,
@@ -181,6 +202,10 @@ class AdminPage extends StatelessWidget {
             for (final c in children) ...[const SizedBox(height: 16), c],
           ],
         );
+        return onRefresh == null
+            ? list
+            : RefreshIndicator(
+                key: const Key('admin-refresh'), onRefresh: () => _pull(context), color: C.green, child: list);
       }),
     );
   }
@@ -638,6 +663,27 @@ class Loader<T> extends StatelessWidget {
           return builder(context, s.data as T);
         },
       );
+}
+
+/// For a pull-to-refresh: [stream], and when it first answers (or fails). Give the stream to the page's
+/// StreamBuilder: a new stream is a new Firestore listener, read from the server.
+(Stream<T>, Future<void>) watched<T>(Stream<T> stream) {
+  final first = Completer<void>();
+  void answered([Object? e]) {
+    if (first.isCompleted) return;
+    e == null ? first.complete() : first.completeError(e);
+  }
+
+  return (
+    stream.transform(StreamTransformer<T, T>.fromHandlers(handleData: (x, sink) {
+      answered();
+      sink.add(x);
+    }, handleError: (e, st, sink) {
+      answered(e);
+      sink.addError(e, st);
+    })),
+    first.future,
+  );
 }
 
 void toast(BuildContext context, String text, {bool error = false}) => ScaffoldMessenger.of(context)

@@ -42,20 +42,31 @@ class MarketController extends ChangeNotifier {
     _listen();
   }
 
-  void _listen() {
+  void _listen([Completer<void>? fresh]) {
     _sub?.cancel();
     error = null;
-    loading = _raw.isEmpty;
+    loading = _raw.isEmpty; // a refresh keeps the ads on screen: the page's spinner is enough
     notifyListeners();
     _sub = deps.ads.watchLive(materialId: filters.materialId, limit: filters.pageable ? _limit : cap).listen((ads) {
       _raw = ads;
       loading = false;
       _apply();
+      if (fresh?.isCompleted == false) fresh!.complete();
     }, onError: (Object e) {
       error = e;
       loading = false;
       notifyListeners();
+      if (fresh?.isCompleted == false) fresh!.completeError(e);
     });
+  }
+
+  /// Pull-to-refresh: the first page again, from a new listener (read from the server); done when it answers.
+  Future<void> refresh() {
+    _limit = page;
+    shown = page;
+    final fresh = Completer<void>();
+    _listen(fresh);
+    return fresh.future;
   }
 
   void _apply() {

@@ -257,6 +257,12 @@ class _MonthSummaryScreenState extends State<MonthSummaryScreen> {
     final latest = _month == ReportPeriod.thisMonth(_now);
     return IosPage(
       title: 'ملخص الشهر',
+      refreshable: true,
+      onRefresh: () {
+        final d = _load();
+        setState(() => _data = d);
+        return d;
+      },
       children: [
         Row(children: [
           IconButton(
@@ -379,6 +385,12 @@ class _PartiesScreenState extends State<PartiesScreen> {
           final shown = [for (final p in all) if (matchesSearch(p.company, _q)) p];
           return IosPage(
             title: 'عملائي ومورديني',
+            refreshable: true,
+            onRefresh: () {
+              final p = _load();
+              setState(() => _parties = p);
+              return p;
+            },
             trailing: all.isEmpty
                 ? null
                 : LabeledIcon(icon: Symbols.download_rounded, label: 'إكسل', onTap: () => _export(shown)),

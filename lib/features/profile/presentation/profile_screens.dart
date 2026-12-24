@@ -53,6 +53,7 @@ class ProfileScreen extends StatelessWidget {
         return IosPage(
           title: mine ? 'حسابي' : u.company,
           large: mine,
+          refreshable: mine, // the subscription and the papers' status
           children: [
             Panel(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -570,9 +571,16 @@ class SupportLink extends StatelessWidget {
 /// حسابي: how long the account stays active; on the web app also the renewal.
 class SubscriptionCard extends StatelessWidget {
   const SubscriptionCard({super.key});
+
+  // Pulled to refresh, the card builds again: a new listener, read from the server (the card stays meanwhile).
+  Stream<Account?> _account(BuildContext context) {
+    Refresh.of(context);
+    return deps.profiles.watchAccount(Me.uid);
+  }
+
   @override
   Widget build(BuildContext context) => StreamBuilder<Account?>(
-        stream: deps.profiles.watchAccount(Me.uid),
+        stream: _account(context),
         builder: (context, s) {
           final a = s.data;
           final end = a?.expiresAt;

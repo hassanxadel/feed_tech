@@ -84,6 +84,7 @@ class _MarketScreenState extends State<MarketScreen> {
             child: IosPage(
               title: 'السوق',
               refreshable: true,
+              onRefresh: _m.refresh,
               trailing: LabeledIcon(
                 icon: Symbols.bookmarks_rounded,
                 label: 'المحفوظ',

@@ -95,7 +95,18 @@ class _AccountsPageState extends State<AccountsPage> {
   late Future<Map<String, String>> _phones = loadPhones();
 
   // Each account with its business's public profile (fetched once per business while the page is open).
-  late final Stream<List<_Row>> _rows = watchAccounts().asyncMap((list) async {
+  late Stream<List<_Row>> _rows = _watch();
+
+  // Pulled: the accounts, their businesses and phones read again.
+  Future<void> _refresh() {
+    _users.clear();
+    _phones = loadPhones();
+    final (rows, first) = watched(_watch());
+    setState(() => _rows = rows);
+    return first;
+  }
+
+  Stream<List<_Row>> _watch() => watchAccounts().asyncMap((list) async {
     final missing = [for (final a in list) if (!_users.containsKey(a.uid)) a.uid];
     final docs = await Future.wait([for (final id in missing) db.doc('users/$id').get()]);
     for (final d in docs) {
@@ -110,7 +121,10 @@ class _AccountsPageState extends State<AccountsPage> {
         stream: _rows,
         builder: (context, snap) {
           if (snap.hasError) {
-            return AdminPage(title: 'تفعيل الحسابات', children: [ErrorBox(retry: () => setState(() => _phones = loadPhones()))]);
+            return AdminPage(
+                title: 'تفعيل الحسابات',
+                onRefresh: _refresh,
+                children: [ErrorBox(retry: () => setState(() => _phones = loadPhones()))]);
           }
           if (!snap.hasData) return const LoadingBox();
           final all = snap.data!;
@@ -129,6 +143,7 @@ class _AccountsPageState extends State<AccountsPage> {
           final paid = all.where((r) => _Filter.pending.has(r.account) && r.account.claimedAt != null).length;
           return AdminPage(
             title: 'تفعيل الحسابات',
+            onRefresh: _refresh,
             subtitle: waiting == 0
                 ? 'لا توجد حسابات في انتظار الدفع'
                 : '$waiting في انتظار الدفع، منهم $paid ضغطوا "دفعت" (أولاً في القائمة)',

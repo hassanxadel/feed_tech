@@ -145,7 +145,20 @@ XSheet verificationSheet(Snapshot s, ReportPeriod p) => XSheet('طلبات ال�
 
 class _QueuePageState extends State<QueuePage> {
   // Waiting review records, each with its business's public profile.
-  final _waiting = db.collection('verification').where('status', isEqualTo: 'pending').snapshots().asyncMap((q) async {
+  late var _waiting = _watch();
+
+  // Pulled: the queue and the latest decisions read again.
+  Future<void> _refresh() {
+    final (waiting, first) = watched(_watch());
+    setState(() {
+      _waiting = waiting;
+      _recent = _loadRecent();
+    });
+    return first;
+  }
+
+  Stream<List<_Waiting>> _watch() =>
+      db.collection('verification').where('status', isEqualTo: 'pending').snapshots().asyncMap((q) async {
     final users = await Future.wait([for (final d in q.docs) db.doc('users/${d.id}').get()]);
     return <_Waiting>[
       for (final (i, d) in q.docs.indexed)
@@ -170,7 +183,8 @@ class _QueuePageState extends State<QueuePage> {
         stream: _waiting,
         builder: (context, snap) {
           if (snap.hasError) {
-            return AdminPage(title: 'طلبات التوثيق', children: [ErrorBox(retry: () => setState(() {}))]);
+            return AdminPage(
+                title: 'طلبات التوثيق', onRefresh: _refresh, children: [ErrorBox(retry: () => setState(() {}))]);
           }
           if (!snap.hasData) return const LoadingBox();
           final rows = snap.data!.toList()
@@ -178,6 +192,7 @@ class _QueuePageState extends State<QueuePage> {
                 .compareTo(timeOrNull(b.review['submittedAt']) ?? DateTime(3000)));
           return AdminPage(
             title: 'طلبات التوثيق',
+            onRefresh: _refresh,
             actions: [
               OutlinedButton.icon(
                 key: const Key('verification-export'),
