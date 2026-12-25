@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:feedtech/core/utils/phone.dart';
+import 'package:feedtech/features/profile/data/firebase_profile_repository.dart';
 
 void main() {
   group('intlDigits: one international form for call and WhatsApp', () {
@@ -74,5 +75,15 @@ void main() {
   test('TC-UNIT-016 every message says where it comes from', () {
     expect(contactMessage('طلبية ذرة صفراء - 70 طن'),
         'السلام عليكم، أتواصل معك من تطبيق FeedTech بخصوص طلبية ذرة صفراء - 70 طن');
+  });
+
+  test('TC-UNIT-117 a saved sign-in keeps its phone: the login name counts when Android gives an empty number', () {
+    const login = '201000000002@phone.feedtech.invalid';
+    expect(phoneOf('', login), '+201000000002'); // the app opened again on Android
+    expect(phoneOf(null, login), '+201000000002'); // just signed in
+    expect(phoneOf('+201000000009', login), '+201000000009');
+    // Google or Apple without a password: proves a phone first.
+    expect(phoneOf('', 'someone@gmail.com'), '');
+    expect(phoneOf(null, null), '');
   });
 }

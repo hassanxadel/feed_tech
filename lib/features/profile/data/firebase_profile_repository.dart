@@ -30,6 +30,14 @@ import 'package:feedtech/features/profile/domain/me.dart';
 String loginName(String e164) => '${e164.substring(1)}$_loginDomain';
 const _loginDomain = '@phone.feedtech.invalid';
 
+/// The phone a sign-in belongs to, '' when it has none. Android gives a saved sign-in back with an empty [phoneNumber],
+/// not null, each time the app starts.
+String phoneOf(String? phoneNumber, String? login) => phoneNumber != null && phoneNumber.isNotEmpty
+    ? phoneNumber
+    : login != null && login.endsWith(_loginDomain)
+        ? '+${login.split('@').first}'
+        : '';
+
 /// Name and e-mail are asked for at the first sign-in only; Apple never sends them again.
 AppleAuthProvider get _apple => AppleAuthProvider()
   ..addScope('email')
@@ -99,11 +107,7 @@ class FirebaseAuthRepository implements AuthRepository {
   /// Empty for a Google or Apple account without a password: its e-mail is theirs, and its phone is in
   /// phoneVerifications.
   @override
-  String get phone {
-    final u = _auth.currentUser;
-    final login = u?.email ?? '';
-    return u?.phoneNumber ?? (login.endsWith(_loginDomain) ? '+${login.split('@').first}' : '');
-  }
+  String get phone => phoneOf(_auth.currentUser?.phoneNumber, _auth.currentUser?.email);
 
   @override
   Future<Set<String>> providers() async {
