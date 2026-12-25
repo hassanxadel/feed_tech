@@ -15,7 +15,7 @@ The project is on Firebase's free Spark plan. It has no Cloud Functions and no C
 
 | | On Spark (now) | On Blaze |
 |---|---|---|
-| Notifications | The phone that makes a change writes the other side's notification; the security rules check it. Each phone writes its own reminders. They show in the app, and on the phone while the app still runs in the background | Cloud Functions write them and push them to closed apps too |
+| Notifications | The phone that makes a change writes the other side's notification; the security rules check it. A Google Apps Script pushes them to closed apps every minute ([NOTIFICATIONS.md](NOTIFICATIONS.md)). Each phone writes its own reminders while the app runs | Cloud Functions write them, reminders too, and push them within seconds |
 | Photos | In Firestore, at most 220 KB each and 40 per account | The same, or moved to Storage |
 | Verification papers | Photos shrunk on the phone and stored in Firestore (one page per document, at most 900 KB; [ADMIN.md](ADMIN.md), "Verification"); reviewed in the dashboard | The same, or `FeatureFlags.papersInStorage` moves new uploads to Storage |
 | Account activation | Every account with a proved phone (a sign-up code sent by hand, [MANUAL_OTP.md](MANUAL_OTP.md)) has the free part at once: home, البورصة (daily averages only), حسابي. Staff activate a business in تفعيل الحسابات ([ADMIN.md](ADMIN.md)) to open the market and the requests; "طلب التفعيل" there shows who asked from the app's WhatsApp button. The app names no price, plan or way to pay (Google Play, App Store 3.1.1). An account past its end is blocked from the market at once by the rules, and marked expired when the dashboard opens | The nightly `expireAccounts` function marks them, and `onAccountActivated` pushes "account activated" to closed phones |
@@ -60,11 +60,9 @@ never demo data.
 
 Staff accounts for the dashboard: [ADMIN.md](ADMIN.md), step 3.
 
-## 4. Push notifications (Blaze)
-- Functions: `npm install` in `functions/`, then `firebase deploy --only functions --project feedtech-prod`.
-- iPhone: developer.apple.com → Keys → + → Apple Push Notifications service → download the `.p8` (a secret: keep it
-  out of the repository). Firebase → Project settings → Cloud Messaging → Apple app → upload it with Key ID and Team ID.
-- In the app: التنبيهات → "فعّل التنبيهات", then send an offer from another account.
+## 4. Push notifications
+[NOTIFICATIONS.md](NOTIFICATIONS.md): the Apps Script that sends them on Spark, the switch to the Cloud Function on Blaze,
+and the steps for the iPhone after the Apple Developer account.
 
 ## 5. App Check
 Firebase → App Check: Android → Play Integrity (SHA-256 from Play Console → App integrity); iOS → App Attest;
@@ -177,7 +175,7 @@ script lists what it would do first and writes only with `--apply`.
 5. **Rules and websites:**
    ```
    cd ..
-   flutter build web --release --pwa-strategy=none
+   flutter build web --release --pwa-strategy=none --dart-define=VAPID_KEY=<key>
    flutter build web --release --pwa-strategy=none -t lib/admin/main.dart -o build/admin --dart-define=VAPID_KEY=<key>
    firebase deploy --only hosting,firestore:rules --project feedtech-prod
    ```

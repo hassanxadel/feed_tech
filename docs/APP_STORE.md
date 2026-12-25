@@ -188,10 +188,13 @@ Tracking: **No**. For each type below: *linked to the user*, *not used for track
 1. Sign up at codemagic.io with GitHub and add this repository (free tier: 500 macOS minutes a month).
 2. Teams → Integrations → Developer Portal: add an App Store Connect API key (App Store Connect → Users and Access →
    Integrations → Keys, role App Manager) and name it **FeedTech ASC**.
-3. Code signing identities: let Codemagic create an Apple Distribution certificate and an App Store profile for
+3. **First** turn on Push Notifications (and Sign in with Apple) for the App ID `com.feedtech.app` at
+   developer.apple.com ([NOTIFICATIONS.md](NOTIFICATIONS.md), "After the Apple Developer account"): a profile carries only
+   what the App ID had when it was made. Then Code signing identities: let Codemagic create an Apple Distribution certificate and an App Store profile for
    `com.feedtech.app`.
 4. App Store Connect → My Apps → + New App (bundle id `com.feedtech.app`, Arabic, SKU `feedtech-ios`).
-5. Firebase console → Project settings → your iOS app: upload the APNs key (.p8) for push notifications.
+5. Firebase console → Project settings → Cloud Messaging → your Apple app: upload the APNs key (.p8), with its Key ID
+   and Team ID.
 6. Start the workflow. It runs the analyzer and tests, builds with `--obfuscate`, and uploads to TestFlight.
 
 **On a Mac** (Xcode 26):
@@ -215,7 +218,8 @@ version); Codemagic sets the build number itself.
    chat with customer service. Activate it from the dashboard: the market opens without restarting the app.
 5. Report an ad; check it reaches the dashboard's Reports page; hide it; check it disappears for others.
 6. Block a business, see its ads disappear, unblock it from حسابي → الإعدادات → النشاطات المحظورة.
-7. Allow notifications when the app explains them; get a push (send an offer from another account).
+7. حسابي → التنبيهات → "فعّل التنبيهات" → Allow → "جرّب التنبيه", close the app: it arrives within about a minute. Then an
+   order from another account, and tap it.
 8. Share an order PDF and an Excel report (also on an iPad if you have one).
 9. Delete the test account you made in step 4.
 10. App Store Connect: listing, screenshots, App Privacy, age rating, App Review information; submit.

@@ -18,11 +18,11 @@ The layers and the big picture are in the [README](../README.md#architecture). T
 | `requests` | a buyer's request | No origin or packaging means any |
 | `negotiations` | a deal being discussed | Every offer, answer and refusal is a document in `steps` |
 | `orders` | an accepted deal | `contacts` holds the phone numbers, readable after the seller confirms |
-| `notifications` | one message to one business | |
+| `notifications` | one message to one business | `pushedAt`: sent to the reader's devices, written by the sender only. See [NOTIFICATIONS.md](NOTIFICATIONS.md) |
 | `accounts/{uid}` | whether a business may use the app | Set by staff; until it is `active` (and not past `expiresAt`) the rules allow no market data. See [ADMIN.md](ADMIN.md) |
 | `config/subscription` | the monthly plan: price, features, InstaPay link and handle, support number | Read by every signed-in user; written by the owner. See [ADMIN.md](ADMIN.md) |
 | `otpCodes`, `otpSends`, `otpIps`, `otpTokens`, `reminders` | WhatsApp codes (hashed), send limits, confirmation tokens, reminders already sent | Only the backend ([backend/](../backend/README.md)); no app access |
-| `config/app` | app-wide switches | `notifications`: written by `app` (Spark) or by `functions` (Blaze); `supportPhone`, `supportEmail` |
+| `config/app` | app-wide switches | `notifications`: who writes and pushes them, `appsScript` (or the older `app`, Spark), `functions` (Blaze) or `off`; `supportPhone`, `supportEmail` |
 | `admins`, `activity`, `subscriptions`, `settings` | the dashboard's data | Staff only, see [ADMIN.md](ADMIN.md) |
 
 `firestore.rules` guard all of it. For example, an ad cannot be made to last longer than about 24 hours, a hidden price is

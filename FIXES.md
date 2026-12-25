@@ -2,6 +2,116 @@
 
 Each entry: the issue, why it mattered, and what changed. Newest work first.
 
+## The keyboard closes everywhere, and notifications reach a closed app (26 Dec 2026)
+
+### The keyboard
+
+One rule for the app and the dashboard, in one place (`KeyboardFrame`, lib/core/widgets/keyboard.dart, around both
+apps): every keyboard closes with a tap anywhere outside the field, and with "✓ تم" on the bar above it. The bar also
+has arrows to the previous and next field. A new field gets both without asking; TC-UNIT-113 and 114 fail if one is
+added outside the rule.
+
+**1. A tap outside did nothing in the phone apps.** Why: Flutter's fields close on an outside tap in browsers, but on
+Android and iPhone they ignore a touch. Change: one listener for the whole app hears every touch outside a field.
+
+**2. Numbers, phones and notes had no key to close the keyboard.** Why: the iPhone's number pads have no "done" at all,
+and in a note of several lines that key starts a new line. Change: the bar with "✓ تم", the same above every keyboard.
+On an iPhone in Safari, Safari's own bar with ✓ is there already, so ours is not drawn twice.
+
+**3. The keyboard covered the main button.** Why: a page's bottom bar stays behind the keyboard in Flutter, and the
+report sheet's button did too on a small phone. Change: the bottom bar and the sheets rise above the keyboard and its
+bar, and a page whose button scrolls keeps it in sight under the field.
+
+**4. "Next" stopped at the eye button of a password**, which closed the keyboard instead of going to the next field.
+Why: Flutter's "next" goes to anything that can have the focus. Change: it goes to the next text field only.
+
+**5. Amounts.** The dashboard's fee refused Arabic digits (its filter allowed 0-9 only), and the app's number dialog
+ignored a fraction without a word. Now both read Arabic digits and round a fraction (TC-UNIT-115).
+
+**Every input in lib/.** ✓: tested on the screen itself (TC-WIDGET-104 to 113) with a stand-in keyboard. ✓*: checked in
+the code, not by a test of that screen. "no button": the screen has no main button, the results change while typing.
+
+The app:
+
+| Screen | Field | Keyboard | Its own key (textInputAction) | Tap outside closes | "✓ تم" closes | Main button visible |
+|---|---|---|---|:-:|:-:|:-:|
+| الدخول | رقم الهاتف | phone | next | ✓ | ✓ | ✓ |
+| الدخول | كلمة السر | text (password) | done: signs in | ✓ | ✓ | ✓ |
+| حساب جديد، نسيت كلمة السر، تأكيد الرقم | رقم الموبايل | phone | done: asks for the code | ✓ | ✓ | ✓ |
+| الكود | 6 أرقام | number (one-time code) | done; the 6th digit confirms and closes | ✓ | ✓ | ✓ |
+| كلمة سر جديدة | كلمة السر، ومرة أخرى | text (password) | next, done | ✓ | ✓ | ✓ |
+| بيانات الشركة بعد التسجيل | الاسم، اسم الشركة | text | done: next step | ✓ | ✓ | ✓ |
+| ربط Google أو Apple بحساب موجود | كلمة السر | text (password) | done: confirms | ✓ | ✓ | ✓ |
+| طرق الدخول: كلمة السر | الجديدة، ومرة أخرى | text (password) | next, done | ✓ | ✓ | ✓ |
+| اختيار المكان (كل النماذج) | بحث | text | search | ✓ | ✓ | ✓ (no button) |
+| نافذة الرقم (كل سعر وكمية ومبلغ) | الرقم | decimal | done | ✓ | ✓ | ✓ |
+| إعلان جديد أو تعديله | المواصفات، ملاحظات | text, several lines | newline | ✓ | ✓ | ✓ |
+| طلب شراء | المواصفات، ملاحظات للبائعين | text, several lines | newline | ✓ | ✓ | ✓ |
+| عرض على طلب | ملاحظة | text, several lines | newline | ✓ | ✓ | ✓ |
+| السوق | بحث | text | search | ✓ | ✓ | ✓ (no button) |
+| كشف حساب عميل: اختيار العميل | بحث | text | search | ✓ | ✓ | ✓ (no button) |
+| الطلبية: دفعة أو ملاحظة خاصة | ملاحظة | text, several lines | newline | ✓ | ✓ | ✓ |
+| إبلاغ عن إعلان أو نشاط | التفاصيل | text, several lines | newline | ✓ | ✓ | ✓ |
+| بيانات الشركة (حسابي) | اسم الشركة، الاسم | text | next | ✓ | ✓ | ✓ |
+| بيانات الشركة (حسابي) | نبذة | text, several lines | newline | ✓ | ✓ | ✓ |
+| حذف الحساب | كلمة السر | text (password) | done: closes only, never deletes | ✓ | ✓ | ✓ |
+| توثيق الحساب | رقم السجل، رقم البطاقة | number | next, done | ✓ | ✓ | ✓ |
+
+The dashboard:
+
+| Screen | Field | Keyboard | Its own key (textInputAction) | Tap outside closes | "✓ تم" closes | Main button visible |
+|---|---|---|---|:-:|:-:|:-:|
+| الدخول | البريد | email | next | ✓ | ✓ | ✓ |
+| الدخول | كلمة المرور | text (password) | done: signs in | ✓ | ✓ | ✓ |
+| تغيير كلمة المرور | الحالية، الجديدة، مرة أخرى | text (password) | next, next, done | ✓ | ✓ | ✓ |
+| المستخدمون، المشتركون | بحث | text | search | ✓ | ✓ | ✓ (no button) |
+| سبب الرفض أو الإيقاف أو الإخفاء (كل القرارات) | السبب | text, several lines | newline | ✓ | ✓ | ✓ |
+| تفاصيل الحساب | ملاحظة داخلية | text, several lines | newline | ✓* | ✓* | ✓* |
+| الإعدادات | الرسوم الشهرية (switched off on Spark) | decimal | done: saves | ✓* | ✓* | ✓* |
+| المشرفون: إضافة مدير (switched off on Spark) | الاسم، البريد | text, email | next, done | ✓* | ✓* | ✓* |
+| المشتركون: اختيار حساب (switched off on Spark) | بحث | text | search | ✓* | ✓* | ✓ (no button)* |
+
+Also seen with the real Android keyboard (emulator, Android 13) on sign-in: both ways close it, and "دخول" stays
+visible. Once, on the first keyboard after the emulator started, the bar was missing in the first seconds; it was there
+in every one of five later tries, also with the keyboard app restarted. Not yet checked on a real iPhone.
+
+### Notifications
+
+Push notifications for the App Store, Google Play and the web: [docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md).
+
+**6. Nothing reached a closed app.** Why: a push needs a server to send it, and on Spark no Cloud Function runs. The app
+showed a local notification only while it still ran in the background. Change: the Apps Script that sends the sign-up
+codes now sends the pushes too, every minute, through FCM, with the same payload code as the Cloud Function. One switch
+(`config/app.notifications`) says who sends, and each document is marked `pushedAt` before it is sent, so nothing
+arrives twice. The local notifications and their package are gone.
+
+**7. The Cloud Function would have deleted every working token.** Why: its web link was "/"; Firebase takes only a full
+https link there and refuses the whole message with `invalid-argument`, which the function read as "this device is
+gone". Change: a full link, and a token is removed only when Firebase says the device is gone or the token is not one
+(TC-PUSH-05, 08).
+
+**8. Android asked for the phone number again each time the app opened.** Why: Android gives a saved sign-in back with
+an empty phone number, not a missing one, and the app took "" for the answer instead of looking at the login name. A
+tapped notification opened the "أكّد رقم موبايلك" screen. Found by tapping a real notification on the emulator. Change:
+`phoneOf` treats empty as missing (TC-UNIT-117).
+
+**9. A tap that started the app could open the activation popup for an active account.** Why: the tap was handled before
+the account had loaded, and until then every account counts as not active. Change: it waits for the account.
+
+**10. Signing out could leave the phone's token behind**, so the next person on that phone saw the last one's news. Why:
+the token was removed only if notifications had started without an error. Change: it is always removed at sign-out.
+
+**11. A tapped web notification only brought the site forward.** Why: Firebase's own click handler ran, not ours. Change:
+ours is registered first, and opens the order itself. A new version of the service worker now takes over at once, on
+installed devices too.
+
+**12. The lock screen showed prices and quantities.** Change: what happened, the other company and the product only; any
+long number is cut (TC-PUSH-03).
+
+**13. Staff could open the push tokens of any business.** Why: the rule that lets the dashboard look phone numbers up
+covered the whole private folder. Change: staff read the phone number document only (TC-RULES-PUSH-03). A list query
+still could: rules cannot separate two documents of one query. A token is useless without the service account's key.
+
 ## The free part, the market for activated accounts, and no payment words in the app (25 Dec 2026)
 
 Every account whose phone is proved now gets into the app at once: home, البورصة (daily averages, the trend chart and

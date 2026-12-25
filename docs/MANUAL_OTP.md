@@ -84,7 +84,8 @@ Deploy only in the order of PRODUCTION.md §9 (the rules there must go out toget
    and **Firebase Cloud Messaging API Admin** → Done. Open it → Keys → Add key → Create new key → JSON → Create. A
    file downloads: it is a **secret**. Never put it in this folder or send it in chat.
 2. **The script.** Sign in to script.google.com as **feedtech2027@gmail.com** → New project → name it
-   "FeedTech OTP". Replace everything in `Code.gs` with `tool/apps-script/otp-mailer.gs` → Save.
+   "FeedTech OTP". Replace everything in `Code.gs` with `tool/apps-script/otp-mailer.gs` → Save. The same script pushes
+   the app's notifications: add its two other files too ([NOTIFICATIONS.md](NOTIFICATIONS.md), "The Apps Script").
 3. **Settings** (gear icon, Project Settings): Time zone **(GMT+02:00) Cairo**. Under Script properties → Add
    script property:
    - `SERVICE_ACCOUNT`: open the key file in Notepad, copy all of it, paste as the value.
@@ -98,7 +99,7 @@ Deploy only in the order of PRODUCTION.md §9 (the rules there must go out toget
 5. **Check it:** ask for a code from the app with one of your numbers. Within a minute: an email "FeedTech OTP:
    01…" with the code and a wa.me link, a push on each staff phone, and the request shows **الكود جاهز (بالبريد)**.
 
-Free limits of a Gmail account: triggers may run 90 minutes a day (each run takes about a second, so about 25
+Free limits of a Gmail account: triggers may run 90 minutes a day (each run takes 1 to 2 seconds, so 25 to 50
 minutes a day), 100 emails a day (pushes have no such limit), 20,000 web calls a day.
 
 **Stop it:** Triggers (clock icon) → delete the trigger. **Cut its access:** IAM → Service accounts →

@@ -21,11 +21,11 @@ The latest full run and its results: [TEST_REPORT.md](TEST_REPORT.md).
 | Negotiation and orders | 9 |  | 1 | 10 |
 | Publishing ads and requests | 5 |  |  | 5 |
 | Hidden prices | 1 |  | 1 | 2 |
-| Notifications | 5 |  | 1 | 6 |
+| Notifications | 6 | 4 | 1 | 11 |
 | Photos | 3 |  |  | 3 |
 | Admin dashboard | 14 |  |  | 14 |
 | Account activation | 7 | 12 |  | 19 |
-| Accounts: sign up, sign in, sign out | 1 | 25 | 4 | 30 |
+| Accounts: sign up, sign in, sign out | 2 | 25 | 4 | 31 |
 | Request form |  | 7 | 1 | 8 |
 | Ad form |  | 6 | 1 | 7 |
 | Ad card |  | 3 |  | 3 |
@@ -37,7 +37,8 @@ The latest full run and its results: [TEST_REPORT.md](TEST_REPORT.md).
 | Reporting and blocking (App Store 1.2) |  | 5 |  | 5 |
 | Pull-to-refresh |  | 6 |  | 6 |
 | New version on the web |  | 1 |  | 1 |
-| **All** | **112** | **99** | **13** | **224** |
+| The keyboard | 3 | 10 |  | 13 |
+| **All** | **117** | **113** | **13** | **243** |
 
 - **Unit** tests check one rule or calculation, without a screen.
 - **Widget** tests use one real screen with stand-ins for the server and the phone.
@@ -638,14 +639,14 @@ No preparation is needed for the unit tests.
 - **Expected result:** Every type has a title and text with its figures; an order shows its total of 1,200,000
 - **Test:** `test/unit/notifications_test.dart`, "TC-UNIT-062 every type another phone sends has words, with its figures"
 
-### TC-UNIT-063: each type belongs to a switch the user can turn off
+### TC-UNIT-063: the phone shows the same titles as the app
 
 - **Type / feature:** Unit / Notifications
 - **Preconditions:** None
-- **Steps:** Find the settings switch of every type
-- **Test data:** 8 types, accept, order-cancelled, papers
-- **Expected result:** Each belongs to a switch the user can turn off
-- **Test:** `test/unit/notifications_test.dart`, "TC-UNIT-063 each type belongs to a switch the user can turn off"
+- **Steps:** Compare the push titles (functions/push-payload.js) with the titles in the app, for every type
+- **Test data:** Every type of the app
+- **Expected result:** The same words in both, so the lock screen and the list never disagree
+- **Test:** `test/unit/notifications_test.dart`, "TC-UNIT-063 the phone shows the same titles as the app"
 
 ### TC-UNIT-064: requests: only open ones, from others, for what I sell
 
@@ -1088,6 +1089,51 @@ No preparation is needed for the unit tests.
 - **Test data:** yellow_corn 24,000, 25,000 and 26,000 from seller a; soy_46 30,000 (a) and 31,000 (b); soy_44 ten ads at 40,000 from a, 28,000 from b and from c, hidden from d
 - **Expected result:** Only soy_44 is saved, at 32,000 from 3 sellers (per ad it would be 38,000, seller a's figure): البورصة, open to every account, never shows one seller's price, and no seller can work out another's
 - **Test:** `test/unit/prices_test.dart`, "TC-UNIT-112 a daily average is saved only when 3 different sellers price the product, each counted once"
+
+### TC-UNIT-113: every text field in lib/ names its keyboard action
+
+- **Type / feature:** Unit / The keyboard
+- **Preconditions:** None
+- **Steps:** Read every text field in lib/, the dashboard too
+- **Test data:** The source files
+- **Expected result:** Each names its textInputAction; a new field without one fails here
+- **Test:** `test/unit/fields_test.dart`, "TC-UNIT-113 every text field in lib/ names its keyboard action"
+
+### TC-UNIT-114: both apps are inside the keyboard frame
+
+- **Type / feature:** Unit / The keyboard
+- **Preconditions:** None
+- **Steps:** Read lib/main.dart and lib/admin/main.dart
+- **Test data:** The source files
+- **Expected result:** Both put KeyboardFrame around every screen, so each keyboard has "✓ تم" and closes with a tap outside
+- **Test:** `test/unit/fields_test.dart`, "TC-UNIT-114 both apps are inside the keyboard frame"
+
+### TC-UNIT-115: an amount from a decimal keyboard: a fraction is rounded, never read as more digits
+
+- **Type / feature:** Unit / The keyboard
+- **Preconditions:** None
+- **Steps:** Read amounts as typed on a decimal keyboard
+- **Test data:** Arabic and English digits, with and without a fraction
+- **Expected result:** A fraction is rounded; 24,500.5 never becomes 245005
+- **Test:** `test/unit/arabic_test.dart`, "TC-UNIT-115 an amount from a decimal keyboard: a fraction is rounded, never read as more digits"
+
+### TC-UNIT-116: the iPhone, Android and web apps are built with push notifications
+
+- **Type / feature:** Unit / Notifications
+- **Preconditions:** None
+- **Steps:** Read Info.plist, the entitlements, the Android manifest, codemagic.yaml and the service worker
+- **Test data:** The source files
+- **Expected result:** The background mode and the push entitlement are there and the TestFlight workflow keeps them; Android has the channel, icon and color; the worker takes over at once
+- **Test:** `test/unit/notifications_test.dart`, "TC-UNIT-116 the iPhone, Android and web apps are built with push notifications"
+
+### TC-UNIT-117: a saved sign-in keeps its phone: the login name counts when Android gives an empty number
+
+- **Type / feature:** Unit / Accounts: sign up, sign in, sign out
+- **Preconditions:** None
+- **Steps:** Read the phone of a sign-in
+- **Test data:** An empty, a missing and a real number; a phone login name and a Gmail address
+- **Expected result:** The login name's phone, unless there is a real number; nothing for a Gmail address, which proves a phone first
+- **Test:** `test/unit/phone_test.dart`, "TC-UNIT-117 a saved sign-in keeps its phone: the login name counts when Android gives an empty number"
 
 ## Widget tests
 
@@ -2011,6 +2057,133 @@ The app no longer shows a price, a plan or a way to pay on any platform: see TC-
 - **Test data:** Ends 10 Jan 2027
 - **Expected result:** "حسابك هيحتاج إعادة تفعيل بعد 3 أيام" with "كلّمنا على واتساب"; no payment word in any of them
 - **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-103 the reminders before the end name no payment: reactivation on WhatsApp"
+
+### TC-WIDGET-104: sign-in: phone, then "next" to the password, then "done" signs in
+
+- **Type / feature:** Widget / The keyboard
+- **Preconditions:** The screen runs with stand-ins for the server and the keyboard, as an Android phone and as an iPhone, 375x667
+- **Steps:** Type the phone, next, the password, done
+- **Test data:** 01000000001
+- **Expected result:** Next goes to the password, not the eye button; done signs in; both close as everywhere; "دخول" stays visible
+- **Test:** `test/widget/keyboard_test.dart`, "TC-WIDGET-104 sign-in: phone, then "next" to the password, then "done" signs in"
+
+### TC-WIDGET-105: a new account: the phone, the code (its 6th digit confirms and closes the keyboard) and the two passwords
+
+- **Type / feature:** Widget / The keyboard
+- **Preconditions:** The screen runs with stand-ins for the server and the keyboard, as an Android phone and as an iPhone, 375x667
+- **Steps:** Go through a new account up to the password
+- **Test data:** A 6-digit code
+- **Expected result:** Each field closes both ways; the 6th digit confirms and closes the keyboard
+- **Test:** `test/widget/keyboard_test.dart`, "TC-WIDGET-105 a new account: the phone, the code (its 6th digit confirms and closes the keyboard) and the two passwords"
+
+### TC-WIDGET-106: the company details after sign-up: name and company
+
+- **Type / feature:** Widget / The keyboard
+- **Preconditions:** The screen runs with stand-ins for the server and the keyboard, as an Android phone and as an iPhone, 375x667
+- **Steps:** Open and close the keyboard of each field
+- **Test data:** Name, company
+- **Expected result:** The keyboard closes with a tap outside and with "✓ تم"; the field and the main button stay above it
+- **Test:** `test/widget/keyboard_test.dart`, "TC-WIDGET-106 the company details after sign-up: name and company"
+
+### TC-WIDGET-107: posting an ad: specifications, a number and the notes
+
+- **Type / feature:** Widget / The keyboard
+- **Preconditions:** The screen runs with stand-ins for the server and the keyboard, as an Android phone and as an iPhone, 375x667
+- **Steps:** Open and close the keyboard of each field, and of the number dialog
+- **Test data:** Specifications, a quantity, notes
+- **Expected result:** The keyboard closes with a tap outside and with "✓ تم"; the field and the main button stay above it
+- **Test:** `test/widget/keyboard_test.dart`, "TC-WIDGET-107 posting an ad: specifications, a number and the notes"
+
+### TC-WIDGET-108: the place search, the market search and the clients search
+
+- **Type / feature:** Widget / The keyboard
+- **Preconditions:** The screen runs with stand-ins for the server and the keyboard, as an Android phone and as an iPhone, 375x667
+- **Steps:** Open and close the keyboard of each search
+- **Test data:** Three search boxes
+- **Expected result:** The keyboard closes with a tap outside and with "✓ تم"; the field and the main button stay above it
+- **Test:** `test/widget/keyboard_test.dart`, "TC-WIDGET-108 the place search, the market search and the clients search"
+
+### TC-WIDGET-109: requests and offers: specifications, notes to the sellers, a note on the offer
+
+- **Type / feature:** Widget / The keyboard
+- **Preconditions:** The screen runs with stand-ins for the server and the keyboard, as an Android phone and as an iPhone, 375x667
+- **Steps:** Open and close the keyboard of each field
+- **Test data:** Specifications, notes, the note of an offer
+- **Expected result:** The keyboard closes with a tap outside and with "✓ تم"; the field and the main button stay above it
+- **Test:** `test/widget/keyboard_test.dart`, "TC-WIDGET-109 requests and offers: specifications, notes to the sellers, a note on the offer"
+
+### TC-WIDGET-110: company details, papers and a new password
+
+- **Type / feature:** Widget / The keyboard
+- **Preconditions:** The screen runs with stand-ins for the server and the keyboard, as an Android phone and as an iPhone, 375x667
+- **Steps:** Open and close the keyboard of each field
+- **Test data:** Company, name, about; the two paper numbers; the new password twice
+- **Expected result:** The keyboard closes with a tap outside and with "✓ تم"; the field and the main button stay above it
+- **Test:** `test/widget/keyboard_test.dart`, "TC-WIDGET-110 company details, papers and a new password"
+
+### TC-WIDGET-111: sheets stand above the keyboard: a report, a private note, deleting the account
+
+- **Type / feature:** Widget / The keyboard
+- **Preconditions:** The screen runs with stand-ins for the server and the keyboard, as an Android phone and as an iPhone, 375x667
+- **Steps:** Open and close the keyboard of each sheet
+- **Test data:** A report, a private note, the password for deletion
+- **Expected result:** The sheet and its button stand above the keyboard; "done" on the deletion password only closes the keyboard
+- **Test:** `test/widget/keyboard_test.dart`, "TC-WIDGET-111 sheets stand above the keyboard: a report, a private note, deleting the account"
+
+### TC-WIDGET-112: the dashboard: the search box and the reason of a decision
+
+- **Type / feature:** Widget / The keyboard
+- **Preconditions:** The screen runs with stand-ins for the server and the keyboard, as an Android phone and as an iPhone, 375x667
+- **Steps:** Open and close the keyboard of each field
+- **Test data:** A search, a reason
+- **Expected result:** The keyboard closes with a tap outside and with "✓ تم"; the field and the main button stay above it
+- **Test:** `test/widget/keyboard_test.dart`, "TC-WIDGET-112 the dashboard: the search box and the reason of a decision"
+
+### TC-WIDGET-113: the dashboard: sign-in and the new password
+
+- **Type / feature:** Widget / The keyboard
+- **Preconditions:** The screen runs with stand-ins for the server and the keyboard, as an Android phone and as an iPhone, 375x667
+- **Steps:** Open and close the keyboard of each field
+- **Test data:** E-mail and password; the three passwords
+- **Expected result:** The keyboard closes with a tap outside and with "✓ تم"; the field and the main button stay above it
+- **Test:** `test/widget/keyboard_test.dart`, "TC-WIDGET-113 the dashboard: sign-in and the new password"
+
+### TC-WIDGET-114: the settings say how notifications really are on this phone, and what to do
+
+- **Type / feature:** Widget / Notifications
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Open the settings in each state
+- **Test data:** On, off, blocked, iPhone Safari not on the home screen, not supported
+- **Expected result:** Each says how it is and what to do; the button shows only when pressing it can help
+- **Test:** `test/widget/push_test.dart`, "TC-WIDGET-114 the settings say how notifications really are on this phone, and what to do"
+
+### TC-WIDGET-115: "فعّل التنبيهات": allowed, refused, and no answer from Firebase; read again after the phone settings
+
+- **Type / feature:** Widget / Notifications
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Press "فعّل التنبيهات"; come back from the phone settings
+- **Test data:** Allowed, refused, an error
+- **Expected result:** On after allowing; what to do after refusing; a message, never silence, after an error; the state is read again
+- **Test:** `test/widget/push_test.dart`, "TC-WIDGET-115 "فعّل التنبيهات": allowed, refused, and no answer from Firebase; read again after the phone settings"
+
+### TC-WIDGET-116: "جرّب التنبيه" writes one test notification to my own account
+
+- **Type / feature:** Widget / Notifications
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Press "جرّب التنبيه"
+- **Test data:** A device with notifications on
+- **Expected result:** One test notification, to this account only, and a message saying to leave the app
+- **Test:** `test/widget/push_test.dart`, "TC-WIDGET-116 "جرّب التنبيه" writes one test notification to my own account"
+
+### TC-WIDGET-117: a switch for each kind; the list offers to turn notifications on only while they are off
+
+- **Type / feature:** Widget / Notifications
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Switch a kind off and on; open the list with notifications on and off
+- **Test data:** Prices switched off
+- **Expected result:** Each switch is saved; the list offers "فعّل التنبيهات" only while they are off
+- **Test:** `test/widget/push_test.dart`, "TC-WIDGET-117 a switch for each kind; the list offers to turn notifications on only while they are off"
+
 ## Integration tests
 
 Before each integration test nobody is signed in and the app has no drafts; the photo picker returns a generated picture.
@@ -2185,7 +2358,7 @@ Before each integration test nobody is signed in and the app has no drafts; the 
 
 Node tests on the Firebase emulators with the real `firestore.rules` (`firebase emulators:start --only auth,firestore`,
 then in `tool`: `node --test rules.test.mjs`, `pentest.test.mjs`, `google-flow.test.mjs`, `backup.test.mjs`,
-`demo.test.mjs`). They are not
+`demo.test.mjs`, `otp-mailer.test.mjs`, `push-sender.test.mjs`; and `npm test` in `functions`). They are not
 counted in the summary above. The attacks and what each proves are in [SECURITY.md](SECURITY.md).
 
 | Test | File | Proves |
@@ -2196,6 +2369,21 @@ counted in the summary above. The attacks and what each proves are in [SECURITY.
 | TC-RULES-ACT-04 "اطلب التفعيل على واتساب" stamps only activationRequestedAt, on its own record, never its status | `tool/rules.test.mjs` | the only field a user writes on accounts/{uid}; the old "دفعت" field is refused |
 | TC-RULES-ACT-05 staff still read everything | `tool/rules.test.mjs` | the dashboard is unchanged |
 | TC-RULES-ACT-06 one figure a day: once today's average is saved, another is refused | `tool/rules.test.mjs` | a moving figure would give away the price of the seller who just joined |
+| TC-RULES-PUSH-01 "جرّب التنبيه": to myself only, before activation too, with a proved phone | `tool/rules.test.mjs` | nobody rings another business's phone with a test |
+| TC-RULES-PUSH-02 only the server says a notification was pushed | `tool/rules.test.mjs` | a client cannot stop a push or have it sent again |
+| TC-RULES-PUSH-03 push tokens: a business writes and reads its own; nobody else, staff neither, reads or writes them | `tool/rules.test.mjs` | tokens stay private; the dashboard still reads phone numbers |
+| TC-PUSH-01 the iPhone, Android and web fields of a message | `functions/test/push.test.js` | what the App Store, Google Play and web builds need from the sender |
+| TC-PUSH-02 Arabic title and body: what happened, with whom, about which product | `functions/test/push.test.js` | the words, and the same text from both senders |
+| TC-PUSH-03 nothing private on the lock screen: no price, quantity, reason or phone number | `functions/test/push.test.js` | the lock screen stays private |
+| TC-PUSH-04 each type follows its switch; the test notification follows none | `functions/test/push.test.js` | the switches in the settings are obeyed |
+| TC-PUSH-05 only a device that is really gone is forgotten | `functions/test/push.test.js` | an error of ours never removes a working device |
+| TC-PUSH-06 every device of the reader gets it once; what was read, muted or has no device is left | `tool/push-sender.test.mjs` | several devices, once each |
+| TC-PUSH-07 two senders on the same notification: only one sends it | `tool/push-sender.test.mjs` | never twice, even with two runs at once |
+| TC-PUSH-08 a device that is gone is forgotten; one whose message was refused is kept | `tool/push-sender.test.mjs` | token cleanup |
+| TC-PUSH-09 Firebase busy: the next run tries again, then not any more | `tool/push-sender.test.mjs` | a short outage loses nothing, a long one does not ring late |
+| TC-PUSH-10 config/app says who sends | `tool/push-sender.test.mjs` | one switch, one sender |
+| TC-PUSH-11 the first run starts from now; after a long stop only the last hour is sent | `tool/push-sender.test.mjs` | no flood of old news |
+| TC-PUSH-12 a busy minute: every page is read, and one person gets at most 5 of a page | `tool/push-sender.test.mjs` | nothing is skipped when it is busy |
 | a member reports once per thing under its own name; only the reporter and staff read it | `tool/rules.test.mjs` | App Store 1.2: reports |
 | staff hide a reported ad and close the report only with a log entry against its owner | `tool/rules.test.mjs` | 1.2: staff action |
 | a business blocks another: private to it, and the blocked one sends it no offers or price questions | `tool/rules.test.mjs` | 1.2: blocking |
