@@ -24,7 +24,7 @@ The latest full run and its results: [TEST_REPORT.md](TEST_REPORT.md).
 | Notifications | 5 |  | 1 | 6 |
 | Photos | 3 |  |  | 3 |
 | Admin dashboard | 14 |  |  | 14 |
-| Account activation | 5 | 6 |  | 11 |
+| Account activation | 6 | 12 |  | 18 |
 | Accounts: sign up, sign in, sign out | 1 | 25 | 4 | 30 |
 | Request form |  | 7 | 1 | 8 |
 | Ad form |  | 6 | 1 | 7 |
@@ -37,7 +37,7 @@ The latest full run and its results: [TEST_REPORT.md](TEST_REPORT.md).
 | Reporting and blocking (App Store 1.2) |  | 5 |  | 5 |
 | Pull-to-refresh |  | 6 |  | 6 |
 | New version on the web |  | 1 |  | 1 |
-| **All** | **110** | **93** | **13** | **216** |
+| **All** | **111** | **99** | **13** | **223** |
 
 - **Unit** tests check one rule or calculation, without a screen.
 - **Widget** tests use one real screen with stand-ins for the server and the phone.
@@ -836,14 +836,14 @@ No preparation is needed for the unit tests.
 - **Expected result:** 0, 1, 3 and 31: calendar days, so an end later today is 0
 - **Test:** `test/unit/account_test.dart`, "TC-UNIT-084 days left count calendar days, so an end later today is 0"
 
-### TC-UNIT-085: the plan reads config/subscription and tolerates missing fields
+### TC-UNIT-085: the app reads only customer service's contacts from config/subscription
 
 - **Type / feature:** Unit / Account activation
 - **Preconditions:** None
-- **Steps:** Read the plan from config/subscription, then from an empty document
-- **Test data:** Name, 1800, two features, an InstaPay link; then nothing
-- **Expected result:** Every field as stored and 1 month by default; price 0 when missing
-- **Test:** `test/unit/account_test.dart`, "TC-UNIT-085 the plan reads config/subscription and tolerates missing fields"
+- **Steps:** Read config/subscription with a price, plan name, InstaPay link and contacts; then an empty document
+- **Test data:** A full document; then nothing
+- **Expected result:** Only the support phone and email are kept; empty when missing. The app has no price or payment field to show
+- **Test:** `test/unit/account_test.dart`, "TC-UNIT-085 the app reads only customer service's contacts from config/subscription"
 
 ### TC-UNIT-086: sharp papers pass the blur check, out-of-focus ones do not
 
@@ -1069,6 +1069,16 @@ No preparation is needed for the unit tests.
 - **Test data:** The token's issue time 10 Dec 2026 12:00 (the server's times, never the phone's clock)
 - **Expected result:** Only 4 min 59 s ago is recent. Otherwise طرق الدخول says "اخرج وادخل مرة أخرى"
 - **Test:** `test/unit/account_test.dart`, "TC-UNIT-110 linking or unlinking a way in needs a sign-in from the last 5 minutes"
+
+
+### TC-UNIT-111: the app names no price, plan or way to pay for FeedTech
+
+- **Type / feature:** Unit / Account activation
+- **Preconditions:** Run from the project folder
+- **Steps:** Scan the text in quotes of every file in lib/ (the dashboard and the payment tracking between traders left out), and web/terms.html and web/privacy.html
+- **Test data:** 1800, 1,800, ١٨٠٠, ج.م, إنستاباي, InstaPay, ipn.eg, اشتراك, اشترك, ادفع, دفعت; in the activation screens and the banner also تجديد, الدفع, دفع, جنيه, شهر
+- **Expected result:** No hit. The scan itself finds each word in a sample, and skips comments
+- **Test:** `test/unit/no_payment_words_test.dart`, "TC-UNIT-111 the app names no price, plan or way to pay for FeedTech"; "TC-UNIT-111 the scan itself finds a price, InstaPay and "اشترك""
 
 ## Widget tests
 
@@ -1425,23 +1435,23 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Expected result:** A skeleton; "هذا العنصر لم يعد موجوداً"; "تعذّر تحميل البيانات"
 - **Test:** `test/widget/market_test.dart`, "TC-WIDGET-036 one item: a skeleton while loading, a message when it no longer exists or fails"
 
-### TC-WIDGET-037: average, lowest, highest and the change since yesterday, without hidden prices
+### TC-WIDGET-037: the latest saved average and its change: no seller's price, and no ad is read
 
 - **Type / feature:** Widget / Today's prices
 - **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
 - **Steps:** Show today's prices
-- **Test data:** 24,000, 26,000 and a hidden price; 24,000 yesterday
-- **Expected result:** 25,000 with lowest, highest, the number of ads and "1,000 (4.2%)"
-- **Test:** `test/widget/market_test.dart`, "TC-WIDGET-037 average, lowest, highest and the change since yesterday, without hidden prices"
+- **Test data:** Saved averages 24,000 yesterday and 25,000 today; live ads at 21,000 and 29,000
+- **Expected result:** 25,000 with "1,000 (4.2%)" and "متوسط اليوم"; neither ad's price; no ad is read (البورصة reads only prices/{id})
+- **Test:** `test/widget/market_test.dart`, "TC-WIDGET-037 the latest saved average and its change: no seller's price, and no ad is read"
 
-### TC-WIDGET-038: no price announced today
+### TC-WIDGET-038: no saved average yet
 
 - **Type / feature:** Widget / Today's prices
 - **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
 - **Steps:** Show today's prices
-- **Test data:** One ad with a hidden price
-- **Expected result:** "لا توجد أسعار معلنة اليوم"
-- **Test:** `test/widget/market_test.dart`, "TC-WIDGET-038 no price announced today"
+- **Test data:** No saved average
+- **Expected result:** "لا توجد أسعار مسجلة بعد"
+- **Test:** `test/widget/market_test.dart`, "TC-WIDGET-038 no saved average yet"
 
 ### TC-WIDGET-039: shows the number the Egyptian way, with call and WhatsApp side by side
 
@@ -1506,14 +1516,9 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Expected result:** Both buttons are off, the card says why, and nothing opens
 - **Test:** `test/widget/contact_card_test.dart`, "TC-WIDGET-045 without a usable number both buttons are off and the card says why"
 
-### TC-WIDGET-046: on the phone apps: why activation is needed, details on WhatsApp, nothing about paying
+### TC-WIDGET-046: retired 25 Dec 2026 (on the phone apps: why activation is needed, details on WhatsApp, nothing about paying)
 
-- **Type / feature:** Widget / Account activation
-- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier; the phone app (not the web)
-- **Steps:** Show the pending and ended screens; tap "تحديث" on each
-- **Test data:** None
-- **Expected result:** "فعّل حسابك" and "انتهت مدة تفعيل حسابك", each saying the details came on WhatsApp, with "تحديث" and "تسجيل الخروج", and no price, plan, InstaPay or payment word. The pending screen asks the backend once for the WhatsApp details
-- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-046 on the phone apps: why activation is needed, details on WhatsApp, nothing about paying"
+The app no longer shows a price, a plan or a way to pay on any platform: see TC-WIDGET-096 to 099 and 102.
 
 ### TC-WIDGET-047: refused and not-active accounts keep their exact words
 
@@ -1533,32 +1538,22 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Expected result:** The password shows as dots until the eye is tapped; "نسيت كلمة السر؟" is offered
 - **Test:** `test/widget/login_and_forms_test.dart`, "TC-WIDGET-048 the password hides behind dots until the eye is tapped"
 
-### TC-WIDGET-052: on the web app: the plan, its price and features, InstaPay, and "دفعت"
+### TC-WIDGET-052: retired 25 Dec 2026 (on the web app: the plan, its price and features, InstaPay, and "دفعت")
 
-- **Type / feature:** Widget / Account activation
-- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier; the web app
-- **Steps:** Show the pending screen; tap "دفعت"
-- **Test data:** The plan: 1,800 EGP, two features, InstaPay link and handle
-- **Expected result:** The plan name, "1,800 ج.م / شهر", the features, the InstaPay button and handle; "دفعت" records the claim once and is replaced by "we received it"
-- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-052 on the web app: the plan, its price and features, InstaPay, and "دفعت""
+The app no longer shows a price, a plan or a way to pay on any platform: see TC-WIDGET-096 to 099 and 102.
 
-### TC-WIDGET-053: an ended subscription on the web asks to renew; a claimed payment shows as received
+### TC-WIDGET-053: retired 25 Dec 2026 (an ended subscription on the web asks to renew; a claimed payment shows as received)
 
-- **Type / feature:** Widget / Account activation
-- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier; the web app
-- **Steps:** Show the ended screen of a business that already pressed "دفعت"
-- **Test data:** Expired, claimed today
-- **Expected result:** "جدّد اشتراكك", with the claim shown as received and no second "دفعت"
-- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-053 an ended subscription on the web asks to renew; a claimed payment shows as received"
+The app no longer shows a price, a plan or a way to pay on any platform: see TC-WIDGET-096 to 099 and 102.
 
-### TC-WIDGET-054: the support number opens a WhatsApp chat
+### TC-WIDGET-054: the support button opens a WhatsApp chat with the number from config
 
 - **Type / feature:** Widget / Account activation
 - **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
-- **Steps:** Show the refused screen with a support number in the plan
-- **Test data:** 01000000000
-- **Expected result:** A "تواصل معنا على واتساب" button
-- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-054 the support number opens a WhatsApp chat"
+- **Steps:** Show the refused screen
+- **Test data:** Support number +201000000777 in config/subscription
+- **Expected result:** A "تواصل معنا على واتساب" link to https://wa.me/201000000777 with a message
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-054 the support button opens a WhatsApp chat with the number from config"
 
 ### TC-WIDGET-055: the draft asks for each front page and both numbers, and sends western digits
 
@@ -1760,14 +1755,9 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Expected result:** Apple cannot be removed while it is the only way in; the password is added; after unlinking Apple the password cannot be removed; Apple links again
 - **Test:** `test/widget/apple_sign_in_test.dart`, "TC-WIDGET-075 طرق الدخول: add a password, link or unlink Apple, never the last way in"
 
-### TC-WIDGET-076: on iPhone: no price, no way to pay, no call to pay or renew; the team gets in touch
+### TC-WIDGET-076: retired 25 Dec 2026 (on iPhone: no price, no way to pay, no call to pay or renew; the team gets in touch)
 
-- **Type / feature:** Widget / Account activation
-- **Preconditions:** The app runs on an iPhone (`AppEnv.ios`), `IOS_EXTERNAL_PAYMENT_UI` off (the default)
-- **Steps:** Open the waiting screen, then the ended-subscription screen; read the renewal reminders; switch the flag on
-- **Test data:** A pending and an expired account
-- **Expected result:** Both screens say "فريق فيد تك هيتواصل معاك" with a WhatsApp button to support, and show no price, no InstaPay, no "دفعت" and no money words; the reminders carry no call to pay. With the flag on, the InstaPay card is back (App Store 3.1.1 / 3.1.3, docs/APP_STORE.md)
-- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-076 on iPhone: no price, no way to pay, no call to pay or renew; the team gets in touch"
+The app no longer shows a price, a plan or a way to pay on any platform: see TC-WIDGET-096 to 099 and 102.
 
 ### TC-WIDGET-077: report an ad: a reason is required, it goes to FeedTech once, the seller is not told
 
@@ -1922,6 +1912,96 @@ Before each widget test the saved drafts are empty and the server is a stand-in 
 - **Expected result:** The list refreshes and "تم التحديث" shows. Pages use Android's own scrolling on Android and the bounce on iPhones (under the bounce the same pull did not refresh)
 - **Test:** `test/widget/refresh_test.dart`, "TC-WIDGET-093 on Android a slow pull of under a third of the screen refreshes; iPhones keep the bounce"
 
+
+### TC-WIDGET-094: a pending account: home, البورصة and حسابي; the popup on السوق and طلباتي
+
+- **Type / feature:** Widget / Account activation
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier; a pending account
+- **Steps:** Show the tabs; tap "اعرض بضاعتك", السوق and طلباتي, then "بعدين"; open the market and an order the way a notification or link does; open حسابي
+- **Test data:** Saved averages for one product
+- **Expected result:** Home shows "أسعار اليوم" and the locked-ads card, and no ad is read. السوق and طلباتي carry a lock; each locked tab, shortcut and screen opens "السوق متاح للحسابات المفعّلة" and stays on home. البورصة and the own profile are not locked, another business's profile is. حسابي shows "حسابك لسه مش مفعّل"
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-094 a pending account has home and البورصة, reads no ads, and gets the popup on السوق and طلباتي"; "TC-WIDGET-094 a pending account حسابي shows the activation card"
+
+### TC-WIDGET-095: an active account opens the market normally
+
+- **Type / feature:** Widget / Account activation
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier; an active account
+- **Steps:** Show the tabs; tap السوق; open حسابي
+- **Test data:** One live ad
+- **Expected result:** No lock and no popup; the market opens; no activation card in حسابي
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-095 an active account opens the market normally, with no lock or popup"
+
+### TC-WIDGET-096: Android and web: the activation card, no payment words, WhatsApp with the message
+
+- **Type / feature:** Widget / Account activation
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier; not an iPhone (Android and the web share this panel)
+- **Steps:** Show حسابي's activation card; tap "اطلب التفعيل على واتساب"
+- **Test data:** Support +201000000777; أحمد علي, مصنع الأمل, 01012345678
+- **Expected result:** "حسابك لسه مش مفعّل", the neutral line and the six features; no price, plan, InstaPay or payment word; the WhatsApp link is https://wa.me/201000000777 with "أهلاً فيد تك، عايز أفعّل حسابي وأعرف التفاصيل." and the name, business, type and phone; "تحديث", "تسجيل الخروج" and "حذف الحساب". The tap stamps activationRequestedAt once
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-096 Android and web: no price or payment words; WhatsApp with the support number and the filled-in message, تحديث, sign-out and deletion"
+
+### TC-WIDGET-097: iPhone: the same popup, the WhatsApp app link
+
+- **Type / feature:** Widget / Account activation
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier; an iPhone (`AppEnv.ios`)
+- **Steps:** Open the activation popup
+- **Test data:** Support +201000000777
+- **Expected result:** The same words, features and buttons as on Android, with "بعدين"; the link is whatsapp://send with the same number and message; no payment word
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-097 iPhone: the same panel and popup, the WhatsApp app link, no payment words"
+
+### TC-WIDGET-098: an expired account is asked to have it activated again
+
+- **Type / feature:** Widget / Account activation
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier; an expired account
+- **Steps:** Show حسابي's activation card
+- **Test data:** Expired
+- **Expected result:** "حسابك محتاج إعادة تفعيل", "اطلب إعادة التفعيل على واتساب" and the matching message; no payment word
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-098 an expired account is asked to have it activated again"
+
+### TC-WIDGET-099: تحديث reads the server and unlocks at once
+
+- **Type / feature:** Widget / Account activation
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier; a pending account
+- **Steps:** Open the popup from السوق; tap "تحديث"; staff activate the account; tap "تحديث" again
+- **Test data:** Pending, then active for 30 days
+- **Expected result:** First "حسابك لسه مش مفعّل. سيصلك إشعار فور تفعيله." with the popup still open; then the popup closes, "تم تفعيل حسابك", no lock, and السوق opens
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-099 تحديث reads the server: still pending says so; activated closes the popup and opens the market"
+
+### TC-WIDGET-100: activation while the app is open unlocks the market live
+
+- **Type / feature:** Widget / Account activation
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier; signed in as a pending business (ProfileGate)
+- **Steps:** Staff activate the account (a new answer on accounts/{uid}); tap السوق; then the account expires
+- **Test data:** Pending, active for 30 days, expired
+- **Expected result:** Locked and no ad read, the popup open; once active, the popup closes by itself, no lock, the activation banner leaves and the market opens with no restart; once expired, back to home with the lock
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-100 staff activate the account while the app is open: the market opens live, no restart"
+
+### TC-WIDGET-101: no support number: the support page instead of a dead button
+
+- **Type / feature:** Widget / Account activation
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Show حسابي's activation card
+- **Test data:** config/subscription without supportPhone
+- **Expected result:** No WhatsApp button; "تواصل معانا من صفحة الدعم"
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-101 no support number in config: no WhatsApp button, the support page instead"
+
+### TC-WIDGET-102: the activation banner: first, no payment words, opens the popup, gone once active
+
+- **Type / feature:** Widget / Account activation
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier; a pending account
+- **Steps:** Show the banners; tap the activation banner; activate the account
+- **Test data:** No other banner
+- **Expected result:** The banner (activate@2x.webp, @3x on 3x screens) shows, with no button, link, price or payment word in its text; a tap opens the popup and launches nothing; once active it is gone
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-102 the activation banner: first for an account that is not active, no price or payment words, opens the popup (no link), gone once active"
+
+### TC-WIDGET-103: the reminders before the end name no payment
+
+- **Type / feature:** Widget / Account activation
+- **Preconditions:** None
+- **Steps:** Read the texts of renew-soon, renew-today and renewed
+- **Test data:** Ends 10 Jan 2027
+- **Expected result:** "حسابك هيحتاج إعادة تفعيل بعد 3 أيام" with "كلّمنا على واتساب"; no payment word in any of them
+- **Test:** `test/widget/account_gate_test.dart`, "TC-WIDGET-103 the reminders before the end name no payment: reactivation on WhatsApp"
 ## Integration tests
 
 Before each integration test nobody is signed in and the app has no drafts; the photo picker returns a generated picture.
@@ -2101,6 +2181,11 @@ counted in the summary above. The attacks and what each proves are in [SECURITY.
 
 | Test | File | Proves |
 |---|---|---|
+| TC-RULES-ACT-01 pending and expired: the price index, catalogue, banners and own records; permission-denied on the market (get and list) | `tool/rules.test.mjs` | the free part reads only averages; ads, requests, price requests, price history and other businesses need an active account |
+| TC-RULES-ACT-02 pending and expired cannot post, offer, ask a price or save today's average; an active account can | `tool/rules.test.mjs` | writes need an active account; papers and the own logo stay allowed |
+| TC-RULES-ACT-03 the moment the end passes, the market closes, with the status still "active" | `tool/rules.test.mjs` | `expiresAt` is checked against the request time |
+| TC-RULES-ACT-04 "اطلب التفعيل على واتساب" stamps only activationRequestedAt, on its own record, never its status | `tool/rules.test.mjs` | the only field a user writes on accounts/{uid}; the old "دفعت" field is refused |
+| TC-RULES-ACT-05 staff still read everything | `tool/rules.test.mjs` | the dashboard is unchanged |
 | a member reports once per thing under its own name; only the reporter and staff read it | `tool/rules.test.mjs` | App Store 1.2: reports |
 | staff hide a reported ad and close the report only with a log entry against its owner | `tool/rules.test.mjs` | 1.2: staff action |
 | a business blocks another: private to it, and the blocked one sends it no offers or price questions | `tool/rules.test.mjs` | 1.2: blocking |

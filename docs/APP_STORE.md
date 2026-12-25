@@ -16,11 +16,11 @@ PASS = already fine. FIXED = changed in this work. NEEDS YOU = a step only you c
 | 1.5 Developer information | Easy way to contact you | FIXED: "تواصل معنا" (support@feedtech.app) in the account menu. NEEDS YOU: the mailbox must exist |
 | 2.1 App completeness | A demo account that reaches every feature, no dead ends | FIXED: `tool/reviewer-account.mjs`. NEEDS YOU: run it with your password |
 | 2.1 | No crash on iPad (iPhone apps run there too) | FIXED: share sheet of the Excel file and the order PDF |
-| 2.3.1 Hidden features | Same app for review and for users | PASS: the iOS payment mode is a fixed build setting, not switched during review |
+| 2.3.1 Hidden features | Same app for review and for users | PASS: the app shows no payment on any platform; nothing switches during review |
 | 2.3 Metadata | Name, description, screenshots match the app | Below; NEEDS YOU: upload |
 | 2.4.1 Hardware | iPhone-only build, portrait | PASS (`TARGETED_DEVICE_FAMILY = 1`) |
 | 2.5.1 Public APIs | No private APIs | PASS (Flutter and Firebase plugins) |
-| 3.1.1 / 3.1.3 Payments | No price, payment link or "I paid" button on iOS for the subscription | FIXED: `AppEnv.quietPayment` (TC-WIDGET-076). Relies on 3.1.3(f), below |
+| 3.1.1 / 3.1.3 Payments | No price, plan, payment link or "I paid" button for activation | FIXED on every platform (25 Dec 2026): activation is asked for on WhatsApp with our team; the app has a free part (البورصة: daily average prices) and the market for activated accounts (TC-WIDGET-096 to 099, 102, TC-UNIT-111). Relies on 3.1.3(f), below |
 | 4.2 Minimum functionality | A real marketplace, not a web wrapper | PASS |
 | 4.8 Login services | Sign in with Apple needed only with a third-party login | PASS: the account is FeedTech's own (phone + password). The optional Apple button uses Apple's black style, same height as the main button (TC-WIDGET-070) |
 | 5.1.1(i) Privacy policy | Link in the app and in App Store Connect | PASS in the app (sign-in, sign-up, account menu). NEEDS YOU: the URL in App Store Connect |
@@ -43,10 +43,11 @@ PASS = already fine. FIXED = changed in this work. NEEDS YOU = a step only you c
 1. **Flutter 3.24.3 with Xcode 26.** Apple has required the iOS 26 SDK since 28 April 2026; this Flutter release
    predates Xcode 26 and may fail to build or run there. If the first Codemagic build fails in Xcode, upgrading
    Flutter (and the Firebase plugins with it) is a separate task, done and tested on its own before release.
-2. **3.1.1, the subscription.** The iOS app sells nothing and shows no price or way to pay; businesses subscribe with
-   FeedTech's team outside the app. This is the "free stand-alone companion to a paid service" case of 3.1.3(f). A
-   reviewer may still ask for In-App Purchase; the plan for that is below. Do not argue by turning the payment screens
-   back on for iOS.
+2. **3.1.1, activation.** The app sells nothing and shows no price, plan or way to pay, on any platform: an account
+   that is not active sees البورصة (daily average prices) and حسابي, and a popup on the market saying it is for
+   activated accounts, with a button to ask FeedTech's team on WhatsApp. Activation happens with the team, outside the
+   app. This is the "free stand-alone companion to a paid service" case of 3.1.3(f). A reviewer may still ask for
+   In-App Purchase; the plan for that is below. Do not answer by adding payment screens to the app.
 3. **1.2, moderation speed.** You promise to act on reports within 24 hours. Someone must open the dashboard's
    Reports page every day.
 4. **The demo account's market.** The reviewer sees the market as it is on the day. If the demo businesses were
@@ -69,7 +70,7 @@ Arabic (right to left).
 DEMO ACCOUNT: phone 01000009090 and the password above, on the first screen ("رقم هاتفك المحمول" and "كلمة السر",
 then "دخول"). It is an active, verified business. No SMS or WhatsApp code is needed to sign in.
 
-WHERE THINGS ARE (bottom tabs, right to left): الرئيسية Home (prices of the day) · السوق Market (sale ads) ·
+WHERE THINGS ARE (bottom tabs, right to left): الرئيسية Home (daily average prices, the free part) · السوق Market (sale ads) ·
 طلباتي My orders (buy requests, offers, negotiations, orders) · حسابي Account.
 - Report or block: open any ad or buy request, tap "⋯" at the top: report the ad, report the business, or block it.
   Blocked businesses: حسابي → الإعدادات → النشاطات المحظورة. We review reports within 24 hours and remove content
@@ -78,9 +79,12 @@ WHERE THINGS ARE (bottom tabs, right to left): الرئيسية Home (prices of 
 - Privacy policy and terms: حسابي → المساعدة والخصوصية, and on the sign-in screen.
 - Contact us: حسابي → تواصل معنا.
 
-PAYMENTS: the iOS app contains no purchases, prices or payment links. Businesses subscribe with our sales team
-outside the app, and the iOS app is a free companion to that service (guideline 3.1.3(f)). New accounts made in the
-app wait for our team to activate them; the demo account is already active.
+PAYMENTS: the app contains no In-App Purchase, no prices and no payment links, on any platform. Every account gets
+the free part at once: daily average prices of feed materials (no single company's price), notifications and the
+account pages. The market and buy requests are for accounts activated by our team; activation happens with our team
+outside the app (a new account can ask for it with a WhatsApp button, which opens a chat with customer service). The
+app is a free companion to that service (guideline 3.1.3(f)). The demo account is already active, so you can use
+every feature.
 
 The demo account's own ad and request are marked as tests. Please do not delete the account; if you test deletion,
 tell us and we will recreate it.
@@ -160,7 +164,7 @@ Tracking: **No**. For each type below: *linked to the user*, *not used for track
 | Contact Info → Physical Address | Business city and governorate |
 | User Content → Photos or Videos | Product photos, logo, verification papers |
 | User Content → Other User Content | Ads, requests, offers, negotiation messages, reports |
-| Purchases → Purchase History | Subscription status and dates (paid outside the app) |
+| Purchases → Purchase History | Activation status and dates (arranged outside the app) |
 | Identifiers → User ID | Account id |
 | Identifiers → Device ID | Push notification token |
 | Other Data → Other Data Types | Tax card and commercial register numbers |
@@ -170,7 +174,8 @@ Tracking: **No**. For each type below: *linked to the user*, *not used for track
 
 1. An auto-renewable subscription in App Store Connect ("FeedTech membership", monthly, the price tier nearest
    1,800 EGP; enrol in the Small Business Program for a 15% commission).
-2. The `in_app_purchase` plugin; on iOS the waiting and ended screens offer "اشترك" instead of the quiet text.
+2. The `in_app_purchase` plugin; on iOS the activation popup and card offer the purchase (TC-UNIT-111 must then allow
+   it in those files).
 3. A server checks each purchase with the App Store Server API and App Store Server Notifications v2, then sets
    `accounts/{uid}` to active with `expiresAt` (as staff do now). On the free plan that server is the Netlify backend
    (`backend/`), which is not live yet.
@@ -205,8 +210,9 @@ version); Codemagic sets the build number itself.
 1. The build appears in TestFlight (10 to 30 minutes after upload); answer the encryption question if asked (none).
 2. Internal testing: add yourself; install TestFlight on an iPhone.
 3. Sign in with the reviewer account: الرئيسية, السوق, an ad's ⋯ menu (report, block), طلباتي, حسابي.
-4. Make a new account with your own spare number: you must see the waiting screen **with no price and no InstaPay**,
-   and a WhatsApp button to support.
+4. Make a new account with your own spare number: home and البورصة open; السوق and طلباتي show a lock and the popup
+   "السوق متاح للحسابات المفعّلة" **with no price, no plan and no InstaPay**, and "اطلب التفعيل على واتساب" opens a
+   chat with customer service. Activate it from the dashboard: the market opens without restarting the app.
 5. Report an ad; check it reaches the dashboard's Reports page; hide it; check it disappears for others.
 6. Block a business, see its ads disappear, unblock it from حسابي → الإعدادات → النشاطات المحظورة.
 7. Allow notifications when the app explains them; get a push (send an offer from another account).

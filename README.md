@@ -33,6 +33,10 @@ have the same problem from the other side: they repeat today's price all day and
 - They agree on price and quantity in the app, and exchange phone numbers once the seller confirms the order.
 - Everybody sees the **average market price** of each product, with a 30-day chart.
 
+Every account whose phone is proved gets the free part at once: home, the daily average prices (البورصة) and its own
+account pages. The market and the requests open once FeedTech's team activates the account; the app asks for that on
+WhatsApp and names no price, plan or way to pay on any platform.
+
 The app is made for experienced traders who rarely use smartphones: large text and buttons, one question per screen,
 and choosing instead of typing.
 
@@ -105,8 +109,16 @@ badge from a business's page instead.
 - Buyers' requests for the products they sell, to answer with an offer.
 
 **Market prices and analytics**
-- Today's average price of 20 products from the live ads, with the change since the previous day.
-- A 30-day chart for each product, with the lowest, the highest and the average by origin.
+- The daily average price of 20 products, with the change since the previous day: free for every account, and never a
+  single company's price. Activated accounts' apps save each day's average from the live ads.
+- A 30-day chart for each product.
+
+**Access**
+- Locked tabs and screens (the market, طلباتي, ads, requests, negotiations, orders, other companies' pages) carry a
+  lock and open the popup "السوق متاح للحسابات المفعّلة", with a WhatsApp button to customer service. The security
+  rules refuse the same reads and writes.
+- Activation in the dashboard opens the market in the open app at once, with no restart. A home banner (made in code:
+  `tool/banner-ads`) shows only until then.
 
 **Offers and orders**
 - Negotiation in clear turns: offer, new price, accept, refuse. Every step is kept.

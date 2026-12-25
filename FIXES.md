@@ -1,6 +1,70 @@
-# Fixes and decisions: WhatsApp sign-up, passwords, several kinds, the monthly subscription
+# Fixes and decisions: WhatsApp sign-up, passwords, several kinds, account activation
 
 Each entry: the issue, why it mattered, and what changed. Newest work first.
+
+## The free part, the market for activated accounts, and no payment words in the app (25 Dec 2026)
+
+Every account whose phone is proved now gets into the app at once: home, البورصة (daily averages, the trend chart and
+the change), حسابي, notifications, settings, support, privacy and terms, verification papers and account deletion.
+The market and the requests (ads, search, product pages, each factory's prices, other businesses' profiles, buy and
+price requests, offers, negotiations, orders, contact cards, the Excel export) open once staff activate the account,
+and close the moment its end passes. There is no free trial. The old wall became the popup on locked tabs and
+screens, and a card in حسابي. The app names no price, plan or way to pay on any platform: activation is asked for on
+WhatsApp (`activationRequestedAt`, "طلب التفعيل" in the dashboard), and its details are sent there.
+
+**1. البورصة showed single sellers' prices and read every live ad.** Why: today's figure was computed in the app
+from the live ads, with the lowest and highest ad (one seller's price each) and averages per origin. An account that
+is not active may not read ads, and the free part must name no factory's price. Change: البورصة reads only the saved
+daily averages (`prices/{id}`): the latest day, its change since the day before and the 30-day chart. An active
+account's app saves today's averages from one listener on the live ads (in ProfileGate, not the filtered, paged
+market list). TC-WIDGET-037, 038, 094.
+
+**2. The market and طلباتي tabs were built for every account.** Why: the tabs stay alive in an `IndexedStack`, so the
+market listened to the ads as soon as حسابي or home showed, even for an account that would be refused. Change: until
+the account is active those tabs are a placeholder with the activation panel, the tab bar shows a small lock and opens
+the popup, and every screen of the market (21 of them carry `MembersOnly`) opens the popup instead, whether reached
+by a tab, a home shortcut, a notification, a banner or an `?order=` link. An open popup closes by itself when staff
+activate the account. TC-WIDGET-094, 095, 100.
+
+**3. An expired account could not send verification papers or its logo.** Why: those writes needed an active
+account or a new one still signing up. Change: `freeWriter()` in firestore.rules allows them for pending, active and
+expired accounts that proved their phone and are not suspended. TC-RULES-ACT-02.
+
+**4. The demo accounts would have been pending.** Why: the demo seed wrote no `accounts/{uid}` record, and without
+one an account is pending (production had a record only for some of them). Change: tool/demo-data.mjs gives every
+demo account an active record for a year. The App Store reviewer account was already active until 23 Dec 2027.
+
+**5. Android and the web still showed the price, the plan name and InstaPay.** Why: only the iPhone build had the
+"quiet" mode (`AppEnv.quietPayment`, `IOS_EXTERNAL_PAYMENT_UI`); Google Play's payments policy asks the same.
+Change: one panel for every platform with no price, plan or payment link, a WhatsApp button with the message filled
+in, "تحديث", sign-out and deletion. `PAYMENT_GATE_ENABLED`, `IOS_EXTERNAL_PAYMENT_UI`, `quietPayment` and the "دفعت"
+button are gone, and so are the plan's price and InstaPay fields in the app. The renewal reminders now say the account
+needs activating again, with no call to pay. TC-WIDGET-096 to 099, 103, TC-UNIT-111 (a scan of lib/ that fails on
+any of those words outside the payment tracking between traders).
+
+**6. The support WhatsApp button waited for the number before opening the chat.** Why: on iPhone, Safari and an
+installed web app refuse to open another app after a wait, the same problem the dashboard's WhatsApp button had.
+Change: `SupportLink` loads the number first and is a real link, followed inside the tap (wa.me on Android and the
+web, `whatsapp://` on iPhone). It is the only WhatsApp button for support: the activation button is the same widget
+with its own label and message, and without a number in `config/subscription` it says "تواصل معانا من صفحة الدعم".
+TC-WIDGET-054, 101.
+
+**7. A narrow phone cut the activation panel's last row.** Why: the theme gives text buttons a wide minimum, so
+"تسجيل الخروج" and "حذف الحساب" side by side overflowed a 400-pixel popup. Change: they wrap.
+
+### Decisions to know about
+
+- Refused and suspended accounts keep the full wall: those are staff decisions, not a missing activation.
+- An account that is not active still reads its own documents (its ads, requests, price requests, negotiations,
+  orders and photos): deleting the account must find them to remove them and its phone number. The screens that show
+  them stay locked, and home's "بانتظار ردك" card opens the popup. Other businesses' ads, requests, profiles and price
+  history need an active account.
+- Home shows the latest ads to active accounts only; the others see a card that opens the popup.
+- Staff still see "في انتظار الدفع" in the dashboard: the dashboard is not the app, and the payments history and
+  Activate/Renew stay. The WhatsApp messages sent outside the app (the plan card, the activation and reminder
+  messages) are unchanged.
+- The home banner for accounts that are not active is made in code: tool/banner-ads (HTML and SVG, rendered with
+  Edge by `make.py`), hosted in web/banners like the other banners.
 
 ## Sign in with Google and Apple, and pull-to-refresh (23 Dec 2026)
 
