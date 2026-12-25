@@ -874,6 +874,16 @@ describe('notifications written by phones (Spark plan)', () => {
     await assertFails(put(waiting, `${P}_test_2`, trial(P, { to: U1 })));
     await assertFails(put(waiting, `${U1}_test_2`, trial(P, { to: U1 })));
     await assertFails(put(waiting, `${P}_test_3`, trial(P, { kind: 'order' })));
+    // Staff stop an account: its test notifications stop too.
+    for (const [key, account, over] of [['stopped', 'suspended', {}], ['refused', 'rejected', {}], ['blocked', 'active', { suspended: true }]]) {
+      const X = id(`push${key}`);
+      await env.withSecurityRulesDisabled(async (c) => {
+        await setDoc(doc(c.firestore(), `accounts/${X}`), { accountStatus: account, createdAt: Timestamp.now(), statusUpdatedAt: Timestamp.now(),
+          ...(account === 'active' ? { expiresAt: Timestamp.fromMillis(Date.now() + 24 * hour) } : {}) });
+        await setDoc(doc(c.firestore(), `users/${X}`), { company: X, name: 'اسم', ...over });
+      });
+      await assertFails(put(as(X, { phoneVerified: true }).firestore(), `${X}_test_1`, trial(X)));
+    }
     // Only the test: a waiting account still writes no other kind.
     await assertFails(put(waiting, `${P}_request_1`, { ...trial(P), type: 'request', kind: 'request' }));
   });

@@ -928,7 +928,7 @@ service cloud.firestore {
       }
       // "جرّب التنبيه" works before the account is activated too: the first notice it waits for is the activation.
       // pushedAt (sent to the reader's phones) is in no list above: only the server writes it (docs/NOTIFICATIONS.md).
-      allow create: if (active() || isAdmin() || (signedIn() && proved() && request.resource.data.type == 'test'))
+      allow create: if (active() || isAdmin() || (freeWriter() && request.resource.data.type == 'test'))
         && request.resource.data.from == me() && request.resource.data.read == false
         && request.resource.data.at == request.time && allowed(request.resource.data);
       // A missing one reads as missing, so a reminder can check whether it was already written.

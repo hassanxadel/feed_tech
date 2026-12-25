@@ -60,10 +60,14 @@ function topicOf(type) {
   return 'account'; // activated, renewed, verified, papers, report
 }
 
-/** The devices to send [n] to: none when it was read in the app already, or its topic is off. [push]: private/push. */
+/**
+ * The devices to send [n] to: none when it was read in the app already, or its topic is off. [push]: private/push. Only
+ * the 10 added last: its owner writes the list, and thousands of made-up ones would use up the day's sends for everyone,
+ * the sign-up codes too.
+ */
 function pushTokens(n, push) {
   const p = push || {};
-  return n.read || (p.muted || []).includes(topicOf(n.type)) ? [] : p.tokens || [];
+  return n.read || (p.muted || []).includes(topicOf(n.type)) ? [] : (p.tokens || []).slice(-10);
 }
 
 /** The FCM message for one device: valid both for the HTTP v1 API and for the Admin SDK. */

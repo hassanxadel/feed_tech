@@ -17,7 +17,7 @@ on the phone's or the browser's own list, with sound, while the app is closed.
 |---|---|
 | The device: permission, token, taps | `lib/features/notifications/data/push_service.dart`; web: `web/firebase-messaging-sw.js` |
 | The settings screen (حسابي → التنبيهات): the real state on this device, "فعّل التنبيهات", "جرّب التنبيه", a switch per kind | `lib/features/notifications/presentation/notifications_screen.dart` |
-| The devices of a business | `users/{uid}/private/push`: `tokens`, `muted` (the kinds switched off); only its owner writes it |
+| The devices of a business | `users/{uid}/private/push`: `tokens` (the 10 added last are used), `muted` (the kinds switched off); only its owner writes it |
 | The text, and the iPhone, Android and web fields | `functions/push-payload.js`, the same file for both senders |
 | Sender on Spark | `tool/apps-script/push-sender.gs`, in the same Apps Script as the sign-up codes |
 | Sender on Blaze | the Cloud Function `pushNotification` (`functions/index.js`) |
@@ -86,7 +86,8 @@ rest stays in the app's list. The place it reached is the script property `PUSH_
 | FCM | no daily limit | |
 
 So about **15,000 pushes a day**, and Firestore's own limits come first. A notification waits up to a minute, plus a few
-seconds. A burst sends one person at most 5 per 100 new notifications; the rest are in the list. Past these numbers, or
+seconds. A burst sends one person at most 5 per 100 new notifications; the rest are in the list. An account that
+floods the list on purpose: suspend it in the dashboard, and the rules refuse its writes at once. Past these numbers, or
 when a minute is too long, it is time for Blaze: the function sends within seconds.
 
 **Not pushed to a closed app on Spark:** the three reminders (a new request for what you sell, a saved search, an ad
