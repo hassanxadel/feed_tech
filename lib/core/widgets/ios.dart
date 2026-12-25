@@ -12,6 +12,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:feedtech/core/env/app_env.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
+import 'package:feedtech/features/profile/presentation/activation.dart';
 
 TextTheme _tt(BuildContext c) => Theme.of(c).textTheme;
 
@@ -569,7 +570,13 @@ class Segments<T extends Object> extends StatelessWidget {
 }
 
 /// Opens a screen with the iOS slide and swipe-back.
-Future<T?> open<T>(BuildContext context, Widget screen) => Navigator.of(context).push<T>(iosRoute<T>(screen));
+Future<T?> open<T>(BuildContext context, Widget screen) =>
+    _locked(screen) ? _activate<T>(context) : Navigator.of(context).push<T>(iosRoute<T>(screen));
+
+/// A market screen while the account is not active: the activation popup instead, from any way in (a tab, a
+/// notification, a link, a home shortcut).
+bool _locked(Widget screen) => screen is MembersOnly && screen.membersOnly && !Membership.active;
+Future<T?> _activate<T>(BuildContext context) => showActivation(context).then((_) => null);
 
 Route<T> iosRoute<T>(Widget screen) => CupertinoPageRoute<T>(builder: (_) => screen);
 
@@ -578,6 +585,7 @@ Route<T> iosRoute<T>(Widget screen) => CupertinoPageRoute<T>(builder: (_) => scr
 
 /// Replaces the screen of [context] (the finished form) with [screen], sliding in the iOS way.
 Future<T?> replaceWith<T>(BuildContext context, Widget screen) {
+  if (_locked(screen)) return _activate<T>(context);
   final route = ModalRoute.of(context);
   if (route == null || route.isCurrent) return Navigator.of(context).pushReplacement<T, void>(iosRoute<T>(screen));
   if (route.isActive) Navigator.of(context).replace<T>(oldRoute: route, newRoute: iosRoute<T>(screen));

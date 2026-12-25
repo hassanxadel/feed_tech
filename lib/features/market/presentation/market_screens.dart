@@ -31,9 +31,10 @@ import 'package:feedtech/features/notifications/presentation/notifications_scree
 import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/features/profile/presentation/profile_screens.dart';
 import 'package:feedtech/features/requests/presentation/requests_screens.dart';
+import 'package:feedtech/features/profile/presentation/activation.dart';
 
 /// Browse and search live ads: words, product, filters, sort, saved searches, page by page.
-class MarketScreen extends StatefulWidget {
+class MarketScreen extends StatefulWidget with MembersOnly {
   const MarketScreen({super.key, this.materialId});
   final String? materialId;
   @override
@@ -425,7 +426,7 @@ class _Range extends StatelessWidget {
 }
 
 /// Saved searches: tap one to search again; each sends a notification when a new ad fits it.
-class SavedSearchesScreen extends StatelessWidget {
+class SavedSearchesScreen extends StatelessWidget with MembersOnly {
   const SavedSearchesScreen({super.key});
   @override
   Widget build(BuildContext context) => IosPage(title: 'البحث المحفوظ', large: false, children: [
@@ -529,7 +530,7 @@ class AdCard extends StatelessWidget {
 }
 
 /// One seller ad: photos, price (or "السعر عند الطلب"), details, the seller, and what the buyer can do.
-class AdScreen extends StatelessWidget {
+class AdScreen extends StatelessWidget with MembersOnly {
   const AdScreen({super.key, required this.id});
   final String id;
 
@@ -704,7 +705,7 @@ class _BuyerAction extends StatelessWidget {
 }
 
 /// A price request on a hidden-price ad. The seller answers with a price only that buyer sees.
-class PriceRequestScreen extends StatefulWidget {
+class PriceRequestScreen extends StatefulWidget with MembersOnly {
   const PriceRequestScreen({super.key, required this.id});
   final String id;
   @override

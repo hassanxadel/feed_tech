@@ -38,15 +38,10 @@ void main() {
     expect(daysLeft(DateTime(2027, 1, 10), now), 31);
   });
 
-  test('TC-UNIT-085 the plan reads config/subscription and tolerates missing fields', () {
-    final p = Plan.fromMap({
-      'planName': 'اشتراك فيد تك الشهري',
-      'price': 1800,
-      'features': ['أ', 'ب'],
-      'instapayUrl': 'https://ipn.eg/S/x',
-    });
-    expect([p.name, p.price, p.months, p.features, p.instapayUrl], ['اشتراك فيد تك الشهري', 1800, 1, ['أ', 'ب'], 'https://ipn.eg/S/x']);
-    expect(Plan.fromMap({}).price, 0);
+  test('TC-UNIT-085 the app reads only customer service\'s contacts from config/subscription', () {
+    final p = Plan.fromMap({'planName': 'x', 'price': 1, 'supportPhone': '+201000000000', 'supportEmail': 'a@b.c'});
+    expect([p.supportPhone, p.supportEmail], ['+201000000000', 'a@b.c']);
+    expect(Plan.fromMap({}).supportPhone, '');
   });
 
   test('TC-UNIT-083 an unknown or missing status opens nothing', () {

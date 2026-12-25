@@ -21,10 +21,11 @@ import 'package:feedtech/features/catalog/domain/product.dart';
 import 'package:feedtech/features/market/domain/ad_import.dart';
 import 'package:feedtech/features/market/domain/use_cases.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
+import 'package:feedtech/features/profile/presentation/activation.dart';
 
 const importTemplateName = 'FeedTech_قالب_الإعلانات.xlsx';
 
-class ImportAdsScreen extends StatefulWidget {
+class ImportAdsScreen extends StatefulWidget with MembersOnly {
   const ImportAdsScreen({super.key, this.pick});
 
   /// Picks the file's bytes; tests pass their own instead of the system file picker.

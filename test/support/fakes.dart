@@ -29,6 +29,7 @@ import 'package:feedtech/features/notifications/domain/app_notification.dart';
 import 'package:feedtech/features/prices/domain/prices.dart';
 import 'package:feedtech/features/profile/domain/account.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
+import 'package:feedtech/features/profile/presentation/activation.dart';
 import 'package:feedtech/features/reports/domain/report.dart';
 import 'package:feedtech/features/requests/domain/buy_request.dart';
 
@@ -64,6 +65,9 @@ class FakeAds implements AdRepository {
     if (offline) throw StateError('offline');
     return [for (final a in live) if (materialId == null || a.materialId == materialId) a];
   }
+
+  @override
+  Stream<List<PriceRequest>> watchMyPriceRequests() => Stream.value(const []);
 
   /// The page size of each watchLive(), in order: a pull-to-refresh starts again at the first page.
   final watched = <int?>[];
@@ -313,6 +317,12 @@ class FakePush implements PushService {
   @override
   Future<void> forget() async {}
   @override
+  Future<void> start({required void Function(String kind, String target, String id) onOpen}) async {}
+  @override
+  Future<void> show(AppNotification n) async {}
+  @override
+  void stop() {}
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -332,22 +342,30 @@ class FakeProfiles implements ProfileRepository {
   @override
   Stream<PaperReview?> watchPapers() => Stream.value(papers);
   Account? account = const Account(AccountStatus.active);
+  /// Later answers from the server, such as staff activating the account while the app is open.
+  final accountChanges = StreamController<Account?>.broadcast();
   @override
-  Stream<Account?> watchAccount(String uid) => Stream.value(account);
-  Plan plan0 = const Plan(
-      name: 'اشتراك فيد تك الشهري',
-      price: 1800,
-      features: ['نشر إعلانات بلا حدود', 'التفاوض والطلبيات'],
-      instapayUrl: 'https://ipn.eg/S/hassanxadel48/instapay/7omJnS',
-      instapayHandle: 'hassanxadel48@instapay');
+  Stream<Account?> watchAccount(String uid) async* {
+    yield account;
+    yield* accountChanges.stream;
+  }
+
+  Business? business; // the signed-in business, for ProfileGate
+  @override
+  Stream<Business?> watch(String uid) => Stream.value(business);
+  @override
+  Future<Set<String>> verifiedIds() async => {};
+  @override
+  bool get deleting => false;
+  Plan plan0 = const Plan(supportPhone: '+201000000777');
   @override
   Future<Plan> plan() async => plan0;
-  int claims = 0, welcomes = 0;
+  int requests = 0, welcomes = 0;
   final deleted = <String>[]; // the password each deletion was confirmed with
   @override
   Future<void> deleteAccount(String password) async => deleted.add(password);
   @override
-  Future<void> claimPaid() async => claims++;
+  Future<void> requestActivation() async => requests++;
   @override
   Future<void> askWelcome() async => welcomes++;
   @override
@@ -424,6 +442,8 @@ class FakeNotifications implements NotificationRepository {
 }
 
 class Unused implements CatalogRepository, NotificationRepository {
+  @override
+  Future<void> load() async {} // Catalog.all is set by useFakes
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -513,6 +533,7 @@ final savedFiles = <(String, Uint8List)>[];
     moderation: moderation = FakeModeration(),
   );
   Blocked.clear();
+  Membership.access.value = Access.home; // an activated account, unless a test says otherwise
   Catalog.all = const [
     Commodity('yellow_corn', 'ذرة صفراء', icon: 'corn', origins: ['أرجنتيني', 'برازيلي']),
     Commodity('soy_46', 'كسب صويا 46%', icon: 'soy', origins: ['محلي']),
@@ -532,7 +553,7 @@ class FakePrices implements PriceRepository {
 
 class _NoBanners implements BannerRepository {
   @override
-  Stream<List<PromoBanner>> watch() => const Stream.empty();
+  Stream<List<PromoBanner>> watch() => Stream.value(const []);
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

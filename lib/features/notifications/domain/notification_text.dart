@@ -1,7 +1,6 @@
 // The sentence of a notification written by another phone. It carries only figures that firestore.rules can
 // check, never text, so the reader's phone writes the words. Keep the wording in step with functions/notify.js.
 
-import 'package:feedtech/core/env/app_env.dart';
 import 'package:feedtech/core/env/feature_flags.dart';
 import 'package:feedtech/core/utils/formatters.dart';
 
@@ -39,13 +38,10 @@ import 'package:feedtech/core/utils/formatters.dart';
     'order-cancelled' => ('أُلغيت الطلبية', '$who ألغى $order.'),
     'activated' when until != null => ('تم تفعيل حسابك', 'أهلاً بك في سوق فيد تك. حسابك مفعّل حتى $end.'),
     'activated' => ('تم تفعيل حسابك', 'تم تفعيل حسابك بنجاح، يمكنك الآن تسجيل الدخول.'),
-    'renewed' => ('تم تجديد تفعيل حسابك', 'حسابك مفعّل حتى $end.'),
-    // iPhone: no call to renew (AppEnv.quietPayment, App Store guideline 3.1.3).
-    'renew-soon' when AppEnv.quietPayment =>
-      ('تفعيل حسابك ينتهي بعد 3 أيام', 'ينتهي تفعيل حسابك يوم $end. فريق فيد تك هيتواصل معاك.'),
-    'renew-today' when AppEnv.quietPayment => ('تفعيل حسابك ينتهي اليوم', 'فريق فيد تك هيتواصل معاك.'),
-    'renew-soon' => ('تفعيل حسابك ينتهي بعد 3 أيام', 'ينتهي تفعيل حسابك يوم $end. أرسلنا لك تفاصيل التجديد على واتساب.'),
-    'renew-today' => ('تفعيل حسابك ينتهي اليوم', 'جدّد تفعيل حسابك لتبقى في السوق. أرسلنا لك التفاصيل على واتساب.'),
+    'renewed' => ('تم تمديد تفعيل حسابك', 'حسابك مفعّل حتى $end.'),
+    // The same words everywhere: no price and no call to pay (Google Play payments policy, App Store 3.1.1).
+    'renew-soon' => ('حسابك هيحتاج إعادة تفعيل بعد 3 أيام', 'تفعيل حسابك ينتهي يوم $end. كلّمنا على واتساب.'),
+    'renew-today' => ('حسابك محتاج إعادة تفعيل النهارده', 'تفعيل حسابك ينتهي اليوم. كلّمنا على واتساب.'),
     'verified' => ('مبروك! تم توثيق حسابك', 'أصبحت علامة "موثّق" تظهر بجانب اسمك وعلى إعلاناتك وعروضك.'),
     'revoked' => (
         'أُزيلت علامة "موثّق"',

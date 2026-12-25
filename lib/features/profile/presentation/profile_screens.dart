@@ -1,7 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -14,7 +12,6 @@ import 'package:feedtech/core/env/app_env.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
 import 'package:feedtech/core/utils/arabic.dart';
 import 'package:feedtech/core/utils/formatters.dart';
-import 'package:feedtech/core/utils/phone.dart';
 import 'package:feedtech/core/utils/validators.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/info_widgets.dart';
@@ -36,14 +33,19 @@ import 'package:feedtech/features/moderation/presentation/moderation_widgets.dar
 import 'package:feedtech/features/profile/domain/account.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
+import 'package:feedtech/features/profile/presentation/activation.dart';
 import 'package:feedtech/features/profile/presentation/verification_screens.dart';
 import 'package:feedtech/features/reports/presentation/report_screens.dart';
 import 'package:feedtech/features/requests/presentation/requests_screens.dart';
 
-/// A company page: info, logo, product photos. Your own page also has your lists, settings and sign-out.
-class ProfileScreen extends StatelessWidget {
+/// A company page: info, logo, product photos. Your own page (حسابي) also has your lists, settings and sign-out;
+/// another business's page belongs to the market, so it is for activated accounts.
+class ProfileScreen extends StatelessWidget with MembersOnly {
   const ProfileScreen({super.key, required this.uid});
   final String uid;
+
+  @override
+  bool get membersOnly => uid != Me.uid;
 
   @override
   Widget build(BuildContext context) => LiveOne<Business>(deps.profiles.watch(uid), builder: (context, u) {
@@ -53,7 +55,7 @@ class ProfileScreen extends StatelessWidget {
         return IosPage(
           title: mine ? 'حسابي' : u.company,
           large: mine,
-          refreshable: mine, // the subscription and the papers' status
+          refreshable: mine, // the activation and the papers' status
           children: [
             Panel(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -94,6 +96,7 @@ class ProfileScreen extends StatelessWidget {
             ),
             if (mine) ...[
               const SizedBox(height: 16),
+              const ActivationCard(),
               VerificationCard(user: u),
               const SizedBox(height: 8),
               const SubscriptionCard(),
@@ -358,62 +361,16 @@ Future<void> _delete(BuildContext context, String password) async {
   }
 }
 
-/// Shown instead of the app until staff activate the account, and when it is no longer active (accounts/{uid}).
-/// On the web app it also shows the plan, the InstaPay button and "دفعت"; the phone apps may not send people
-/// to pay outside the stores, so there the same details arrive in the WhatsApp message (backend/).
-class AccountGateScreen extends StatefulWidget {
-  const AccountGateScreen({super.key, required this.access, required this.onRefresh, this.account});
+/// Shown instead of the app while staff have refused the account or switched it off (accounts/{uid}). Pending and
+/// expired accounts get the app's free part instead (activation.dart).
+class AccountGateScreen extends StatelessWidget {
+  const AccountGateScreen({super.key, required this.access, required this.onRefresh});
   final Access access;
-  final Account? account;
   final VoidCallback onRefresh;
-  @override
-  State<AccountGateScreen> createState() => _AccountGateScreenState();
-}
-
-class _AccountGateScreenState extends State<AccountGateScreen> {
-  late final Future<Plan> _plan = deps.profiles.plan().catchError((Object _) => const Plan());
-
-  @override
-  void initState() {
-    super.initState();
-    // The price and payment details on WhatsApp: sent once; asking again on later visits is a no-op.
-    if (widget.access == Access.pending) deps.profiles.askWelcome().catchError((Object _) {});
-  }
 
   @override
   Widget build(BuildContext context) {
-    final pay = AppEnv.showPayment;
-    final (icon, title, text) = switch (widget.access) {
-      // iPhone: no call to pay or renew anywhere (AppEnv.quietPayment); the team gets in touch on WhatsApp.
-      Access.pending when AppEnv.quietPayment => (
-          Symbols.verified_user_rounded,
-          'حسابك قيد التفعيل',
-          'حسابك قيد التفعيل، فريق فيد تك هيتواصل معاك. فيد تك سوق لشركات حقيقية، لذلك نراجع كل حساب قبل تفعيله، '
-              'وسيصلك إشعار فور تفعيله.',
-        ),
-      Access.expired when AppEnv.quietPayment => (
-          Symbols.event_busy_rounded,
-          'انتهت مدة تفعيل حسابك',
-          'فريق فيد تك هيتواصل معاك. يعود حسابك إلى السوق فور تفعيله من جديد، وسيصلك إشعار بذلك.',
-        ),
-      Access.pending => (
-          Symbols.verified_user_rounded,
-          'فعّل حسابك',
-          pay
-              ? 'فيد تك سوق موثوق لشركات حقيقية: نفعّل كل حساب بعد الاشتراك، حتى يعرف كل مصنع وتاجر ومورد مع من يتعامل.'
-              : AppEnv.usesBackend
-                  ? 'فيد تك سوق موثوق لشركات حقيقية، لذلك نفعّل كل حساب بعد مراجعته. أرسلنا لك تفاصيل التفعيل على واتساب، وسيصلك إشعار فور تفعيل حسابك.'
-                  : 'فيد تك سوق موثوق لشركات حقيقية، لذلك نفعّل كل حساب بعد مراجعته. تواصل معنا على واتساب لتفعيل حسابك، وسيصلك إشعار فور تفعيله.',
-        ),
-      Access.expired => (
-          Symbols.event_busy_rounded,
-          pay ? 'جدّد اشتراكك' : 'انتهت مدة تفعيل حسابك',
-          pay
-              ? 'انتهت مدة اشتراكك في فيد تك. جدّد الاشتراك لتعود إلى السوق وإعلاناتك وطلباتك.'
-              : AppEnv.usesBackend
-                  ? 'أرسلنا لك تفاصيل التجديد على واتساب. يعود حسابك إلى السوق فور التجديد.'
-                  : 'تواصل معنا على واتساب لتجديد التفعيل. يعود حسابك إلى السوق فور التجديد.',
-        ),
+    final (icon, title, text) = switch (access) {
       Access.rejected => (
           Symbols.cancel_rounded,
           'تعذّر تفعيل الحساب',
@@ -421,7 +378,6 @@ class _AccountGateScreenState extends State<AccountGateScreen> {
         ),
       _ => (Symbols.lock_rounded, 'الحساب غير مفعّل', 'حسابك غير مفعّل حالياً. يرجى التواصل مع فريق خدمة العملاء.'),
     };
-    final waiting = widget.access == Access.pending || widget.access == Access.expired;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -429,35 +385,28 @@ class _AccountGateScreenState extends State<AccountGateScreen> {
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
-              child: FutureBuilder<Plan>(
-                future: _plan,
-                builder: (context, p) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  MessageView(icon: icon, title: title, text: text),
-                  if (pay && waiting && (p.data?.price ?? 0) > 0) ...[
-                    PlanPayment(plan: p.data!, claimedAt: widget.account?.claimedAt),
-                    const SizedBox(height: 16),
-                  ],
-                  if ((p.data?.supportPhone ?? '').isNotEmpty) SupportLink(phone: p.data!.supportPhone),
-                  const SizedBox(height: 16),
-                  ActionButton(onPressed: () async => widget.onRefresh(), icon: Symbols.refresh_rounded, label: 'تحديث'),
-                  const SizedBox(height: 8),
-                  ActionButton(
-                    kind: ButtonKind.outlined,
-                    onPressed: () async {
-                      await deps.push.forget();
-                      await deps.auth.signOut();
-                    },
-                    icon: Symbols.logout_rounded,
-                    label: 'تسجيل الخروج',
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    style: TextButton.styleFrom(foregroundColor: C.red),
-                    onPressed: () => deleteAccountFlow(context),
-                    child: const Text('حذف الحساب'),
-                  ),
-                ]),
-              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                MessageView(icon: icon, title: title, text: text),
+                const SupportLink(),
+                const SizedBox(height: 16),
+                ActionButton(onPressed: () async => onRefresh(), icon: Symbols.refresh_rounded, label: 'تحديث'),
+                const SizedBox(height: 8),
+                ActionButton(
+                  kind: ButtonKind.outlined,
+                  onPressed: () async {
+                    await deps.push.forget();
+                    await deps.auth.signOut();
+                  },
+                  icon: Symbols.logout_rounded,
+                  label: 'تسجيل الخروج',
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: C.red),
+                  onPressed: () => deleteAccountFlow(context),
+                  child: const Text('حذف الحساب'),
+                ),
+              ]),
             ),
           ),
         ),
@@ -466,109 +415,7 @@ class _AccountGateScreenState extends State<AccountGateScreen> {
   }
 }
 
-/// The plan, its price and what it includes, the InstaPay button and "دفعت" (web app only, see AppEnv.showPayment).
-class PlanPayment extends StatefulWidget {
-  const PlanPayment({super.key, required this.plan, this.claimedAt});
-  final Plan plan;
-  final DateTime? claimedAt;
-  @override
-  State<PlanPayment> createState() => _PlanPaymentState();
-}
-
-class _PlanPaymentState extends State<PlanPayment> {
-  bool _claimed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = widget.plan;
-    final claimed = _claimed || widget.claimedAt != null;
-    final per = p.months == 1 ? 'شهر' : '${p.months} أشهر';
-    return Panel(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(p.name, style: tt(context).titleLarge),
-        const SizedBox(height: 4),
-        Text('${fmt(p.price)} ج.م / $per', key: const Key('plan-price'),
-            style: tt(context).headlineSmall?.copyWith(color: C.green, fontWeight: FontWeight.w700)),
-        if (p.features.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          for (final f in p.features)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Icon(Symbols.check_circle_rounded, color: C.green, size: 20, fill: 1),
-                const SizedBox(width: 8),
-                Expanded(child: Text(f, style: tt(context).bodyLarge)),
-              ]),
-            ),
-        ],
-        const SizedBox(height: 12),
-        ActionButton(
-          key: const Key('plan-instapay'),
-          onPressed: () async => launchUrl(Uri.parse(p.instapayUrl), mode: LaunchMode.externalApplication),
-          icon: Symbols.open_in_new_rounded,
-          label: 'ادفع عبر إنستاباي',
-        ),
-        if (p.instapayHandle.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Flexible(child: Text('أو حوّل إلى ${p.instapayHandle}', style: tt(context).bodyMedium)),
-            IconButton(
-              tooltip: 'انسخ العنوان',
-              icon: const Icon(Symbols.content_copy_rounded, size: 20),
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: p.instapayHandle));
-                if (context.mounted) showDone(context, 'تم نسخ العنوان');
-              },
-            ),
-          ]),
-        ],
-        const SizedBox(height: 8),
-        if (claimed)
-          Container(
-            key: const Key('plan-claimed'),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: C.greenBg, borderRadius: BorderRadius.circular(R.field)),
-            child: Text('وصلنا. سنراجع التحويل ونفعّل حسابك خلال 24 ساعة. إن لم ترسل صورة التحويل بعد، أرسلها لنا على واتساب.',
-                style: tt(context).bodyMedium),
-          )
-        else ...[
-          Text('بعد الدفع اضغط "دفعت"، وأرسل صورة التحويل على واتساب ليتفعّل حسابك خلال 24 ساعة.',
-              style: tt(context).bodySmall?.copyWith(color: C.muted), textAlign: TextAlign.center),
-          const SizedBox(height: 8),
-          ActionButton(
-            key: const Key('plan-paid'),
-            kind: ButtonKind.outlined,
-            onPressed: () async {
-              if (await attempt(context, deps.profiles.claimPaid) && mounted) setState(() => _claimed = true);
-            },
-            icon: Symbols.task_alt_rounded,
-            label: 'دفعت',
-          ),
-        ],
-      ]),
-    );
-  }
-}
-
-/// "تواصل معنا على واتساب": customer service, with a first line already typed.
-class SupportLink extends StatelessWidget {
-  const SupportLink({super.key, required this.phone});
-  final String phone;
-  @override
-  Widget build(BuildContext context) {
-    final digits = intlDigits(phone);
-    if (digits == null) return const SizedBox.shrink();
-    return TextButton.icon(
-      key: const Key('support-whatsapp'),
-      onPressed: () => launchUrl(whatsappWebUri(digits, 'أهلاً، عندي استفسار عن حسابي في فيد تك'),
-          mode: LaunchMode.externalApplication),
-      icon: const FaIcon(FontAwesomeIcons.whatsapp, size: 20),
-      label: const Text('تواصل معنا على واتساب'),
-    );
-  }
-}
-
-/// حسابي: how long the account stays active; on the web app also the renewal.
+/// حسابي, while the account is active: until when.
 class SubscriptionCard extends StatelessWidget {
   const SubscriptionCard({super.key});
 
@@ -584,16 +431,15 @@ class SubscriptionCard extends StatelessWidget {
         builder: (context, s) {
           final a = s.data;
           final end = a?.expiresAt;
-          if (a == null || a.status != AccountStatus.active) return const SizedBox.shrink();
+          if (a == null || accessFor(a, DateTime.now()) != Access.home) return const SizedBox.shrink();
           final left = end == null ? null : daysLeft(end, DateTime.now());
-          final pay = AppEnv.showPayment;
           return Panel(
             key: const Key('subscription-card'),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Row(children: [
                 Icon(Symbols.verified_user_rounded, color: (left ?? 99) <= 3 ? C.goldInk : C.green),
                 const SizedBox(width: 8),
-                Text(pay ? 'اشتراكك' : 'تفعيل الحساب', style: tt(context).titleMedium),
+                Text('تفعيل الحساب', style: tt(context).titleMedium),
               ]),
               const SizedBox(height: 6),
               Text(
@@ -609,25 +455,6 @@ class SubscriptionCard extends StatelessWidget {
                 key: const Key('subscription-end'),
                 style: tt(context).bodyLarge,
               ),
-              if (pay && end != null) ...[
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  key: const Key('subscription-renew'),
-                  onPressed: () => showSheet<void>(context,
-                      title: 'جدّد اشتراكك',
-                      builder: (c) => FutureBuilder<Plan>(
-                            future: deps.profiles.plan(),
-                            builder: (c, p) => Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                              child: p.hasData
-                                  ? PlanPayment(plan: p.data!, claimedAt: a.claimedAt)
-                                  : const Center(child: CircularProgressIndicator()),
-                            ),
-                          )),
-                  icon: const Icon(Symbols.autorenew_rounded),
-                  label: const Text('جدّد الاشتراك'),
-                ),
-              ],
             ]),
           );
         },

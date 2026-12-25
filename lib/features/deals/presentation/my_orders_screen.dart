@@ -14,9 +14,10 @@ import 'package:feedtech/features/market/presentation/my_ads_screens.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/features/requests/domain/buy_request.dart';
 import 'package:feedtech/features/requests/presentation/requests_screens.dart';
+import 'package:feedtech/features/profile/presentation/activation.dart';
 
 /// "طلباتي": requests, offers, negotiations and orders in one place; the seller's own ads in "إعلاناتي".
-class MyOrdersScreen extends StatefulWidget {
+class MyOrdersScreen extends StatefulWidget with MembersOnly {
   const MyOrdersScreen({super.key, this.initialTab = 0});
   final int initialTab;
   @override

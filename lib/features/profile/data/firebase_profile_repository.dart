@@ -305,8 +305,8 @@ class FirebaseProfileRepository implements ProfileRepository {
   Future<Plan> plan() async => Plan.fromMap((await db.doc('config/subscription').get()).data() ?? const {});
 
   @override
-  Future<void> claimPaid() =>
-      db.doc('accounts/$authUid').update({'paymentClaimedAt': FieldValue.serverTimestamp()});
+  Future<void> requestActivation() =>
+      db.doc('accounts/$authUid').update({'activationRequestedAt': FieldValue.serverTimestamp()});
 
   @override
   Future<void> askWelcome() async {
@@ -323,7 +323,7 @@ class FirebaseProfileRepository implements ProfileRepository {
       .map((s) => s.exists
           ? Account(Account.statusOf(s.data()!['accountStatus']),
               expiresAt: (s.data()!['expiresAt'] as Timestamp?)?.toDate(),
-              claimedAt: (s.data()!['paymentClaimedAt'] as Timestamp?)?.toDate())
+              requestedAt: (s.data()!['activationRequestedAt'] as Timestamp?)?.toDate())
           : null);
 
   @override

@@ -214,14 +214,14 @@ abstract class ProfileRepository {
   /// The activation record (accounts/{uid}) as the server has it, never a cached copy; null = none yet.
   Stream<Account?> watchAccount(String uid);
 
-  /// The plan, price and payment details (config/subscription).
+  /// Customer service's contacts (config/subscription).
   Future<Plan> plan();
 
-  /// "دفعت" on the web app: tells staff to check the transfer (accounts/{uid}.paymentClaimedAt).
-  Future<void> claimPaid();
+  /// "اطلب التفعيل على واتساب" was opened: staff see "طلب تفعيل" (accounts/{uid}.activationRequestedAt).
+  Future<void> requestActivation();
 
-  /// Asks the backend for the WhatsApp message with the price and payment details. It is sent once; asking
-  /// again is harmless.
+  /// Asks the backend (Cloud API mode only) for the WhatsApp welcome message, which carries the activation details
+  /// outside the app. It is sent once; asking again is harmless.
   Future<void> askWelcome();
 
   /// True while [deleteAccount] runs, so the app does not offer sign-up for the vanished profile.

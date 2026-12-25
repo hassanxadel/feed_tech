@@ -32,12 +32,13 @@ import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/features/profile/presentation/profile_screens.dart';
 import 'package:feedtech/features/requests/domain/buy_request.dart';
 import 'package:feedtech/features/requests/domain/use_cases.dart';
+import 'package:feedtech/features/profile/presentation/activation.dart';
 
 DateTime _day(Object? ms) => DateTime.fromMillisecondsSinceEpoch(ms as int);
 
 /// "اطلب بضاعة": product → origin → quantity → specs → packaging → target price → day → place → payment → review.
 /// The same answers drive smart matching (sellers whose ads fit).
-class RequestFlow extends StatefulWidget {
+class RequestFlow extends StatefulWidget with MembersOnly {
   const RequestFlow({super.key});
   @override
   State<RequestFlow> createState() => _RequestFlowState();
@@ -324,7 +325,7 @@ class _RequestSummary extends StatelessWidget {
 }
 
 /// A buyer request. The buyer compares offers and answers them; a seller sends or follows their offer.
-class RequestScreen extends StatelessWidget {
+class RequestScreen extends StatelessWidget with MembersOnly {
   const RequestScreen({super.key, required this.id});
   final String id;
   @override
@@ -484,7 +485,7 @@ class _OfferCard extends StatelessWidget {
   }
 }
 
-class MyRequestsScreen extends StatelessWidget {
+class MyRequestsScreen extends StatelessWidget with MembersOnly {
   const MyRequestsScreen({super.key});
   @override
   Widget build(BuildContext context) => IosPage(
@@ -537,7 +538,7 @@ class MyRequestsScreen extends StatelessWidget {
 }
 
 /// For sellers: open buyer requests for the products they sell.
-class SellerRequestsScreen extends StatelessWidget {
+class SellerRequestsScreen extends StatelessWidget with MembersOnly {
   const SellerRequestsScreen({super.key});
   @override
   Widget build(BuildContext context) => IosPage(title: 'طلبات المصانع', refreshable: true, children: [
@@ -582,7 +583,7 @@ class SellerRequestsScreen extends StatelessWidget {
 
 /// Send an offer: a seller on a buyer request, or a buyer on a seller ad (at their own price).
 /// [quote] is the seller's private price on a hidden-price ad.
-class OfferFlow extends StatefulWidget {
+class OfferFlow extends StatefulWidget with MembersOnly {
   const OfferFlow.onRequest({super.key, required BuyRequest this.request})
       : ad = null,
         quote = null;

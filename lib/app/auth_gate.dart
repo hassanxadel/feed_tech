@@ -1,6 +1,6 @@
-// Signed out → phone sign-in. Signed in → profile (sign-up if new) → activation by staff (pending, then active until
-// the subscription's end date) → the tabs.
-// Users stay signed in.
+// Signed out → phone sign-in. Signed in → profile (sign-up if new) → the tabs, at once. The market and the requests
+// open once staff activate the account (accounts/{uid}, live); until then and after its end they show the activation
+// popup (lib/features/profile/presentation/activation.dart). Users stay signed in.
 
 import 'dart:async';
 
@@ -15,12 +15,15 @@ import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/ios.dart';
 import 'package:feedtech/features/auth/presentation/auth_screens.dart';
 import 'package:feedtech/features/deals/presentation/deals_screens.dart';
+import 'package:feedtech/features/market/domain/ad.dart';
+import 'package:feedtech/features/market/domain/market_rules.dart';
 import 'package:feedtech/features/moderation/domain/moderation.dart';
 import 'package:feedtech/features/notifications/domain/app_notification.dart';
 import 'package:feedtech/features/notifications/presentation/notifications_screen.dart';
 import 'package:feedtech/features/profile/domain/account.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
+import 'package:feedtech/features/profile/presentation/activation.dart';
 import 'package:feedtech/features/profile/presentation/profile_screens.dart';
 
 class AuthGate extends StatelessWidget {
@@ -81,11 +84,15 @@ class ProfileGate extends StatefulWidget {
 class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
   late Future<void> _catalog = deps.catalog.load();
   late final Stream<Business?> _profile = deps.profiles.watch(widget.uid);
-  // Read again from the server whenever the app comes back to the front, and on "تحديث".
-  late Stream<Account?> _account = deps.profiles.watchAccount(widget.uid);
+  // Live, and read again from the server whenever the app comes back to the front.
+  late Stream<Account?> _account = _watchAccount();
   Future<void>? _verified; // badges: other businesses' profiles, readable once the account is active
   Timer? _expiry;
-  // Made on first use in the market: a pending account never gets there, and dispose must not start one after sign-out.
+  bool _welcomed = false;
+  // An active business's app keeps today's averages saved from the live ads, for البورصة (the free part reads only
+  // those averages).
+  StreamSubscription<List<Ad>>? _prices;
+  // Made on first use in the tabs, so dispose never starts one after sign-out.
   Activity? _activityOrNull;
   Activity get _activity => _activityOrNull ??= Activity(widget.uid, onNew: _arrived)..start();
   late final StreamSubscription<bool> _switch;
@@ -116,7 +123,41 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) _recheck();
   }
 
-  void _recheck() => setState(() => _account = deps.profiles.watchAccount(widget.uid));
+  void _recheck() => setState(() => _account = _watchAccount());
+
+  // Membership is set as each answer arrives, before the screens build with it (never during a build).
+  Stream<Account?> _watchAccount() => deps.profiles.watchAccount(widget.uid).map((a) {
+        _member(accessFor(a, DateTime.now()));
+        _timeExpiry(a);
+        return a;
+      });
+
+  /// Activated: the market and the requests open at once. No longer active: the screens of the market close.
+  void _member(Access access) {
+    final was = Membership.active;
+    Membership.access.value = access;
+    if (access == Access.home) {
+      _prices ??= deps.ads.watchLive().listen((ads) => deps.prices.saveToday(statsByProduct(ads, DateTime.now())),
+          onError: (Object _) => _prices = null);
+      // Badges are extra: without them the market still works, and the next answer tries again.
+      _verified ??= deps.profiles.verifiedIds().then((ids) {
+        Verified.ids = ids;
+        if (mounted) setState(() {});
+      }).catchError((Object _) => _verified = null);
+    } else {
+      _prices?.cancel();
+      _prices = null;
+      if (was) {
+        _toFirst();
+        shellTab.value = 0;
+      }
+    }
+    // Cloud API mode: the activation details on WhatsApp, sent once; asking again on later visits is a no-op.
+    if (access == Access.pending && !_welcomed) {
+      _welcomed = true;
+      deps.profiles.askWelcome().catchError((Object _) {});
+    }
+  }
 
   /// Leaves the market the moment an active account reaches its end, even while the app stays open.
   void _timeExpiry(Account? a) {
@@ -125,7 +166,10 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
     if (end == null) return;
     final left = end.difference(DateTime.now());
     if (left > Duration.zero && left < const Duration(days: 20)) {
-      _expiry = Timer(left, () => mounted ? setState(() {}) : null);
+      _expiry = Timer(left, () {
+        _member(accessFor(a, DateTime.now()));
+        if (mounted) setState(() {});
+      });
     }
   }
 
@@ -133,12 +177,14 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _expiry?.cancel();
+    _prices?.cancel();
     _switch.cancel();
     _blocks.cancel();
     Blocked.clear();
     _reminders.stop();
     deps.push.stop();
     _activityOrNull?.dispose();
+    Membership.access.value = Access.pending;
     super.dispose();
   }
 
@@ -167,8 +213,8 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
     open(c, screenFor(kind, target) ?? const NotificationsScreen());
   }
 
-  /// Once per sign-in, after the profile is loaded: phone notifications on this device. Also while waiting for
-  /// activation, so the "account activated" notice can reach the phone.
+  /// Once per sign-in, after the profile is loaded: phone notifications on this device, activated or not, so the
+  /// "account activated" notice can reach the phone.
   void _startPush() {
     if (_pushStarted) return;
     _pushStarted = true;
@@ -202,45 +248,38 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
                     return const Scaffold(body: LoadingView());
                   }
                   final access = accessFor(a.data, DateTime.now());
-                  _timeExpiry(a.data);
                   _active = access == Access.home && !me.suspended;
                   _remind();
                   if (_active && !_reported) {
                     _reported = true;
                     remindMonthlyReport(DateTime.now());
                   }
-                  if (access != Access.home) {
+                  // Staff refused or suspended the account: a wall, as before. Pending and expired get the app.
+                  if (access == Access.rejected || access == Access.inactive) {
                     _toFirst();
-                    return AccountGateScreen(access: access, account: a.data, onRefresh: _recheck);
+                    return AccountGateScreen(access: access, onRefresh: _recheck);
                   }
                   if (me.suspended) {
                     _toFirst();
                     return const SuspendedScreen();
                   }
-                  return FutureBuilder<void>(
-                    future: _verified ??= deps.profiles.verifiedIds().then((ids) => Verified.ids = ids),
-                    builder: (context, v) {
-                      if (v.hasError) return Scaffold(body: errorView(() => setState(() => _verified = null)));
-                      if (v.connectionState != ConnectionState.done) return const Scaffold(body: LoadingView());
-                      if (Me.weakPassword) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          final c = appNavigator.currentContext;
-                          if (c != null) askStrongerPassword(c);
-                        });
-                      }
-                      if (!_linked) {
-                        _linked = true;
-                        final order = Uri.base.queryParameters['order'] ?? '';
-                        if (order.isNotEmpty) {
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            final c = appNavigator.currentContext;
-                            if (c != null) open(c, OrderScreen(id: order));
-                          });
-                        }
-                      }
-                      return ActivityScope(activity: _activity, child: MainShell(profile: me));
-                    },
-                  );
+                  if (Me.weakPassword) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      final c = appNavigator.currentContext;
+                      if (c != null) askStrongerPassword(c);
+                    });
+                  }
+                  if (!_linked) {
+                    _linked = true;
+                    final order = Uri.base.queryParameters['order'] ?? '';
+                    if (order.isNotEmpty) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        final c = appNavigator.currentContext;
+                        if (c != null) open(c, OrderScreen(id: order)); // the activation popup, while not active
+                      });
+                    }
+                  }
+                  return ActivityScope(activity: _activity, child: MainShell(profile: me));
                 },
               );
             },

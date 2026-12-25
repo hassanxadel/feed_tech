@@ -6,8 +6,10 @@ import 'package:feedtech/app/di.dart';
 import 'package:feedtech/core/widgets/motion.dart';
 import 'package:feedtech/core/widgets/skeleton.dart';
 import 'package:feedtech/features/market/domain/ad.dart';
+import 'package:feedtech/features/profile/domain/account.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
+import 'package:feedtech/features/profile/presentation/activation.dart';
 import 'package:feedtech/features/market/presentation/my_ads_screens.dart';
 import 'package:feedtech/features/home/presentation/banners.dart';
 import 'package:feedtech/app/main_shell.dart';
@@ -74,7 +76,11 @@ class HomeScreen extends StatelessWidget {
         const SizedBox(height: 24),
         const BannerCarousel(),
         const SizedBox(height: 20),
-        const _LatestAds(),
+        // Sellers' ads are for activated accounts: the others see what activation opens instead.
+        ValueListenableBuilder<Access>(
+          valueListenable: Membership.access,
+          builder: (context, _, __) => Membership.active ? const _LatestAds() : const _LockedAds(),
+        ),
         const SizedBox(height: 8),
         const _Services(),
       ],
@@ -102,7 +108,7 @@ class _NeedsReply extends StatelessWidget {
                     iconColor: C.goldInk,
                     title: 'بانتظار ردك: $n',
                     subtitle: 'عروض أو طلبيات تحتاج قرارك',
-                    onTap: () => shellTab.value = 2,
+                    onTap: () => goToTab(context, 2),
                   ),
                 ),
               ),
@@ -116,7 +122,7 @@ class _LatestAds extends StatelessWidget {
   const _LatestAds();
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SectionTitle('أحدث الإعلانات', action: 'عرض الكل', onAction: () => shellTab.value = 1),
+        SectionTitle('أحدث الإعلانات', action: 'عرض الكل', onAction: () => goToTab(context, 1)),
         Live<List<Ad>>(deps.ads.watchLive(limit: 3), loading: const SkeletonList(count: 2), builder: (context, ads) {
           if (ads.isEmpty) {
             return const MessageView(icon: Symbols.storefront_rounded, title: 'لا توجد إعلانات اليوم بعد');
@@ -125,6 +131,41 @@ class _LatestAds extends StatelessWidget {
             for (final (i, a) in ads.indexed) EnterAnimation(key: ValueKey(a.id), index: i, child: AdCard(ad: a)),
           ]);
         }),
+      ]);
+}
+
+/// In place of the newest ads while the account is not active: a lock and what activation opens. It reads no ad.
+class _LockedAds extends StatelessWidget {
+  const _LockedAds();
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const SectionTitle('أحدث الإعلانات'),
+        Semantics(
+          button: true,
+          child: Material(
+            color: C.goldBg,
+            borderRadius: BorderRadius.circular(R.card),
+            child: InkWell(
+              key: const Key('home-locked-ads'),
+              borderRadius: BorderRadius.circular(R.card),
+              onTap: () => showActivation(context),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(children: [
+                  const IconCircle(Symbols.lock_rounded, color: C.goldInk, bg: Colors.white),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('إعلانات المصانع والتجار وأسعارهم', style: tt(context).titleMedium),
+                      Text('متاحة للحسابات المفعّلة. اضغط لتعرف إزاي تفعّل حسابك.', style: tt(context).bodyMedium),
+                    ]),
+                  ),
+                  Icon(forwardIcon(context), color: C.goldInk),
+                ]),
+              ),
+            ),
+          ),
+        ),
       ]);
 }
 

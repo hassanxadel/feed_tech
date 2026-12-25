@@ -125,12 +125,13 @@ class AccountRec {
         expiresAt = timeOrNull(d['expiresAt']),
         activatedBy = d['activatedBy'] as String?,
         updatedAt = timeOrNull(d['statusUpdatedAt']),
-        claimedAt = timeOrNull(d['paymentClaimedAt']);
+        // The old web app's "دفعت" (paymentClaimedAt) counts as a request too.
+        requestedAt = timeOrNull(d['activationRequestedAt']) ?? timeOrNull(d['paymentClaimedAt']);
   final String uid, status;
   final String? activatedBy;
 
-  /// claimedAt: when the business pressed "دفعت" (web app), so staff check the transfer first.
-  final DateTime? createdAt, activatedAt, expiresAt, updatedAt, claimedAt;
+  /// requestedAt: when the business last opened "اطلب التفعيل على واتساب" in the app, so staff answer it first.
+  final DateTime? createdAt, activatedAt, expiresAt, updatedAt, requestedAt;
 
   /// Active, but its end has passed: shown and treated as expired until the record is marked.
   bool get overdue => status == 'active' && expiresAt != null && !expiresAt!.isAfter(DateTime.now());

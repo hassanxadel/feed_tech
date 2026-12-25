@@ -43,25 +43,10 @@ class AppEnv {
   /// An iPhone, iPad or Mac, in the app or in a browser (Safari, the home-screen app): Apple's button comes first.
   static bool get appleDevice => const {TargetPlatform.iOS, TargetPlatform.macOS}.contains(defaultTargetPlatform);
 
-  /// The plan, the InstaPay button and "دفعت" on the activation screens and the subscription card.
-  static bool paymentGateEnabled = const bool.fromEnvironment('PAYMENT_GATE_ENABLED', defaultValue: true);
-
-  /// Only on the web app: Google Play and the App Store do not allow an app to send people to pay outside
-  /// the store for what the app unlocks. Phones get the same details in the WhatsApp message instead.
-  static bool web = kIsWeb;
-  static bool get showPayment => paymentGateEnabled && (web || (ios && iosExternalPaymentUi));
-
-  /// The iPhone app. App Store guidelines 3.1.1 and 3.1.3: outside the United States storefront an app may not show
-  /// a price, a way to pay, or any call to pay or renew elsewhere for what it unlocks. This is the iPhone app's
-  /// permanent behaviour, not a switch for the review (guideline 2.3.1). Not final, so a test can switch it.
+  /// The iPhone app (not Safari): customer service's WhatsApp opens with whatsapp://. No platform shows a price, a
+  /// plan or a way to pay: activation is arranged on WhatsApp, outside the app (activation.dart). Not final, so a test
+  /// can switch it.
   static bool ios = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
-
-  /// `--dart-define=IOS_EXTERNAL_PAYMENT_UI=true` shows the web app's payment screens on iPhone too: allowed only
-  /// for a build sold on the United States storefront alone (docs/APP_STORE.md). Off.
-  static bool iosExternalPaymentUi = const bool.fromEnvironment('IOS_EXTERNAL_PAYMENT_UI');
-
-  /// No price, payment or renewal wording at all: "FeedTech will contact you" instead (iPhone, see [ios]).
-  static bool get quietPayment => ios && !iosExternalPaymentUi;
 }
 
 enum OtpProvider { manual, cloudApi }

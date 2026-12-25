@@ -24,6 +24,7 @@ import 'package:feedtech/features/market/domain/use_cases.dart';
 import 'package:feedtech/features/market/presentation/market_screens.dart';
 import 'package:feedtech/features/notifications/presentation/notifications_screen.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
+import 'package:feedtech/features/profile/presentation/activation.dart';
 
 /// Today's average price of a product from live ads (used to pre-fill price steppers).
 /// Only a hint: when it cannot be read it is null, and the form goes on without it.
@@ -46,7 +47,7 @@ String specsExample(Commodity? c) => switch (c?.icon) {
 
 /// "اعرض بضاعتك" (or editing an ad): product → origin → specs → quantity → minimum order → price →
 /// packaging and payment → place → review with photos. Publishing starts the ad's 24 hours.
-class AdFlow extends StatefulWidget {
+class AdFlow extends StatefulWidget with MembersOnly {
   const AdFlow({super.key, this.edit});
   final Ad? edit;
   @override

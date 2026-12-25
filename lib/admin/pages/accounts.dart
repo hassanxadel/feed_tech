@@ -1,4 +1,5 @@
-// تفعيل الحسابات: businesses waiting to pay ("في انتظار الدفع", those who pressed "دفعت" first), and every account by
+// تفعيل الحسابات: businesses waiting for activation (those who asked for it on WhatsApp from the app first, "طلب
+// التفعيل"), and every account by
 // its state: active, ending within 7 days (whom to remind), expired, suspended, refused. Activate, renew (+1 month)
 // and reject go through the backend (backend/src/admin.mjs), which records the payment and sends the WhatsApp
 // message; with codes sent by hand there is no backend, so they are written here (staffDecide) and staff send the
@@ -19,9 +20,10 @@ Widget accountTag(AccountRec? a) => switch (a?.shown ?? 'pending') {
       final s => Tag.red(accountStatusNames[s] ?? s),
     };
 
-/// "دفعت" and when, or a dash.
-Widget paidTag(AccountRec a) =>
-    a.claimedAt == null ? const Text('—') : Tag.gold('دفعت ${dmy(a.claimedAt)}', icon: Symbols.payments_rounded);
+/// "طلب التفعيل" and when, or a dash.
+Widget requestTag(AccountRec a) => a.requestedAt == null
+    ? const Text('—')
+    : Tag.gold('طلب التفعيل ${dmy(a.requestedAt)}', icon: Symbols.chat_rounded);
 
 /// After the backend's answer: saved, and whether the WhatsApp message went out.
 Future<void> _decided(BuildContext context, Future<bool> Function() run, String done) async {
@@ -132,21 +134,21 @@ class _AccountsPageState extends State<AccountsPage> {
           final rows = all.where((r) => _filter.has(r.account)).toList()
             ..sort((a, b) => switch (_filter) {
                   _Filter.ending => a.account.expiresAt!.compareTo(b.account.expiresAt!), // soonest first
-                  // "دفعت" first (the earliest claim first), then the newest sign-ups
-                  _Filter.pending || _Filter.expired when (a.account.claimedAt != null) != (b.account.claimedAt != null) =>
-                    a.account.claimedAt != null ? -1 : 1,
-                  _Filter.pending || _Filter.expired when a.account.claimedAt != null =>
-                    a.account.claimedAt!.compareTo(b.account.claimedAt!),
+                  // "طلب التفعيل" first (the earliest request first), then the newest sign-ups
+                  _Filter.pending || _Filter.expired when (a.account.requestedAt != null) != (b.account.requestedAt != null) =>
+                    a.account.requestedAt != null ? -1 : 1,
+                  _Filter.pending || _Filter.expired when a.account.requestedAt != null =>
+                    a.account.requestedAt!.compareTo(b.account.requestedAt!),
                   _ => newest(b).compareTo(newest(a)),
                 });
           final waiting = all.where((r) => _Filter.pending.has(r.account)).length;
-          final paid = all.where((r) => _Filter.pending.has(r.account) && r.account.claimedAt != null).length;
+          final asked = all.where((r) => _Filter.pending.has(r.account) && r.account.requestedAt != null).length;
           return AdminPage(
             title: 'تفعيل الحسابات',
             onRefresh: _refresh,
             subtitle: waiting == 0
                 ? 'لا توجد حسابات في انتظار الدفع'
-                : '$waiting في انتظار الدفع، منهم $paid ضغطوا "دفعت" (أولاً في القائمة)',
+                : '$waiting في انتظار الدفع، منهم $asked طلبوا التفعيل على واتساب (أولاً في القائمة)',
             children: [
               Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final f in _Filter.values)
@@ -169,7 +171,7 @@ class _AccountsPageState extends State<AccountsPage> {
                           Col('الهاتف', (r) => Text(r.phone, textDirection: TextDirection.ltr)),
                           Col('النوع', (r) => Text(kindName(r.user))),
                           Col('التسجيل', (r) => Text(dmy(r.account.createdAt))),
-                          Col('دفعت', (r) => paidTag(r.account)),
+                          Col('طلب التفعيل', (r) => requestTag(r.account)),
                           Col('ينتهي', (r) => Text(dmy(r.account.expiresAt))),
                           Col('الحالة', (r) => accountTag(r.account)),
                           if (_filter == _Filter.pending)
@@ -292,7 +294,7 @@ class _AccountPageState extends State<AccountPage> {
                     KeyValue('مفعّل منذ', dmy(a.activatedAt)),
                     KeyValue('ينتهي', a.expiresAt == null ? (shown == 'active' ? 'بدون تاريخ انتهاء' : '—') : dmyHm(a.expiresAt)),
                     KeyValue('آخر تغيير', dmyHm(a.updatedAt)),
-                    KeyValue('دفعت', a.claimedAt == null ? '—' : dmyHm(a.claimedAt)),
+                    KeyValue('طلب التفعيل', a.requestedAt == null ? '—' : dmyHm(a.requestedAt)),
                     const SizedBox(height: 12),
                     Wrap(spacing: 8, runSpacing: 8, children: [
                       if (shown != 'suspended')

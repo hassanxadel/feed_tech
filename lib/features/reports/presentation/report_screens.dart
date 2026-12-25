@@ -26,6 +26,7 @@ import 'package:feedtech/features/market/presentation/import_ads_screen.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/features/profile/presentation/profile_screens.dart';
 import 'package:feedtech/features/reports/domain/report.dart';
+import 'package:feedtech/features/profile/presentation/activation.dart';
 
 const _sheetNames = ['ملخص', 'المشتريات', 'المبيعات', 'التفاوضات', 'إعلاناتي وطلباتي'];
 
@@ -40,7 +41,7 @@ Future<void> saveExcel(BuildContext context, ReportData d) async {
 }
 
 /// "تقاريري وصادراتي": a period (this month by default) and one big button for the Excel file, then a CSV per sheet.
-class ExportScreen extends StatefulWidget {
+class ExportScreen extends StatefulWidget with MembersOnly {
   const ExportScreen({super.key, this.period});
   final ReportPeriod? period; // the monthly reminder opens last month
   @override
@@ -233,7 +234,7 @@ class _ExportScreenState extends State<ExportScreen> {
 
 // ── ملخص الشهر ──────────────────────────────────────────────────────────────
 
-class MonthSummaryScreen extends StatefulWidget {
+class MonthSummaryScreen extends StatefulWidget with MembersOnly {
   const MonthSummaryScreen({super.key, this.month});
   final ReportPeriod? month;
   @override
@@ -353,7 +354,7 @@ class _MonthSummaryScreenState extends State<MonthSummaryScreen> {
 
 // ── عملائي ومورديني ─────────────────────────────────────────────────────────
 
-class PartiesScreen extends StatefulWidget {
+class PartiesScreen extends StatefulWidget with MembersOnly {
   const PartiesScreen({super.key});
   @override
   State<PartiesScreen> createState() => _PartiesScreenState();

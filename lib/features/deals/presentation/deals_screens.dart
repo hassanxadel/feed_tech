@@ -26,6 +26,7 @@ import 'package:feedtech/features/deals/presentation/payment_widgets.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/features/profile/presentation/profile_screens.dart';
 import 'package:feedtech/features/reports/presentation/report_screens.dart';
+import 'package:feedtech/features/profile/presentation/activation.dart';
 
 /// Where a negotiation stands, in one line: your turn, waiting, agreed, declined or cancelled.
 class StatusLine extends StatelessWidget {
@@ -92,7 +93,7 @@ Future<void> counterFlow(BuildContext context, Deal d) async {
 const _stepWords = {'offer': 'عرض', 'counter': 'سعر جديد', 'accept': 'وافق', 'decline': 'رفض', 'cancel': 'ألغى'};
 
 /// One negotiation: summary, current price, the full history, and what this user can do now.
-class NegotiationScreen extends StatelessWidget {
+class NegotiationScreen extends StatelessWidget with MembersOnly {
   const NegotiationScreen({super.key, required this.id});
   final String id;
 
@@ -223,7 +224,7 @@ class NegotiationScreen extends StatelessWidget {
       });
 }
 
-class NegotiationsScreen extends StatelessWidget {
+class NegotiationsScreen extends StatelessWidget with MembersOnly {
   const NegotiationsScreen({super.key});
   @override
   Widget build(BuildContext context) => IosPage(title: 'المفاوضات', refreshable: true, children: [
@@ -265,7 +266,7 @@ class NegotiationsScreen extends StatelessWidget {
 
 /// After both sides agree, the buyer completes the order: quantity and price are fixed by
 /// the agreement; payment, delivery day and place can be changed here.
-class OrderFormScreen extends StatefulWidget {
+class OrderFormScreen extends StatefulWidget with MembersOnly {
   const OrderFormScreen({super.key, required this.deal});
   final Deal deal;
   @override
@@ -375,7 +376,7 @@ class LoadingDots extends StatelessWidget {
 }
 
 /// One order: where it is (جديدة → مؤكدة → تم التسليم), its details, the other side's phone once confirmed.
-class OrderScreen extends StatelessWidget {
+class OrderScreen extends StatelessWidget with MembersOnly {
   const OrderScreen({super.key, required this.id});
   final String id;
 
@@ -529,7 +530,7 @@ class _ContactState extends State<_Contact> {
       );
 }
 
-class OrdersScreen extends StatelessWidget {
+class OrdersScreen extends StatelessWidget with MembersOnly {
   const OrdersScreen({super.key});
   @override
   Widget build(BuildContext context) => IosPage(
