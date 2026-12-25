@@ -53,8 +53,8 @@ test('the app could have written every demo document: firestore.rules accept the
     { email: loginName(u.phone), phoneVerified: true, firebase: { sign_in_provider: 'password' } }).firestore()]));
   dbs[STAFF] = env.authenticatedContext(STAFF, { role: 'manager', firebase: { sign_in_provider: 'password' } }).firestore();
   await admin.doc(`admins/${STAFF}`).set({ role: 'manager', name: 'x', disabled: false });
-  // Active accounts, as activate-existing.mjs left them in production: the rules let only those into the market.
-  for (const u of users) await admin.doc(`accounts/${u.uid}`).set({ accountStatus: 'active' });
+  // The seed's active records (a staff activation, with its log, in the dashboard): only those reach the market.
+  for (const u of users) await admin.doc(`accounts/${u.uid}`).set(docs[`accounts/${u.uid}`]);
 
   const done = new Set();
   /** One action of [uid] in the app: a batch of [path, fields] (new) and [path, fields, 'update']. */
@@ -122,7 +122,9 @@ test('the app could have written every demo document: firestore.rules accept the
   for (const [p, d] of at('requests/')) if (!d.open) await act(d.buyerId, [p, { open: false }, 'update']);
   for (const [p, d] of at('notifications/')) if (d.to === d.from) await act(d.to, [p, fresh(d)]);
 
-  assert.deepEqual([...done].filter((p) => !p.startsWith('phoneIndex/')).sort(), Object.keys(docs).sort());
+  assert.deepEqual([...done].filter((p) => !p.startsWith('phoneIndex/')).sort(),
+    Object.keys(docs).filter((p) => !p.startsWith('accounts/')).sort());
+  for (const u of users) assert.equal(docs[`accounts/${u.uid}`].accountStatus, 'active', `${u.uid} is active`);
   // The result is the same market, apart from the times, what was read, and the demo's contact number.
   const apart = (d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v instanceof Date || v?.toDate || ['read', 'phone', 'days'].includes(k) ? '·' : v]));
   for (const [p, d] of Object.entries(await all())) if (p !== `admins/${STAFF}` && !p.startsWith('accounts/') && !p.startsWith('phoneIndex/')) assert.deepEqual(apart(d), apart(docs[p]), p);

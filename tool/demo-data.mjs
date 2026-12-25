@@ -218,6 +218,9 @@ export function demoDocs(contact) {
       materials: [...new Set([...mine, ...u.trades])], logo: `${u.uid}_logo.demo`, gallery: u.gallery.map((p) => photo(u.uid, p)),
       createdAt: new Date(dayStart(u.joined).getTime() + 11 * 3600e3) });
     put(`users/${u.uid}/private/contact`, { phone: contact });
+    // Activated for a year, as staff would: without this record an account is pending, and the market is closed to it.
+    put(`accounts/${u.uid}`, { accountStatus: 'active', activatedAt: now, activatedBy: STAFF, expiresAt: new Date(now.getTime() + 365 * DAY),
+      statusUpdatedAt: now, createdAt: dayStart(u.joined) });
     if (u.badge === 'waiting') papers(u.uid, hoursAgo(20));
   }
   decisions.forEach(([uid, action, days, reason], i) => {

@@ -117,7 +117,7 @@ after(async () => {
 
 describe('account activation: nothing of the market before staff activate it', () => {
   const NEW = id('newbiz'), EXP = id('expired'), AD = id('gatead'), TOLD = id('told'), REF = id('refused');
-  const fresh = as(NEW, { phoneVerified: true }).firestore(), late = as(EXP).firestore();
+  const fresh = as(NEW, { phoneVerified: true }).firestore(), late = as(EXP, { phoneVerified: true }).firestore();
   const month = 30 * 24 * hour;
   before(() => env.withSecurityRulesDisabled(async (c) => {
     const db = c.firestore();
@@ -144,8 +144,8 @@ describe('account activation: nothing of the market before staff activate it', (
       await assertFails(getDoc(doc(db, `ads/${AD}`)));
       await assertFails(getDocs(collection(db, 'ads')));
       await assertFails(getDocs(collection(db, 'requests')));
-      await assertFails(getDoc(doc(db, 'prices/yellow_corn')));
       await assertFails(getDoc(doc(db, `users/${U1}`)));
+      await assertSucceeds(getDoc(doc(db, 'prices/yellow_corn'))); // البورصة: averages only, the free part
     }
     await assertSucceeds(getDoc(doc(user, `ads/${AD}`)));
   });
@@ -608,6 +608,87 @@ describe('a deal is exactly what both sides agreed to', () => {
   });
 });
 
+describe('access model: the free part for every proved phone, the market for active accounts only', () => {
+  const PEN = id('freepending'), OLD = id('freeexpired'), JUST = id('justexpired'), ACT = id('freeactive');
+  const AD = id('freead'), REQ = id('freereq'), QUOTE = id('freequote');
+  const pendingDb = as(PEN, { phoneVerified: true }).firestore(), expiredDb = as(OLD, { phoneVerified: true }).firestore();
+  const justDb = as(JUST, { phoneVerified: true }).firestore(), activeDb = as(ACT, { phoneVerified: true }).firestore();
+  const record = (status, ends) => ({ accountStatus: status, createdAt: Timestamp.now(), statusUpdatedAt: Timestamp.now(),
+    ...(status === 'active' ? { activatedAt: Timestamp.now(), activatedBy: OWNER, expiresAt: ends } : {}) });
+  before(() => env.withSecurityRulesDisabled(async (c) => {
+    const db = c.firestore();
+    for (const u of [PEN, OLD, JUST, ACT]) await setDoc(doc(db, `users/${u}`), { company: u, name: 'اسم' });
+    await setDoc(doc(db, `accounts/${PEN}`), record('pending'));
+    await setDoc(doc(db, `accounts/${OLD}`), record('expired'));
+    await setDoc(doc(db, `accounts/${JUST}`), record('active', Timestamp.fromMillis(Date.now() + 10 * 60e3)));
+    await setDoc(doc(db, `accounts/${ACT}`), record('active', Timestamp.fromMillis(Date.now() + 30 * 24 * hour)));
+    await setDoc(doc(db, `ads/${AD}`), ad(U2, { company: run }));
+    await setDoc(doc(db, `requests/${REQ}`), buyRequest(U2, { company: run }));
+    await setDoc(doc(db, `priceRequests/${QUOTE}`), { adId: AD, sellerId: U2, buyerId: U1, parties: [U1, U2], status: 'asked', askedAt: Timestamp.now() });
+    await setDoc(doc(db, `prices/${id('index')}`), { days: { '2026-12-01': 24000 } });
+    await setDoc(doc(db, `banners/${id('banner')}`), { image: 'banners/x.jpg', order: 1, active: true });
+  }));
+
+  const market = (db) => [
+    getDoc(doc(db, `ads/${AD}`)), getDocs(collection(db, 'ads')), getDocs(query(collection(db, 'ads'), where('materialId', '==', 'yellow_corn'))),
+    getDoc(doc(db, `requests/${REQ}`)), getDocs(collection(db, 'requests')),
+    getDoc(doc(db, `priceRequests/${QUOTE}`)), getDocs(collection(db, 'priceRequests')),
+    getDocs(query(collection(db, 'priceHistory'), where('sellerId', '==', U2))),
+    getDoc(doc(db, `users/${U2}`)), getDoc(doc(db, `photos/${U2}_logo`)),
+  ];
+
+  test('TC-RULES-ACT-01 pending and expired: the price index, catalogue, banners and own records; permission-denied on the market (get and list)', async () => {
+    for (const db of [pendingDb, expiredDb]) {
+      await assertSucceeds(getDoc(doc(db, `prices/${id('index')}`)));
+      await assertSucceeds(getDocs(collection(db, 'prices')));
+      await assertSucceeds(getDoc(doc(db, 'materials/yellow_corn')));
+      await assertSucceeds(getDocs(collection(db, 'banners')));
+      await assertSucceeds(getDoc(doc(db, 'config/subscription')));
+      for (const read of market(db)) await assertFails(read);
+    }
+    await assertSucceeds(getDoc(doc(pendingDb, `users/${PEN}`)));
+    await assertSucceeds(getDocs(query(collection(pendingDb, 'notifications'), where('to', '==', PEN))));
+    await assertSucceeds(getDoc(doc(expiredDb, `accounts/${OLD}`)));
+    // Without a proved phone, not even the price index.
+    await assertFails(getDoc(doc(as(id('noproof')).firestore(), `prices/${id('index')}`)));
+  });
+
+  test('TC-RULES-ACT-02 pending and expired cannot post, offer, ask a price or save today\'s average; an active account can', async () => {
+    const today = new Date(Date.now() + 2 * hour).toISOString().slice(0, 10);
+    for (const [db, uid] of [[pendingDb, PEN], [expiredDb, OLD]]) {
+      await assertFails(setDoc(doc(db, `ads/${id('post')}`), ad(uid, { company: uid })));
+      await assertFails(setDoc(doc(db, `requests/${id('ask')}`), buyRequest(uid, { company: uid })));
+      await assertFails(setDoc(doc(db, `priceRequests/${AD}_${uid}`), { adId: AD, sellerId: U2, buyerId: uid, parties: [uid, U2],
+        buyerCompany: uid, status: 'asked', askedAt: serverTimestamp() }));
+      await assertFails(setDoc(doc(db, `prices/${id('index')}`), { days: { [today]: 24100 } }, { merge: true }));
+      // حسابي stays theirs: its own logo.
+      await assertSucceeds(setDoc(doc(db, `photos/${uid}_logo`), { owner: uid, data: 'x', at: serverTimestamp() }));
+    }
+    for (const read of [getDoc(doc(activeDb, `ads/${AD}`)), getDocs(collection(activeDb, 'ads')), getDoc(doc(activeDb, `requests/${REQ}`)),
+      getDocs(collection(activeDb, 'requests')), getDocs(query(collection(activeDb, 'priceHistory'), where('sellerId', '==', U2))),
+      getDoc(doc(activeDb, `users/${U2}`)), getDocs(collection(activeDb, 'prices'))]) await assertSucceeds(read);
+    await assertSucceeds(setDoc(doc(activeDb, `ads/${id('activepost')}`), ad(ACT, { company: ACT })));
+    await assertSucceeds(setDoc(doc(activeDb, `requests/${id('activeask')}`), buyRequest(ACT, { company: ACT })));
+    await assertSucceeds(setDoc(doc(activeDb, `prices/${id('index')}`), { days: { [today]: 24100 } }, { merge: true }));
+  });
+
+  test('TC-RULES-ACT-03 the moment the end passes, the market closes, with the status still "active"', async () => {
+    await assertSucceeds(getDoc(doc(justDb, `ads/${AD}`)));
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), `accounts/${JUST}`), { expiresAt: Timestamp.fromMillis(Date.now() - 1000) }));
+    await assertFails(getDoc(doc(justDb, `ads/${AD}`)));
+    await assertFails(getDocs(collection(justDb, 'requests')));
+    await assertFails(setDoc(doc(justDb, `ads/${id('late')}`), ad(JUST, { company: JUST })));
+    await assertSucceeds(getDoc(doc(justDb, `prices/${id('index')}`)));
+  });
+
+  test('TC-RULES-ACT-05 staff still read everything', async () => {
+    for (const db of [owner, manager]) {
+      for (const read of [getDocs(collection(db, 'ads')), getDocs(collection(db, 'requests')), getDoc(doc(db, `accounts/${PEN}`)),
+        getDocs(collection(db, 'prices')), getDoc(doc(db, `users/${PEN}`))]) await assertSucceeds(read);
+    }
+  });
+});
+
 describe('daily averages: today only, in the price range', () => {
   const P = `prices/${id('corn')}`, today = new Date(Date.now() + 2 * hour).toISOString().slice(0, 10);
   before(() => env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), P), { days: { '2026-12-01': 24000 } })));
@@ -869,12 +950,16 @@ describe('subscriptions: a proved phone, "دفعت", the plan, and what only the
     await assertFails(updateDoc(doc(payer, `users/${P}`), { kinds: ['bank'] }));
     await assertFails(updateDoc(doc(payer, `users/${P}`), { kinds: 'trader' }));
   });
-  test('"دفعت" stamps only the time, and not on a refused account', async () => {
-    await assertSucceeds(updateDoc(doc(payer, `accounts/${P}`), { paymentClaimedAt: serverTimestamp() }));
-    await assertFails(updateDoc(doc(payer, `accounts/${P}`), { paymentClaimedAt: Timestamp.fromMillis(Date.now() - hour) }));
-    await assertFails(updateDoc(doc(payer, `accounts/${P}`), { paymentClaimedAt: serverTimestamp(), accountStatus: 'active' }));
-    await assertFails(updateDoc(doc(payer, `accounts/${U1}`), { paymentClaimedAt: serverTimestamp() })); // someone else's
-    await assertFails(updateDoc(doc(as(R).firestore(), `accounts/${R}`), { paymentClaimedAt: serverTimestamp() }));
+  test('TC-RULES-ACT-04 "اطلب التفعيل على واتساب" stamps only activationRequestedAt, on its own record, never its status', async () => {
+    await assertSucceeds(updateDoc(doc(payer, `accounts/${P}`), { activationRequestedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(payer, `accounts/${P}`), { activationRequestedAt: Timestamp.fromMillis(Date.now() - hour) }));
+    await assertFails(updateDoc(doc(payer, `accounts/${P}`), { activationRequestedAt: serverTimestamp(), accountStatus: 'active' }));
+    await assertFails(updateDoc(doc(payer, `accounts/${P}`), { activationRequestedAt: serverTimestamp(),
+      expiresAt: Timestamp.fromMillis(Date.now() + 30 * 24 * hour) }));
+    await assertFails(updateDoc(doc(payer, `accounts/${P}`), { accountStatus: 'active' }));
+    await assertFails(updateDoc(doc(payer, `accounts/${P}`), { paymentClaimedAt: serverTimestamp() })); // the old "دفعت" is gone
+    await assertFails(updateDoc(doc(payer, `accounts/${U1}`), { activationRequestedAt: serverTimestamp() })); // someone else's
+    await assertFails(updateDoc(doc(as(R).firestore(), `accounts/${R}`), { activationRequestedAt: serverTimestamp() })); // refused
   });
   test('a waiting business reads the plan and the catalogue, its own profile, and nothing of the market', async () => {
     await assertSucceeds(getDoc(doc(payer, 'config/subscription')));

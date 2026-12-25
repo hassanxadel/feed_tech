@@ -168,19 +168,26 @@ void main() {
   });
 
   group("today's prices", () {
-    testWidgets('TC-WIDGET-037 average, lowest, highest and the change since yesterday, without hidden prices', (t) async {
-      useFakes().ads.live = [live(price: 24000), live(price: 26000), live(price: null)];
-      (deps.prices as FakePrices).days = {'yellow_corn': {dayKey(dayFromToday(-1)): 24000}};
+    testWidgets('TC-WIDGET-037 the latest saved average and its change: no seller\'s price, and no ad is read', (t) async {
+      final f = useFakes()..ads.live = [live(price: 21000), live(price: 29000)];
+      (deps.prices as FakePrices).days = {
+        'yellow_corn': {dayKey(dayFromToday(-1)): 24000, dayKey(dayFromToday(0)): 25000},
+      };
       await show(t, Scaffold(body: ListView(children: const [TodayPricesSection()])));
       expect(find.text('25,000 جنيه للطن', findRichText: true), findsOneWidget);
-      expect(find.text('أقل 24,000 · أعلى 26,000 · من إعلانان'), findsOneWidget);
       expect(find.text('1,000 (4.2%)'), findsNWidgets(2)); // the big figure and the product's row
+      expect(find.text('متوسط اليوم'), findsNWidgets(2));
+      // Single sellers' prices (the lowest and highest ad) never show; the chart's range is of daily averages.
+      expect(find.textContaining('21,000'), findsNothing);
+      expect(find.textContaining('29,000'), findsNothing);
+      expect(find.textContaining('إعلان'), findsNothing);
+      expect(f.ads.watched, isEmpty, reason: 'the free price index reads only prices/{id}');
     });
 
-    testWidgets('TC-WIDGET-038 no price announced today', (t) async {
-      useFakes().ads.live = [live(price: null)];
+    testWidgets('TC-WIDGET-038 no saved average yet', (t) async {
+      useFakes();
       await show(t, Scaffold(body: ListView(children: const [TodayPricesSection()])));
-      expect(find.text('لا توجد أسعار معلنة اليوم'), findsOneWidget);
+      expect(find.text('لا توجد أسعار مسجلة بعد'), findsOneWidget);
     });
   });
 }

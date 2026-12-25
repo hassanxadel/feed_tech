@@ -86,9 +86,10 @@ service cloud.firestore {
     function hiding(owner) {
       return isAdmin() && changesOnly(['hidden', 'adminLog']) && request.resource.data.hidden is bool && logged(owner);
     }
-    // Account activation, accounts/{uid}: staff activate a business after it pays (backend/ /admin/activate), for
-    // the plan's months (expiresAt). Until then, and after expiresAt, it reads only its own records and the
-    // catalogue, and cannot post. No document = pending.
+    // Account activation, accounts/{uid}: staff activate a business after a WhatsApp chat (dashboard, or backend/
+    // /admin/activate), for a period (expiresAt) or with no end. Until then, and from expiresAt on, it has the free
+    // part only: the catalogue, the banners, the daily averages (البورصة), its own records. Nothing of the market
+    // (others' ads, requests, prices, profiles), and it cannot post. No document = pending.
     function accountOf(uid) {
       let a = /databases/$(database)/documents/accounts/$(uid);
       return exists(a) ? get(a).data : {'accountStatus': 'pending'};
@@ -103,8 +104,15 @@ service cloud.firestore {
     }
     // Marketplace data: active businesses and staff.
     function reader() { return member() || isAdmin(); }
-    // Still signing up, with a proved phone: may write its own profile photos and papers, nothing else of the marketplace.
-    function signingUp() { return signedIn() && proved() && accountOf(request.auth.uid).accountStatus == 'pending'; }
+    // The free part (البورصة): every account with a proved phone, active or not.
+    function freeReader() { return reader() || (signedIn() && proved()); }
+    // Not active yet (pending) or any more (expired), with a proved phone: keeps its own profile photos and papers
+    // (حسابي), nothing else of the marketplace. Not while staff suspended or refused it.
+    function freeWriter() {
+      let u = /databases/$(database)/documents/users/$(me());
+      return signedIn() && proved() && accountOf(request.auth.uid).accountStatus in ['pending', 'active', 'expired']
+        && (!exists(u) || get(u).data.get('suspended', false) != true);
+    }
     // May post: an active account whose business is not suspended.
     function active() {
       let u = /databases/$(database)/documents/users/$(me());
@@ -112,7 +120,8 @@ service cloud.firestore {
     }
 
     // accountStatus pending | active | expired | suspended | rejected, activatedAt, expiresAt, activatedBy,
-    // statusUpdatedAt, createdAt, paymentClaimedAt ("دفعت"), welcomeSentAt (the WhatsApp with the price). The backend
+    // statusUpdatedAt, createdAt, activationRequestedAt ("اطلب التفعيل على واتساب"), paymentClaimedAt (the old web
+    // app's "دفعت", kept on old records), welcomeSentAt (the WhatsApp with the details). The backend
     // creates it as pending with the account; only staff change the status, mostly through the backend (Admin SDK).
     // Activate, renew and reject: owner or head manager. Suspend and reactivate: the owner. Any staff member may
     // mark an account expired once its expiresAt has passed (the dashboard does it; so does /cron/daily).
@@ -131,16 +140,17 @@ service cloud.firestore {
         && request.resource.data.statusUpdatedAt == request.time;
       allow create, update: if isAdmin() && logged(uid)
         && request.resource.data.keys().hasOnly(['accountStatus', 'activatedAt', 'expiresAt', 'activatedBy', 'statusUpdatedAt',
-          'createdAt', 'adminLog', 'paymentClaimedAt', 'welcomeSentAt'])
+          'createdAt', 'adminLog', 'paymentClaimedAt', 'activationRequestedAt', 'welcomeSentAt'])
         && request.resource.data.statusUpdatedAt == request.time
         && staffMove(resource == null ? 'pending' : resource.data.accountStatus, request.resource.data);
       allow update: if isAdmin() && changesOnly(['accountStatus', 'statusUpdatedAt'])
         && resource.data.accountStatus == 'active' && request.resource.data.accountStatus == 'expired'
         && resource.data.get('expiresAt', null) != null && resource.data.expiresAt <= request.time
         && request.resource.data.statusUpdatedAt == request.time;
-      // "دفعت": the business says it paid, for staff to check the transfer (the dashboard lists these first).
-      allow update: if signedIn() && me() == uid && changesOnly(['paymentClaimedAt'])
-        && request.resource.data.paymentClaimedAt == request.time
+      // "اطلب التفعيل على واتساب": the time it was opened, for staff (the dashboard lists these first). Nothing else of
+      // the record, and nothing at all on a refused or suspended one.
+      allow update: if signedIn() && me() == uid && changesOnly(['activationRequestedAt'])
+        && request.resource.data.activationRequestedAt == request.time
         && resource.data.accountStatus in ['pending', 'active', 'expired'];
       // Account deletion. A suspension stays (just this status, no personal data): deleting it and making a new
       // pending record would hide the suspension from staff (docs/SECURITY.md, S-06).
@@ -363,7 +373,8 @@ service cloud.firestore {
     // config/app: {notifications: 'app' | 'functions'} says who writes notifications: the phones ('app', Spark plan)
     // or the Cloud Functions (Blaze). Changed in the Firebase console or by tool/seed.mjs only.
     // config/subscription: the one plan (name, price in EGP, months, features, InstaPay link and handle, the
-    // WhatsApp header image, support contacts). Read by the app and the backend; the owner edits it in the dashboard.
+    // WhatsApp header image, support contacts). The backend and the dashboard use all of it for the WhatsApp messages;
+    // the app reads only the support contacts. The owner edits it in the dashboard.
     match /config/{id} {
       // The plan is public anyway (the price, InstaPay, support contacts): "نسيت كلمة السر" reads the support number
       // before anyone signs in. config/auth {google, apple}: which sign-in buttons show, read on the sign-in screen;
@@ -388,10 +399,11 @@ service cloud.firestore {
       allow read: if signedIn();
     }
 
-    // Daily average price per product: {days: {"2026-11-30": 24200}}. The app saves today's figure from live ads.
+    // Daily average price per product: {days: {"2026-11-30": 24200}}: البورصة, the free part. Only averages, never a
+    // business's own price or name. An active business's app saves today's figure from the live ads it reads.
     // shortcut: a signed-in user could write a wrong average; move to a Cloud Function on the Blaze plan.
     match /prices/{materialId} {
-      allow read: if reader();
+      allow read: if freeReader();
       // Only today's figure (Egypt is UTC+2, or +3 in summer), in the price range; past days never change.
       function two(n) { return (n < 10 ? '0' : '') + string(n); }
       function day(t) { return string(t.year()) + '-' + two(t.month()) + '-' + two(t.day()); }
@@ -513,7 +525,7 @@ service cloud.firestore {
       allow read: if (signedIn() && me() == uid) || isAdmin();
       // The business sends its papers, or sends them again while not verified (pending or refused). Never once
       // it has the badge: the badge stays tied to the papers staff checked.
-      allow create, update: if (signedIn() && me() == uid && (active() || signingUp())
+      allow create, update: if (signedIn() && me() == uid && (active() || freeWriter())
           && notVerified(uid)
           && (resource == null || resource.data.get('status', 'none') in ['none', 'pending', 'rejected'])
           && createKeys(['status', 'taxNumber', 'registerNumber', 'pages', 'submittedAt'],
@@ -575,7 +587,7 @@ service cloud.firestore {
       // Its own photos stay readable before activation (sign-up) and while blocked (account deletion lists them).
       allow read: if reader() || (signedIn() && (id == me() + '_logo' || id.matches(me() + '_([0-9]|[123][0-9])')
         || resource.data.owner == me()));
-      allow create, update: if (active() || signingUp()) && request.resource.data.keys().hasOnly(['owner', 'data', 'at'])
+      allow create, update: if (active() || freeWriter()) && request.resource.data.keys().hasOnly(['owner', 'data', 'at'])
         && request.resource.data.owner == me() && (resource == null || resource.data.owner == me())
         && (id == me() + '_logo' || id.matches(me() + '_([0-9]|[123][0-9])'))
         && request.resource.data.data is string && request.resource.data.data.size() <= 300000
