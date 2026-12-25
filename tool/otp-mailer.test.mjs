@@ -2,49 +2,23 @@
 // emulator: Apps Script's services are stood in for here (Firebase Cloud Messaging and Gmail only record).
 //   firebase emulators:exec --only firestore --project feedtech-prod "node --test otp-mailer.test.mjs"   (from tool/)
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
 import { after, test } from 'node:test';
 import { initializeApp } from 'firebase-admin/app';
 import { Timestamp, getFirestore } from 'firebase-admin/firestore';
+import { appsScript } from './apps-script-env.mjs';
 
 process.env.FIRESTORE_EMULATOR_HOST ??= '127.0.0.1:8085';
 const project = 'otp-mailer-test'; // its own emulator project: nothing else is touched
 const db = getFirestore(initializeApp({ projectId: project }, 'otp-mailer-test'));
 const pushes = [], emails = [];
 
-// Apps Script's UrlFetchApp waits for the answer; a child process makes the emulator call the same way.
-const child = `let s='';process.stdin.on('data',d=>s+=d).on('end',async()=>{const r=JSON.parse(s);
-const res=await fetch(r.url,{method:r.method,headers:r.headers,body:r.body});
-process.stdout.write(JSON.stringify({status:res.status,text:await res.text()}))})`;
-const answer = (status, text) => ({ getResponseCode: () => status, getContentText: () => text });
-const UrlFetchApp = {
-  fetch(url, o) {
-    if (url.startsWith('https://fcm.test/')) {
-      const m = JSON.parse(o.payload).message;
-      pushes.push(m);
-      return m.token.startsWith('gone') ? answer(404, '{"error":{"status":"NOT_FOUND","details":["UNREGISTERED"]}}') : answer(200, '{}');
-    }
-    const headers = { ...o.headers, ...(o.contentType ? { 'Content-Type': o.contentType } : {}) };
-    const out = execFileSync(process.execPath, ['-e', child], {
-      input: JSON.stringify({ url, method: o.method.toUpperCase(), headers, body: o.payload }),
-    });
-    const r = JSON.parse(out);
-    return answer(r.status, r.text);
+const ctx = appsScript(['otp-mailer.gs'], {
+  fcm: (m) => {
+    pushes.push(m);
+    return m.token.startsWith('gone') ? [404, '{"error":{"status":"NOT_FOUND","details":["UNREGISTERED"]}}'] : [200, '{}'];
   },
-};
-const ctx = vm.createContext({
-  UrlFetchApp,
   MailApp: { sendEmail: (m) => emails.push(m) },
-  Utilities: {
-    getUuid: randomUUID,
-    formatDate: (d, tz) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' }).format(d),
-  },
-  console,
 });
-vm.runInContext(readFileSync(new URL('./apps-script/otp-mailer.gs', import.meta.url), 'utf8'), ctx);
 const cfg = {
   project,
   firestore: `http://${process.env.FIRESTORE_EMULATOR_HOST}/v1`,

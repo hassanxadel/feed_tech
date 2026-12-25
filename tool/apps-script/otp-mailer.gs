@@ -1,4 +1,5 @@
-// FeedTech sign-up codes sent by hand: the helper that runs every minute (docs/MANUAL_OTP.md).
+// FeedTech sign-up codes sent by hand: the helper that runs every minute (docs/MANUAL_OTP.md). The same run then sends
+// the phone notifications, when push-sender.gs is in the project too (docs/NOTIFICATIONS.md).
 // For each new request in otpRequests (status "pending") it makes the code, saves it in otpSecrets and marks the
 // request "emailed", in one Firestore transaction, so a request is handled once even if two runs overlap. Then it
 // sends one push to every staff phone in adminDevices (Firebase Cloud Messaging, free) and one email to this
@@ -19,7 +20,12 @@ function run() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(1000)) return; // the last run is still going
   try {
-    processRequests_(prodConfig_());
+    var cfg = prodConfig_();
+    try {
+      processRequests_(cfg); // first: someone is waiting for the code
+    } finally {
+      if (typeof runPushes_ === 'function') runPushes_(cfg); // push-sender.gs (docs/NOTIFICATIONS.md)
+    }
   } finally {
     lock.releaseLock();
   }
@@ -178,15 +184,16 @@ function newCode_() {
 /** Firestore's typed fields as plain values (only the kinds these documents use). */
 function fields_(f) {
   var out = {};
-  Object.keys(f || {}).forEach(function (k) {
-    var v = f[k];
-    out[k] =
-      'stringValue' in v ? v.stringValue :
-      'timestampValue' in v ? v.timestampValue :
-      'integerValue' in v ? Number(v.integerValue) :
-      'booleanValue' in v ? v.booleanValue : null;
-  });
+  Object.keys(f || {}).forEach(function (k) { out[k] = plain_(f[k]); });
   return out;
+}
+
+function plain_(v) {
+  return 'stringValue' in v ? v.stringValue :
+    'timestampValue' in v ? v.timestampValue :
+    'integerValue' in v ? Number(v.integerValue) :
+    'booleanValue' in v ? v.booleanValue :
+    'arrayValue' in v ? (v.arrayValue.values || []).map(plain_) : null;
 }
 
 function fetch_(cfg, method, url, body) {

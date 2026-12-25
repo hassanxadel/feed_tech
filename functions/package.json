@@ -2,7 +2,7 @@
   "name": "feedtech-functions",
   "private": true,
   "main": "index.js",
-  "scripts": { "test": "node --test test/search.test.js" },
+  "scripts": { "test": "node --test test/search.test.js test/push.test.js" },
   "engines": { "node": "22" },
   "dependencies": {
     "firebase-admin": "^13.0.0",

@@ -7,30 +7,24 @@ const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
 const { perTon, tons, fmt, dayLabel } = require('./text');
 const { savedSearchFits } = require('./search');
+const { functionsNotify, productName } = require('./lookup');
 
 const db = getFirestore();
 const HOUR = 3600e3;
 
 // ── Helpers ─────────────────────────────────────────────────────────────────────────────────────
 
-let products = null, productsAt = 0;
-/** Product names by id (materials), cached for 10 minutes per instance. */
-async function productName(id) {
-  if (!products || Date.now() - productsAt > 10 * 60e3) {
-    products = Object.fromEntries((await db.collection('materials').get()).docs.map((d) => [d.id, d.get('name') ?? d.id]));
-    productsAt = Date.now();
-  }
-  return products[id] ?? 'منتج';
-}
-
 /** Writes one notification per recipient (at most 500 per batch). Never notifies anyone about their own action. */
 async function notify(recipients, n, actor = null) {
+  if (!(await functionsNotify())) return; // the phones write them
   const to = [...new Set(recipients)].filter((uid) => uid && uid !== actor);
   for (let i = 0; i < to.length; i += 450) {
     const b = db.batch();
     for (const uid of to.slice(i, i + 450)) {
       b.set(db.collection('notifications').doc(), {
         to: uid, type: n.type, title: n.title, text: n.text, kind: n.kind, target: n.target ?? '',
+        // What the phone's lock screen names (push-payload.js); the text above is for inside the app.
+        company: n.company ?? '', materialId: n.materialId ?? '', toBuyer: n.toBuyer ?? false,
         read: false, at: FieldValue.serverTimestamp(),
       });
     }
@@ -71,7 +65,7 @@ exports.onDealStep = onDocumentCreated('negotiations/{id}/steps/{step}', async (
   const product = await productName(d.materialId);
   const deal = `${tons(s.qty ?? d.qty)} ${product}`;
   const toBuyer = to === d.buyerId;
-  const n = { kind: 'negotiation', target: event.params.id };
+  const n = { kind: 'negotiation', target: event.params.id, company: who, materialId: d.materialId, toBuyer };
   switch (s.kind) {
     case 'offer':
       Object.assign(n, toBuyer
@@ -106,7 +100,7 @@ exports.onPriceRequestCreated = onDocumentCreated('priceRequests/{id}', async (e
   if (!r) return;
   const product = await productName(r.materialId);
   await notify([r.sellerId], {
-    type: 'price-request', kind: 'priceRequest', target: event.params.id,
+    type: 'price-request', kind: 'priceRequest', target: event.params.id, company: r.buyerCompany, materialId: r.materialId,
     title: 'طلب سعر على إعلانك',
     text: `${r.buyerCompany || 'مشترٍ'} يسأل عن سعر ${product}. اضغط لترسل له السعر.`,
   }, r.buyerId);
@@ -117,7 +111,7 @@ exports.onPriceRequestAnswered = onDocumentUpdated('priceRequests/{id}', async (
   if (!r || before?.status === 'answered' || r.status !== 'answered') return;
   const product = await productName(r.materialId);
   await notify([r.buyerId], {
-    type: 'price-reply', kind: 'ad', target: r.adId,
+    type: 'price-reply', kind: 'ad', target: r.adId, company: r.sellerCompany, materialId: r.materialId,
     title: 'وصلك السعر',
     text: `${r.sellerCompany || 'البائع'}: سعر ${product} ${perTon(r.price)}. اضغط لترى الإعلان وترسل عرضك.`,
   }, r.sellerId);
@@ -130,7 +124,7 @@ exports.onOrderCreated = onDocumentCreated('orders/{id}', async (event) => {
   if (!o) return;
   const product = await productName(o.materialId);
   await notify([o.sellerId], {
-    type: 'order-new', kind: 'order', target: event.params.id,
+    type: 'order-new', kind: 'order', target: event.params.id, company: o.buyerCompany, materialId: o.materialId,
     title: 'طلبية جديدة',
     text: `${o.buyerCompany || 'المشتري'} أرسل طلبية ${tons(o.qty)} ${product} بإجمالي ${fmt(o.total)} جنيه، `
       + `التسليم ${dayLabel(o.deliveryDate)}. اضغط لتأكيدها.`,
@@ -145,7 +139,7 @@ exports.onOrderUpdated = onDocumentUpdated('orders/{id}', async (event) => {
   // updatedBy says who moved it; orders saved before it existed tell both sides.
   const by = o.updatedBy ?? null;
   const who = by ? companyOf(o, by) : 'أحد الطرفين';
-  const n = { kind: 'order', target: event.params.id };
+  const n = { kind: 'order', target: event.params.id, company: who, materialId: o.materialId };
   switch (o.status) {
     case 'confirmed':
       Object.assign(n, { type: 'order-confirmed', title: 'تم تأكيد طلبيتك', text: `${who} أكد ${what}. يمكنك الآن رؤية رقم هاتفه للتنسيق.` });

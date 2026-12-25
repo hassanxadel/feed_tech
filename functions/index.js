@@ -12,45 +12,37 @@ const { getAuth } = require('firebase-admin/auth');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 const { getMessaging } = require('firebase-admin/messaging');
 const { randomInt } = require('node:crypto');
+const { pushMessage, pushTokens, deadToken } = require('./push-payload');
 
 initializeApp();
 const db = getFirestore();
+const { functionsNotify, productName } = require('./lookup');
 
 Object.assign(exports, require('./notify'));
 
-// Notification type → the switch in Profile › التنبيهات (pushTopics in lib/features/notifications/domain).
-function topicOf(type) {
-  if (type === 'request') return 'requests';
-  if (['offer', 'counter', 'accept', 'decline', 'cancel'].includes(type)) return 'offers';
-  if (type === 'price-request' || type === 'price-reply') return 'prices';
-  if (String(type).startsWith('order')) return 'orders';
-  if (type === 'expiry') return 'ads';
-  if (type === 'search') return 'searches';
-  return 'account'; // activated, verified, papers
-}
-
+// docs/NOTIFICATIONS.md. Only while config/app.notifications is `functions`; otherwise the Apps Script sends them.
 exports.pushNotification = onDocumentCreated('notifications/{id}', async (event) => {
   const n = event.data?.data();
-  if (!n) return;
+  if (!n || !(await functionsNotify())) return;
   // Tokens are private to the user (users/{uid}/private/push), never on the public profile.
   const ref = db.doc(`users/${n.to}/private/push`);
-  const push = (await ref.get()).data() ?? {};
-  const tokens = push.tokens ?? [];
-  if (tokens.length === 0 || (push.muted ?? []).includes(topicOf(n.type))) return;
-  const res = await getMessaging().sendEachForMulticast({
-    tokens,
-    notification: { title: n.title || 'فيد تك', body: n.text },
-    // Opens the right screen when tapped (screenFor in lib/features/notifications/presentation).
-    data: { kind: String(n.kind || ''), target: String(n.target || ''), id: event.params.id },
-    android: { priority: 'high', notification: { sound: 'default', channelId: 'feedtech' } },
-    apns: { payload: { aps: { sound: 'default' } } },
-    webpush: { fcmOptions: { link: '/' }, notification: { icon: '/icons/Icon-192.png', dir: 'rtl', lang: 'ar' } },
+  const tokens = pushTokens(n, (await ref.get()).data());
+  if (tokens.length === 0) return;
+  // Once: a trigger can run twice, and the Apps Script may have been the sender a moment ago.
+  const mine = await db.runTransaction(async (tx) => {
+    const doc = await tx.get(event.data.ref);
+    if (!doc.exists || doc.get('pushedAt')) return false;
+    tx.update(doc.ref, { pushedAt: FieldValue.serverTimestamp() });
+    return true;
   });
-  // Forget tokens of phones and browsers that uninstalled the app or blocked notifications.
-  const dead = tokens.filter((_, i) => !res.responses[i].success &&
-    ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token', 'messaging/invalid-argument']
-      .includes(res.responses[i].error?.code));
+  if (!mine) return;
+  const product = n.materialId ? await productName(n.materialId) : '';
+  const res = await getMessaging().sendEach(tokens.map((t) => pushMessage(t, event.params.id, n, product)));
+  const errors = res.responses.map((r) => r.error && `${r.error.code} ${r.error.message}`);
+  // Forget the phones and browsers that removed the app or blocked notifications.
+  const dead = tokens.filter((_, i) => deadToken(errors[i]));
   if (dead.length) await ref.update({ tokens: FieldValue.arrayRemove(...dead) });
+  for (const e of errors) if (e && !deadToken(e)) console.error('push:', e);
 });
 
 // ── Staff accounts ──────────────────────────────────────────────────────────────────────────────
