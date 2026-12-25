@@ -136,6 +136,7 @@ class _IosPageState extends State<IosPage> {
           border: const Border(bottom: _hairline),
         ),
         body: _scope(CustomScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           physics: pagePhysics,
           slivers: [
             if (_iosControl) CupertinoSliverRefreshControl(onRefresh: _refresh, builder: _spinner),
@@ -148,6 +149,7 @@ class _IosPageState extends State<IosPage> {
     }
     return Scaffold(
       body: _scope(top: MediaQuery.paddingOf(context).top + 96, CustomScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         physics: pagePhysics,
         slivers: [
           CupertinoSliverNavigationBar(
@@ -187,23 +189,27 @@ Widget _spinner(BuildContext context, RefreshIndicatorMode mode, double pulled, 
       },
     );
 
-/// The page's main action(s), pinned above the home indicator with a frosted background.
+/// The page's main action(s), pinned above the home indicator, or above the keyboard while it is open (Scaffold leaves
+/// its bottom bar behind the keyboard), with a frosted background.
 class BottomActions extends StatelessWidget {
   const BottomActions({super.key, required this.children});
   final List<Widget> children;
   @override
-  Widget build(BuildContext context) => ClipRect(
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: DecoratedBox(
-            decoration: const BoxDecoration(color: Color(0xEFFFFFFF), border: Border(top: _hairline)),
-            child: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  for (final (i, w) in children.indexed) ...[if (i > 0) const SizedBox(height: 8), w],
-                ]),
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: ClipRect(
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+            child: DecoratedBox(
+              decoration: const BoxDecoration(color: Color(0xEFFFFFFF), border: Border(top: _hairline)),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    for (final (i, w) in children.indexed) ...[if (i > 0) const SizedBox(height: 8), w],
+                  ]),
+                ),
               ),
             ),
           ),
@@ -395,7 +401,7 @@ class SwitchTile extends StatelessWidget {
       );
 }
 
-/// A sheet that slides up from the bottom, with a grabber, a title and a close button.
+/// A sheet that slides up from the bottom, above the keyboard, with a grabber, a title and a close button.
 Future<T?> showSheet<T>(BuildContext context,
         {required String title,
         required Widget Function(BuildContext) builder,
@@ -404,7 +410,8 @@ Future<T?> showSheet<T>(BuildContext context,
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (c) => ConstrainedBox(
+      builder: (c) => Container(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom),
         constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.88),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(

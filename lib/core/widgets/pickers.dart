@@ -345,6 +345,7 @@ class _PlacePickerState extends State<_PlacePicker> {
             child: rows.isEmpty
                 ? const MessageView(icon: Symbols.search_off_rounded, title: 'لا توجد نتائج', text: 'جرّب كتابة الاسم بشكل آخر')
                 : ListView(
+                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
                     children: [Section(children: rows)],
                   ),
@@ -462,12 +463,13 @@ class NumberStepper extends StatelessWidget {
             key: const Key('stepper-input'),
             controller: ctrl,
             autofocus: true,
-            keyboardType: TextInputType.number,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textInputAction: TextInputAction.done,
             textAlign: TextAlign.center,
             textDirection: TextDirection.ltr,
             style: tt(c).headlineSmall,
             suffix: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text(unit, style: tt(c).bodySmall)),
-            onSubmitted: (t) => Navigator.pop(c, parseAmount(t)),
+            onSubmitted: (t) => Navigator.pop(c, roundedAmount(t)),
           ),
         ),
         actions: [
@@ -475,7 +477,7 @@ class NumberStepper extends StatelessWidget {
           CupertinoDialogAction(
             key: const Key('stepper-done'),
             isDefaultAction: true,
-            onPressed: () => Navigator.pop(c, parseAmount(ctrl.text)),
+            onPressed: () => Navigator.pop(c, roundedAmount(ctrl.text)),
             child: Text('تم', style: tt(c).titleSmall?.copyWith(color: C.green)),
           ),
         ],

@@ -23,6 +23,7 @@ import 'package:feedtech/core/widgets/ios.dart';
 import 'package:feedtech/core/widgets/motion.dart';
 import 'package:feedtech/features/profile/data/paper_image.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
+import 'package:feedtech/core/widgets/keyboard.dart';
 
 const _numberLabels = {'taxCard': 'رقم التسجيل الضريبي', 'commercialRegister': 'رقم السجل التجاري'};
 const _numberHelp = {'taxCard': '9 أرقام، مثل 123-456-789', 'commercialRegister': 'الرقم المكتوب على شهادة السجل التجاري'};
@@ -392,6 +393,8 @@ class PapersForm extends StatelessWidget {
               key: ValueKey('paper-number-${e.key}'),
               controller: draft.numbers[e.key],
               keyboardType: TextInputType.number,
+              textInputAction: e.key == papers.keys.last ? TextInputAction.done : TextInputAction.next,
+              onEditingComplete: e.key == papers.keys.last ? null : nextField,
               textDirection: TextDirection.ltr,
               maxLength: 30,
               decoration: InputDecoration(

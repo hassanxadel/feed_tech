@@ -39,69 +39,75 @@ class StepFlow extends StatelessWidget {
   final int errorTick;
 
   @override
-  Widget build(BuildContext context) => PopScope(
-        // The phone's back gesture goes one step back, like the on-screen button.
-        canPop: false,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && !busy) onBack();
-        },
-        child: Scaffold(
-          appBar: CupertinoNavigationBar(
-            leading: CupertinoNavigationBarBackButton(
-              key: const Key('step-back'),
-              previousPageTitle: step > 1 ? 'السابق' : 'رجوع',
-              color: C.green,
-              // Never null: a null onPressed means "pop this route", which the first sign-up screen cannot do.
-              onPressed: () {
-                if (!busy) onBack();
-              },
-            ),
-            middle: Text(title),
-            backgroundColor: const Color(0xF2FFFFFF),
-            border: const Border(bottom: BorderSide(color: C.line, width: 0.6)),
+  Widget build(BuildContext context) {
+    // While typing, a small phone needs the progress line's room for the field itself.
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return PopScope(
+      // The phone's back gesture goes one step back, like the on-screen button.
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !busy) onBack();
+      },
+      child: Scaffold(
+        appBar: CupertinoNavigationBar(
+          leading: CupertinoNavigationBarBackButton(
+            key: const Key('step-back'),
+            previousPageTitle: step > 1 ? 'السابق' : 'رجوع',
+            color: C.green,
+            // Never null: a null onPressed means "pop this route", which the first sign-up screen cannot do.
+            onPressed: () {
+              if (!busy) onBack();
+            },
           ),
-          body: Column(children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('خطوة $step من $total', style: tt(context).labelMedium?.copyWith(color: C.muted)),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(end: step / total),
-                    duration: const Duration(milliseconds: 250),
-                    builder: (_, v, __) => LinearProgressIndicator(value: v, minHeight: 6),
-                  ),
-                ),
-              ]),
-            ),
-            if (banner != null) banner!,
-            Expanded(
-              child: ListView(
-                physics: pagePhysics,
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                children: [child],
-              ),
-            ),
-          ]),
-          bottomNavigationBar: BottomActions(children: [
-            // Above the button, not under the form: on a long step it would be out of sight.
-            if (error != null) FieldError(error, tick: errorTick),
-            FilledButton(
-              key: const Key('step-next'),
-              onPressed: busy
-                  ? null
-                  : () {
-                      Haptic.tap();
-                      onNext();
-                    },
-              child: busy ? const CupertinoActivityIndicator(color: Colors.white, radius: 12) : Text(nextLabel),
-            ),
-            if (extra != null) extra!,
-          ]),
+          middle: Text(title),
+          backgroundColor: const Color(0xF2FFFFFF),
+          border: const Border(bottom: BorderSide(color: C.line, width: 0.6)),
         ),
-      );
+        body: Column(children: [
+          if (!typing)
+            Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('خطوة $step من $total', style: tt(context).labelMedium?.copyWith(color: C.muted)),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(end: step / total),
+                  duration: const Duration(milliseconds: 250),
+                  builder: (_, v, __) => LinearProgressIndicator(value: v, minHeight: 6),
+                ),
+              ),
+            ]),
+          ),
+          if (!typing && banner != null) banner!,
+          Expanded(
+            child: ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              physics: pagePhysics,
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              children: [child],
+            ),
+          ),
+        ]),
+        bottomNavigationBar: BottomActions(children: [
+          // Above the button, not under the form: on a long step it would be out of sight.
+          if (error != null) FieldError(error, tick: errorTick),
+          FilledButton(
+            key: const Key('step-next'),
+            onPressed: busy
+                ? null
+                : () {
+                    Haptic.tap();
+                    onNext();
+                  },
+            child: busy ? const CupertinoActivityIndicator(color: Colors.white, radius: 12) : Text(nextLabel),
+          ),
+          if (extra != null) extra!,
+        ]),
+      ),
+    );
+  }
 }
 
 /// The question asked on a step.

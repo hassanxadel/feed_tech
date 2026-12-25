@@ -178,12 +178,14 @@ Future<void> _noteSheet(BuildContext context, Order o, PaymentRecord r) async {
   await showSheet<void>(
     context,
     title: 'ملاحظة خاصة',
-    builder: (c) => Padding(
+    builder: (c) => SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: TextField(
         key: const Key('payment-note-field'),
         controller: ctrl,
         maxLines: 4,
+        textInputAction: TextInputAction.newline,
         maxLength: maxPayNote,
         autofocus: true,
         decoration: const InputDecoration(labelText: 'مثل: رقم الشيك أو موعد الدفعة القادمة'),

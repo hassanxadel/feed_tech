@@ -17,6 +17,7 @@ import 'package:feedtech/features/moderation/domain/moderation.dart';
 import 'package:feedtech/features/auth/data/manual_otp_service.dart' show maxTries;
 import 'package:feedtech/features/auth/domain/otp.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/core/widgets/keyboard.dart';
 import 'package:feedtech/features/catalog/domain/product.dart';
 import 'package:feedtech/features/deals/domain/deal.dart';
 import 'package:feedtech/features/deals/domain/deal_rules.dart';
@@ -558,12 +559,13 @@ class _NoBanners implements BannerRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// A screen inside the app's Arabic, right-to-left frame, with its theme.
+/// A screen inside the app's Arabic, right-to-left frame, with its theme and its keyboard bar.
 Widget inApp(Widget screen) => MaterialApp(
       theme: buildTheme(),
       locale: const Locale('ar'),
       supportedLocales: const [Locale('ar')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (_, child) => KeyboardFrame(child: child!),
       home: screen,
     );
 

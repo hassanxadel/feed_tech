@@ -200,6 +200,7 @@ class _RequestFlowState extends State<RequestFlow> with DraftForm {
             KeyedSubtree(key: const Key('request-specs'), child: TextFormField(
               key: ValueKey('specs$restored'),
               initialValue: v['specs'] as String,
+              textInputAction: TextInputAction.newline,
               maxLines: 4,
               maxLength: Limits.specs,
               style: tt(context).titleSmall,
@@ -272,6 +273,7 @@ class _RequestFlowState extends State<RequestFlow> with DraftForm {
             TextFormField(
               key: ValueKey('notes$restored'),
               initialValue: v['notes'] as String,
+              textInputAction: TextInputAction.newline,
               maxLines: 3,
               maxLength: Limits.notes,
               decoration: const InputDecoration(labelText: 'ملاحظات للبائعين (اختياري)'),
@@ -727,6 +729,7 @@ class _OfferFlowState extends State<OfferFlow> with DraftForm {
             TextFormField(
               key: ValueKey('note$restored'),
               initialValue: v['note'] as String,
+              textInputAction: TextInputAction.newline,
               maxLines: 3,
               maxLength: Limits.notes,
               decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)'),

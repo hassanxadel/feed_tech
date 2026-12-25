@@ -156,12 +156,14 @@ Future<String?> pickBusiness(BuildContext context, Snapshot s) => showDialog<Str
                   .take(8)
                   .toList();
           return AlertDialog(
+            scrollable: true,
             title: const Text('لأي حساب هذا الاشتراك؟'),
             content: SizedBox(
               width: 480,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 TextField(
                   autofocus: true,
+                  textInputAction: TextInputAction.search,
                   decoration: const InputDecoration(
                       hintText: 'اكتب اسم الشركة أو صاحبها أو رقم الهاتف', prefixIcon: Icon(Symbols.search_rounded)),
                   onChanged: (v) => set(() => q = v),

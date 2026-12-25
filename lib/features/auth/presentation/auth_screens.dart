@@ -20,6 +20,7 @@ import 'package:feedtech/core/utils/validators.dart';
 import 'package:feedtech/core/widgets/app_logo.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/widgets/keyboard.dart';
 import 'package:feedtech/core/widgets/motion.dart';
 import 'package:feedtech/core/widgets/photos.dart';
 import 'package:feedtech/core/widgets/pickers.dart';
@@ -271,14 +272,21 @@ Future<void> _signInWith(BuildContext context, String provider) async {
   }
 }
 
-/// [onChanged] clears the field's error as soon as the user corrects it.
+/// [onChanged] clears the field's error as soon as the user corrects it. Without [onDone] the keyboard goes on to the
+/// next field.
 Widget _phoneField(BuildContext context, TextEditingController c, String? error,
-        {required Key key, ValueChanged<String>? onChanged, VoidCallback? onDone}) =>
+        {required Key key,
+        ValueChanged<String>? onChanged,
+        VoidCallback? onDone,
+        EdgeInsets scrollPadding = const EdgeInsets.all(20)}) =>
     TextField(
       key: key,
       controller: c,
       onChanged: onChanged,
       keyboardType: TextInputType.phone,
+      textInputAction: onDone == null ? TextInputAction.next : TextInputAction.done,
+      onEditingComplete: onDone == null ? nextField : null,
+      scrollPadding: scrollPadding,
       textDirection: TextDirection.ltr,
       textAlign: TextAlign.center,
       autofillHints: const [AutofillHints.telephoneNumber],
@@ -288,16 +296,25 @@ Widget _phoneField(BuildContext context, TextEditingController c, String? error,
       onSubmitted: (_) => onDone?.call(),
     );
 
-/// A password with an eye button to show or hide what was typed.
+/// A password with an eye button to show or hide what was typed. Without [onDone] the keyboard goes on to the next
+/// field.
 class PasswordField extends StatefulWidget {
   const PasswordField(
-      {super.key, required this.controller, this.error, this.onDone, this.onChanged, this.hint = '', this.newPassword = false});
+      {super.key,
+      required this.controller,
+      this.error,
+      this.onDone,
+      this.onChanged,
+      this.hint = '',
+      this.newPassword = false,
+      this.scrollPadding = const EdgeInsets.all(20)});
   final TextEditingController controller;
   final String? error;
   final VoidCallback? onDone;
   final ValueChanged<String>? onChanged;
   final String hint;
   final bool newPassword;
+  final EdgeInsets scrollPadding;
   @override
   State<PasswordField> createState() => _PasswordFieldState();
 }
@@ -309,6 +326,9 @@ class _PasswordFieldState extends State<PasswordField> {
         controller: widget.controller,
         onChanged: widget.onChanged,
         obscureText: !_shown,
+        textInputAction: widget.onDone == null ? TextInputAction.next : TextInputAction.done,
+        onEditingComplete: widget.onDone == null ? nextField : null,
+        scrollPadding: widget.scrollPadding,
         enableSuggestions: false,
         autocorrect: false,
         textDirection: TextDirection.ltr,
@@ -393,7 +413,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) => Scaffold(
         body: SafeArea(
           child: AutofillGroup(
-            child: ListView(padding: const EdgeInsets.all(24), children: [
+            child: ListView(keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag, padding: const EdgeInsets.all(24), children: [
               const SizedBox(height: 12),
               const Center(child: AppLogo(size: 88)),
               const SizedBox(height: 12),
@@ -404,7 +424,9 @@ class _LoginScreenState extends State<LoginScreen> {
               Text('رقم هاتفك المحمول', style: tt(context).titleLarge),
               const SizedBox(height: 8),
               _phoneField(context, _phone, _phoneError,
-                  key: const Key('login-phone'), onChanged: (_) => setState(() => _phoneError = null)),
+                  key: const Key('login-phone'),
+                  scrollPadding: keepBelow(context, 300), // "دخول" stays above the keyboard
+                  onChanged: (_) => setState(() => _phoneError = null)),
               FieldError(_phoneError, tick: _tick),
               const SizedBox(height: 16),
               Text('كلمة السر', style: tt(context).titleLarge),
@@ -414,6 +436,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   controller: _password,
                   error: _passwordError,
                   onDone: _login,
+                  scrollPadding: keepBelow(context, 180),
                   onChanged: (_) => setState(() => _passwordError = null)),
               FieldError(_passwordError, tick: _tick),
               if (AppEnv.otpEnabled)
@@ -660,6 +683,8 @@ class _PhoneCodeFlowState extends State<PhoneCodeFlow> {
                   controller: _code,
                   autofocus: true,
                   keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _verify(),
                   textDirection: TextDirection.ltr,
                   textAlign: TextAlign.center,
                   autofillHints: const [AutofillHints.oneTimeCode],
@@ -668,7 +693,9 @@ class _PhoneCodeFlowState extends State<PhoneCodeFlow> {
                   decoration: InputDecoration(hintText: '••••••', error: _error == null ? null : const SizedBox.shrink()),
                   onChanged: (t) {
                     setState(() => _error = null);
-                    if (t.length == 6) _verify(); // the 6th digit confirms, no button needed
+                    if (t.length != 6) return;
+                    closeKeyboard();
+                    _verify(); // the 6th digit confirms, no button needed
                   },
                 ),
                 const SizedBox(height: 12),
@@ -1063,6 +1090,7 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
         key: ValueKey('$key$restored'),
         initialValue: v[key] as String,
         autofocus: true,
+        textInputAction: TextInputAction.done,
         maxLength: key == 'company' ? Limits.company : Limits.name,
         style: tt(context).titleMedium,
         decoration: InputDecoration(hintText: hint, counterText: ''),

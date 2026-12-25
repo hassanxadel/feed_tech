@@ -2,12 +2,12 @@
 // recorded keep the fee they were paid at, so past revenue never changes.
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import 'package:feedtech/admin/data.dart';
 import 'package:feedtech/admin/ui.dart';
 import 'package:feedtech/core/env/feature_flags.dart';
+import 'package:feedtech/core/utils/arabic.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -21,7 +21,7 @@ class _SettingsPageState extends State<SettingsPage> {
   String? _error;
 
   Future<void> _save(int from) async {
-    final to = int.tryParse(_input.text.trim());
+    final to = roundedAmount(_input.text);
     if (to == null || to < 1 || to > 1000000) return setState(() => _error = 'اكتب مبلغاً بالجنيه بين 1 و 1,000,000');
     if (to == from) return setState(() => _error = 'هذه هي الرسوم الحالية بالفعل');
     setState(() => _error = null);
@@ -58,8 +58,9 @@ class _SettingsPageState extends State<SettingsPage> {
                       width: 240,
                       child: TextField(
                         controller: _input,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 110), // "حفظ" too, below it on a phone
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        textInputAction: TextInputAction.done,
                         decoration: InputDecoration(labelText: 'الرسوم الجديدة بالجنيه', errorText: _error),
                         onSubmitted: (_) => _save(fee),
                       ),

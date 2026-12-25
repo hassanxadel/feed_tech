@@ -11,6 +11,14 @@ int? parseAmount(String text) {
   return RegExp(r'^\d+$').hasMatch(t) ? int.tryParse(t) : null;
 }
 
+/// An amount typed on a keyboard with a decimal key. Amounts here are whole, so "24.5" is 25. One or two digits after
+/// the last separator are the fraction; three are thousands ("24,900").
+int? roundedAmount(String text) {
+  final f = RegExp(r'^(.*\d)[.,٫](\d{1,2})$').firstMatch(westernDigits(text).trim());
+  final whole = parseAmount(f?[1] ?? text);
+  return whole == null || f == null ? whole : whole + (f[2]!.compareTo('5') >= 0 ? 1 : 0);
+}
+
 final _marks = RegExp('[ؐ-ًؚ-ٰٟۖ-ۭـ]'); // diacritics and tatweel
 final _alef = RegExp('[أإآٱ]');
 final _gaps = RegExp(r'[^\p{L}\p{N}%]+', unicode: true);

@@ -191,6 +191,7 @@ class AdminPage extends StatelessWidget {
           if (!narrow) ...actions.expand((a) => [const SizedBox(width: 8), a]),
         ]);
         final list = ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           physics: const AlwaysScrollableScrollPhysics(), // pulled even when short, empty or showing an error
           padding: EdgeInsets.fromLTRB(narrow ? 14 : 28, 20, narrow ? 14 : 28, 48),
           children: [
@@ -585,6 +586,7 @@ class SearchField extends StatelessWidget {
         width: width,
         child: TextField(
           onChanged: onChanged,
+          textInputAction: TextInputAction.search,
           decoration: InputDecoration(hintText: hint, prefixIcon: const Icon(Symbols.search_rounded)),
         ),
       );
@@ -781,6 +783,7 @@ class _ReasonDialogState extends State<_ReasonDialog> {
         content: SizedBox(
           width: 460,
           child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (widget.intro != null) ...[Text(widget.intro!), const SizedBox(height: 8)],
               for (final p in [...widget.presets, if (widget.presets.isNotEmpty) ''])
@@ -799,6 +802,7 @@ class _ReasonDialogState extends State<_ReasonDialog> {
                 TextField(
                   controller: _text,
                   autofocus: true,
+                  textInputAction: TextInputAction.newline,
                   maxLength: 150,
                   maxLines: 2,
                   decoration: const InputDecoration(hintText: 'اكتب السبب كما سيقرؤه صاحب الحساب'),

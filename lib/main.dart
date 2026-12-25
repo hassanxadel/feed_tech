@@ -21,6 +21,7 @@ import 'package:feedtech/core/widgets/new_version.dart';
 import 'package:feedtech/core/env/app_env.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
 import 'package:feedtech/features/auth/presentation/auth_screens.dart' show authMessage, signInCancelled;
+import 'package:feedtech/core/widgets/keyboard.dart';
 
 /// Local testing only: `flutter build web --dart-define=EMULATOR=true -o build/web_emu` talks to the
 /// Firebase emulators (`firebase emulators:start`), never to the live project.
@@ -101,7 +102,7 @@ class FeedTechApp extends StatelessWidget {
         // Follows the phone's text size, up to 1.5× (text is already large: 18pt body).
         builder: (context, child) =>
             MediaQuery.withClampedTextScaling(
-                maxScaleFactor: 1.5, child: _OfflineBanner(child: NewVersionBar(child: child!))),
+                maxScaleFactor: 1.5, child: KeyboardFrame(child: _OfflineBanner(child: NewVersionBar(child: child!)))),
         home: const AuthGate(),
       );
 }

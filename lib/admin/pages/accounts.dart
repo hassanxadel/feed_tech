@@ -330,7 +330,13 @@ class _AccountPageState extends State<AccountPage> {
                   child: FutureBuilder(
                     future: _noteLoaded,
                     builder: (context, n) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      TextField(controller: _note, maxLines: 4, maxLength: 1000, enabled: n.connectionState == ConnectionState.done),
+                      TextField(
+                          controller: _note,
+                          scrollPadding: const EdgeInsets.fromLTRB(20, 20, 20, 200), // "حفظ الملاحظة" too
+                          maxLines: 4,
+                          textInputAction: TextInputAction.newline,
+                          maxLength: 1000,
+                          enabled: n.connectionState == ConnectionState.done),
                       Align(
                         alignment: AlignmentDirectional.centerEnd,
                         child: FilledButton.tonal(

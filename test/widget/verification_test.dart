@@ -70,8 +70,8 @@ void main() {
   testWidgets('TC-WIDGET-057 framing: corners crop, the turn buttons turn, and the frame comes back', (tester) async {
     final photo = img.encodeJpg(img.Image(width: 400, height: 300));
     PaperFrame? got;
-    await tester.pumpWidget(inApp(const SizedBox()));
-    Navigator.of(tester.element(find.byType(SizedBox)))
+    await tester.pumpWidget(inApp(const SizedBox(key: Key('page'))));
+    Navigator.of(tester.element(find.byKey(const Key('page'))))
         .push<PaperFrame>(MaterialPageRoute(builder: (_) => PaperFrameScreen(bytes: photo, title: 'البطاقة الضريبية')))
         .then((f) => got = f);
     await tester.pump(); // the page slides in (its spinner never settles, so no pumpAndSettle)

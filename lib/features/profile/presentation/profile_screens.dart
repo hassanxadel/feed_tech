@@ -37,6 +37,7 @@ import 'package:feedtech/features/profile/presentation/activation.dart';
 import 'package:feedtech/features/profile/presentation/verification_screens.dart';
 import 'package:feedtech/features/reports/presentation/report_screens.dart';
 import 'package:feedtech/features/requests/presentation/requests_screens.dart';
+import 'package:feedtech/core/widgets/keyboard.dart';
 
 /// A company page: info, logo, product photos. Your own page (حسابي) also has your lists, settings and sign-out;
 /// another business's page belongs to the market, so it is for activated accounts.
@@ -311,8 +312,9 @@ Future<void> deleteAccountFlow(BuildContext context) async {
   final go = await showSheet<bool>(
     context,
     title: 'تأكيد حذف الحساب',
-    builder: (c) => Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(c).bottom),
+    builder: (c) => SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         // Accounts made before passwords still use their 6-digit PIN here.
         Text('اكتب كلمة السر لتأكيد أنك صاحب الحساب.', style: tt(c).bodyLarge),
@@ -322,14 +324,14 @@ Future<void> deleteAccountFlow(BuildContext context) async {
           controller: TextEditingController(),
           hint: 'كلمة السر',
           onChanged: (t) => password = westernDigits(t),
-        ),
-        const SizedBox(height: 12),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: C.red),
-          onPressed: () => password.isNotEmpty ? Navigator.pop(c, true) : showProblem(c, 'اكتب كلمة السر'),
-          child: const Text('احذف حسابي نهائياً'),
+          onDone: closeKeyboard, // never deletes from the keyboard
         ),
       ]),
+    ),
+    action: (c) => FilledButton(
+      style: FilledButton.styleFrom(backgroundColor: C.red),
+      onPressed: () => password.isNotEmpty ? Navigator.pop(c, true) : showProblem(c, 'اكتب كلمة السر'),
+      child: const Text('احذف حسابي نهائياً'),
     ),
   );
   if (go != true || !context.mounted) return;
@@ -572,6 +574,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
               key: ValueKey('$key$restored'),
               initialValue: v[key] as String,
               maxLines: lines,
+              textInputAction: lines > 1 ? TextInputAction.newline : TextInputAction.next,
+              onEditingComplete: lines > 1 ? null : nextField,
               maxLength: max,
               decoration: InputDecoration(labelText: label, counterText: lines == 1 ? '' : null),
               onChanged: (t) => set(key, t),

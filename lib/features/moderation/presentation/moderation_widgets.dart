@@ -118,37 +118,50 @@ class _ReportFormState extends State<_ReportForm> {
   }
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('يراجع فريق فيد تك كل بلاغ خلال 24 ساعة، ويحذف المحتوى المخالف ويوقف من ينشره. لا يعرف الطرف الآخر من بلّغ.',
-              style: tt(context).bodyMedium?.copyWith(color: C.muted)),
-          const SizedBox(height: 12),
-          for (final r in ReportReason.values)
-            ListTile(
-              key: ValueKey('report-${r.name}'),
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(_reason == r ? Symbols.radio_button_checked_rounded : Symbols.radio_button_unchecked_rounded,
-                  color: _reason == r ? C.green : C.muted),
-              title: Text(r.label),
-              onTap: () => setState(() {
-                _reason = r;
-                _error = null;
-              }),
-            ),
-          const SizedBox(height: 8),
-          TextField(
-            key: const Key('report-note'),
-            controller: _note,
-            maxLines: 3,
-            maxLength: 500,
-            decoration: const InputDecoration(hintText: 'تفاصيل تساعدنا (اختياري)'),
+  Widget build(BuildContext context) =>
+      Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Flexible(
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('يراجع فريق فيد تك كل بلاغ خلال 24 ساعة، ويحذف المحتوى المخالف ويوقف من ينشره. لا يعرف الطرف الآخر من بلّغ.',
+                  style: tt(context).bodyMedium?.copyWith(color: C.muted)),
+              const SizedBox(height: 12),
+              for (final r in ReportReason.values)
+                ListTile(
+                  key: ValueKey('report-${r.name}'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                      _reason == r ? Symbols.radio_button_checked_rounded : Symbols.radio_button_unchecked_rounded,
+                      color: _reason == r ? C.green : C.muted),
+                  title: Text(r.label),
+                  onTap: () => setState(() {
+                    _reason = r;
+                    _error = null;
+                  }),
+                ),
+              const SizedBox(height: 8),
+              TextField(
+                key: const Key('report-note'),
+                controller: _note,
+                textInputAction: TextInputAction.newline,
+                maxLines: 3,
+                maxLength: 500,
+                decoration: const InputDecoration(hintText: 'تفاصيل تساعدنا (اختياري)'),
+              ),
+            ]),
           ),
-          if (_error != null) Text(_error!, key: const Key('report-error'), style: const TextStyle(color: C.red)),
-          const SizedBox(height: 8),
-          ActionButton(key: const Key('report-send'), onPressed: _send, icon: Symbols.send_rounded, label: 'أرسل البلاغ'),
-        ]),
-      );
+        ),
+        // Under the scroll, so it stays above the keyboard.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (_error != null) Text(_error!, key: const Key('report-error'), style: const TextStyle(color: C.red)),
+            ActionButton(key: const Key('report-send'), onPressed: _send, icon: Symbols.send_rounded, label: 'أرسل البلاغ'),
+          ]),
+        ),
+      ]);
 }
 
 /// Shown instead of an ad or request FeedTech hid, or one from a business I blocked.

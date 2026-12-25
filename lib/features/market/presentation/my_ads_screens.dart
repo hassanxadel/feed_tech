@@ -212,6 +212,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
             KeyedSubtree(key: const Key('ad-specs'), child: TextFormField(
               key: ValueKey('specs$restored'),
               initialValue: v['specs'] as String,
+              textInputAction: TextInputAction.newline,
               maxLines: 4,
               maxLength: Limits.specs,
               style: tt(context).titleSmall,
@@ -369,6 +370,7 @@ class _AdFlowState extends State<AdFlow> with DraftForm {
             TextFormField(
               key: ValueKey('notes$restored'),
               initialValue: v['notes'] as String,
+              textInputAction: TextInputAction.newline,
               maxLines: 3,
               maxLength: Limits.notes,
               decoration: const InputDecoration(labelText: 'ملاحظات (اختياري)'),

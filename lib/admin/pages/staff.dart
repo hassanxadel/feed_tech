@@ -10,6 +10,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import 'package:feedtech/admin/data.dart';
 import 'package:feedtech/admin/ui.dart';
 import 'package:feedtech/core/env/feature_flags.dart';
+import 'package:feedtech/core/widgets/keyboard.dart';
 
 class StaffPage extends StatefulWidget {
   const StaffPage({super.key});
@@ -94,16 +95,22 @@ class _StaffPageState extends State<StaffPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('إضافة مدير عام'),
         content: SizedBox(
           width: 440,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: name, decoration: const InputDecoration(labelText: 'الاسم')),
+            TextField(
+                controller: name,
+                textInputAction: TextInputAction.next,
+                onEditingComplete: nextField,
+                decoration: const InputDecoration(labelText: 'الاسم')),
             const SizedBox(height: 12),
             TextField(
               controller: email,
               textDirection: TextDirection.ltr,
               keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.done,
               decoration: const InputDecoration(labelText: 'البريد الإلكتروني'),
             ),
             const SizedBox(height: 10),
