@@ -1,6 +1,7 @@
 // The home banner carousel, managed from the `banners` collection so paid banners can be added later
 // without an app update. A banner is either a photo with a headline and a button (our own), or one
 // finished image (a paid design). Fields: image, title?, sub?, button?, link, order, active, start?, end?.
+// Accounts that are not active also get FeedTech's activation banner first (tool/banner-ads/).
 
 import 'dart:async';
 
@@ -12,6 +13,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:feedtech/app/di.dart';
 import 'package:feedtech/app/main_shell.dart';
 import 'package:feedtech/core/env/app_env.dart';
+import 'package:feedtech/features/profile/domain/account.dart';
+import 'package:feedtech/features/profile/presentation/activation.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/ios.dart';
@@ -23,9 +26,12 @@ import 'package:feedtech/features/requests/presentation/requests_screens.dart';
 
 const _panel = Color(0xFF145C33); // deep green: white text on it is 8:1
 
-/// Where a banner leads: a screen in the app ("app:request", "app:sell", "app:prices", "app:market") or a web page.
+/// Where a banner leads: a screen in the app ("app:request", "app:sell", "app:prices", "app:market"), the activation
+/// popup ("app:activate") or a web page. The market screens show the activation popup while the account is not active.
 void openLink(BuildContext context, String? link) {
   switch (link) {
+    case 'app:activate':
+      showActivation(context);
     case 'app:request':
       open(context, const RequestFlow());
     case 'app:sell':
@@ -33,11 +39,21 @@ void openLink(BuildContext context, String? link) {
     case 'app:prices':
       open(context, const PriceAnalysisScreen());
     case 'app:market':
-      shellTab.value = 1;
+      goToTab(context, 1);
     case final String url when url.startsWith('https://'):
       launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   }
 }
+
+/// FeedTech's own banner for accounts that are not active: first in the carousel, gone the moment the account is
+/// activated. One finished image for every platform, with no price and no payment words; a tap opens the activation
+/// popup. Hosted with the other banners on the website (web/banners/), at 2x and 3x.
+PromoBanner activationBanner(double pixelRatio) => PromoBanner(
+      id: 'activate',
+      image: pixelRatio > 2.5 ? 'banners/activate@3x.webp' : 'banners/activate@2x.webp',
+      link: 'app:activate',
+      alt: 'فعّل حسابك وافتح سوق فيد تك كله: اعرض بضاعتك، اشتري من المصانع مباشرة، أسعار كل مصنع، تفاوض واطلب بسهولة',
+    );
 
 class BannerCarousel extends StatefulWidget {
   const BannerCarousel({super.key});
@@ -70,12 +86,19 @@ class _BannerCarouselState extends State<BannerCarousel> {
   }
 
   @override
-  Widget build(BuildContext context) => Live<List<PromoBanner>>(
+  Widget build(BuildContext context) => ValueListenableBuilder<Access>(
+        valueListenable: Membership.access,
+        builder: (context, _, __) => Live<List<PromoBanner>>(
         deps.banners.watch(),
         loading: const SizedBox(height: 200),
         builder: (context, all) {
           final now = DateTime.now();
-          final banners = [for (final b in all) if (b.showingAt(now)) b];
+          final banners = [
+            if (!Membership.active) activationBanner(MediaQuery.devicePixelRatioOf(context)),
+            for (final b in all)
+              if (b.showingAt(now)) b,
+          ];
+          if (_at >= banners.length) _at = 0;
           _count = banners.length;
           if (banners.isEmpty) return const SizedBox();
           return LayoutBuilder(builder: (context, box) {
@@ -113,6 +136,7 @@ class _BannerCarouselState extends State<BannerCarousel> {
             ]);
           });
         },
+      ),
       );
 }
 
@@ -122,9 +146,11 @@ class _BannerCard extends StatelessWidget {
 
   // Our own banners are stored as paths on the website ("banners/sell.jpg"). The web app resolves them
   // against its own page; phones have no page, so they load them from the site's full address.
-  Widget _photo() => Image.network(
+  // A finished design is shown whole (the panel's green around it on wide screens), never cropped.
+  Widget _photo({bool whole = false}) => Image.network(
         kIsWeb ? b.image : Uri.parse('${AppEnv.webUrl}/').resolve(b.image).toString(),
-        fit: BoxFit.cover,
+        key: ValueKey('banner-${b.id}'),
+        fit: whole ? BoxFit.contain : BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
         semanticLabel: b.alt,
@@ -137,7 +163,7 @@ class _BannerCard extends StatelessWidget {
     final title = b.title ?? '';
     return Semantics(
       button: true,
-      label: title,
+      label: title.isEmpty ? b.alt : title,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(R.card),
         child: Material(
@@ -145,7 +171,7 @@ class _BannerCard extends StatelessWidget {
           child: InkWell(
             onTap: () => openLink(context, b.link),
             child: title.isEmpty
-                ? _photo() // a finished design (e.g. a paid banner)
+                ? _photo(whole: true) // a finished design (ours for activation, or a paid banner)
                 : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     // Right to left: the headline sits on the right, the photo on the left.
                     Expanded(
