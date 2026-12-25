@@ -19,17 +19,19 @@ class FirebasePriceRepository implements PriceRepository {
           },
       });
 
-  /// shortcut: any signed-in app writes these (rules allow one new day at a time); move to a scheduled
-  /// Cloud Function after the Blaze upgrade.
+  /// shortcut: any active account's app writes these (rules: today only, once, in the price range); move to a
+  /// scheduled Cloud Function after the Blaze upgrade.
+  /// One figure a product a day, the first saved: rewriting it as ads change would let anyone watching the
+  /// figure move work out the price of the seller who just joined. The rules refuse a second figure, so a refusal
+  /// here means today's is already saved and is not retried.
   @override
   void saveToday(Map<String, Stats> today) {
     final day = dayKey(DateTime.now());
     for (final e in today.entries) {
-      final sig = '${e.key}$day${e.value.avg}';
-      if (!_saved.add(sig)) continue;
+      if (!_saved.add('${e.key}$day')) continue;
       db.doc('prices/${e.key}').set({
         'days': {day: e.value.avg}
-      }, SetOptions(merge: true)).catchError((Object _) => _saved.remove(sig));
+      }, SetOptions(merge: true)).catchError((Object _) {});
     }
   }
 }

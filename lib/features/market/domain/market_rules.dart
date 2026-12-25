@@ -36,15 +36,17 @@ Map<String, Stats> statsByProduct(Iterable<Ad> ads, DateTime now) {
 /// either seller could work out the other's. Every account reads the saved averages (البورصة), market or not.
 const minSellers = 3;
 
-/// Today's averages to save for البورصة: only products priced by at least [minSellers] different sellers.
+/// Today's averages to save for البورصة: only products priced by at least [minSellers] different sellers, each
+/// seller counted once (the mean of its own ads), so one seller with many ads cannot carry the figure.
 Map<String, Stats> publicAverages(Iterable<Ad> ads, DateTime now) {
-  final sellers = <String, Set<String>>{};
+  final bySeller = <String, Map<String, List<int>>>{};
   for (final a in ads) {
-    if (a.price != null && a.isLiveAt(now)) (sellers[a.materialId] ??= {}).add(a.sellerId);
+    if (a.price != null && a.isLiveAt(now)) ((bySeller[a.materialId] ??= {})[a.sellerId] ??= []).add(a.price!);
   }
   return {
-    for (final e in statsByProduct(ads, now).entries)
-      if (sellers[e.key]!.length >= minSellers) e.key: e.value,
+    for (final e in bySeller.entries)
+      if (e.value.length >= minSellers)
+        e.key: statsOf([for (final p in e.value.values) p.reduce((x, y) => x + y) ~/ p.length])!,
   };
 }
 

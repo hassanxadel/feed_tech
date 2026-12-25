@@ -18,10 +18,13 @@ is not active may not read ads, and the free part must name no factory's price. 
 daily averages (`prices/{id}`): the latest day, its change since the day before and the 30-day chart. An active
 account's app saves today's averages from one listener on the live ads (in ProfileGate, not the filtered, paged
 market list). An average of one or two sellers would still be one seller's price, or let either work out the
-other's, so a day is saved only for a product priced by 3 different sellers (`publicAverages`). Days saved before
-this change stay as they are: the rules never let a past day change. Any active app may still write today's figure
-(only today's, only in the price range): moving it to a scheduled job needs Cloud Functions, so the Blaze plan.
-TC-WIDGET-037, 038, 094, TC-UNIT-112.
+other's, so a day is saved only for a product priced by 3 different sellers, each counted once so one seller's
+many ads cannot carry it (`publicAverages`). Today's figure was also rewritten at every change of the ads: anyone
+watching it move could work out the price of the seller who just joined. Now it is saved once a day, the first
+figure, and the rules refuse a second. Days saved before this change stay as they are: the rules never let a past
+day change. Any active app still writes today's figure (only today's, once, in the price range), and phones on an
+older build still write it the old way until updated: moving it to a scheduled job needs Cloud Functions, so the
+Blaze plan. TC-WIDGET-037, 038, 094, TC-UNIT-112, TC-RULES-ACT-06.
 
 **2. The market and طلباتي tabs were built for every account.** Why: the tabs stay alive in an `IndexedStack`, so the
 market listened to the ads as soon as حسابي or home showed, even for an account that would be refused. Change: until

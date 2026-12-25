@@ -1080,14 +1080,14 @@ No preparation is needed for the unit tests.
 - **Expected result:** No hit. The scan itself finds each word in a sample, and skips comments
 - **Test:** `test/unit/no_payment_words_test.dart`, "TC-UNIT-111 the app names no price, plan or way to pay for FeedTech"; "TC-UNIT-111 the scan itself finds a price, InstaPay and "اشترك""
 
-### TC-UNIT-112: a daily average is saved only when 3 different sellers price the product
+### TC-UNIT-112: a daily average is saved only when 3 different sellers price the product, each counted once
 
 - **Type / feature:** Unit / Account activation
 - **Preconditions:** None
 - **Steps:** Work out the averages to save from live ads: one seller with three ads, two sellers, three sellers (and a fourth whose price is hidden)
-- **Test data:** yellow_corn 24,000, 25,000 and 26,000 from seller a; soy_46 30,000 (a) and 31,000 (b); soy_44 28,000 from a, b and c, hidden from d
-- **Expected result:** Only soy_44 is saved, at 28,000 from 3 prices: البورصة, open to every account, never shows one seller's price, and no seller can work out another's
-- **Test:** `test/unit/prices_test.dart`, "TC-UNIT-112 a daily average is saved only when 3 different sellers price the product"
+- **Test data:** yellow_corn 24,000, 25,000 and 26,000 from seller a; soy_46 30,000 (a) and 31,000 (b); soy_44 ten ads at 40,000 from a, 28,000 from b and from c, hidden from d
+- **Expected result:** Only soy_44 is saved, at 32,000 from 3 sellers (per ad it would be 38,000, seller a's figure): البورصة, open to every account, never shows one seller's price, and no seller can work out another's
+- **Test:** `test/unit/prices_test.dart`, "TC-UNIT-112 a daily average is saved only when 3 different sellers price the product, each counted once"
 
 ## Widget tests
 
@@ -2195,6 +2195,7 @@ counted in the summary above. The attacks and what each proves are in [SECURITY.
 | TC-RULES-ACT-03 the moment the end passes, the market closes, with the status still "active" | `tool/rules.test.mjs` | `expiresAt` is checked against the request time |
 | TC-RULES-ACT-04 "اطلب التفعيل على واتساب" stamps only activationRequestedAt, on its own record, never its status | `tool/rules.test.mjs` | the only field a user writes on accounts/{uid}; the old "دفعت" field is refused |
 | TC-RULES-ACT-05 staff still read everything | `tool/rules.test.mjs` | the dashboard is unchanged |
+| TC-RULES-ACT-06 one figure a day: once today's average is saved, another is refused | `tool/rules.test.mjs` | a moving figure would give away the price of the seller who just joined |
 | a member reports once per thing under its own name; only the reporter and staff read it | `tool/rules.test.mjs` | App Store 1.2: reports |
 | staff hide a reported ad and close the report only with a log entry against its owner | `tool/rules.test.mjs` | 1.2: staff action |
 | a business blocks another: private to it, and the blocked one sends it no offers or price questions | `tool/rules.test.mjs` | 1.2: blocking |

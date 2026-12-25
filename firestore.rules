@@ -404,7 +404,7 @@ service cloud.firestore {
     // shortcut: a signed-in user could write a wrong average; move to a Cloud Function on the Blaze plan.
     match /prices/{materialId} {
       allow read: if freeReader();
-      // Only today's figure (Egypt is UTC+2, or +3 in summer), in the price range; past days never change.
+      // Only today's figure (Egypt is UTC+2, or +3 in summer), in the price range, saved once; past days never change.
       function two(n) { return (n < 10 ? '0' : '') + string(n); }
       function day(t) { return string(t.year()) + '-' + two(t.month()) + '-' + two(t.day()); }
       function dayOk(d, k) { return !(k in d) || price(d, k); }
@@ -417,7 +417,8 @@ service cloud.firestore {
         && todayOnly(request.resource.data.days.keys().toSet(), request.resource.data.days);
       allow update: if active() && changesOnly(['days']) && request.resource.data.days is map
         && request.resource.data.days.keys().hasAll(resource.data.days.keys())
-        && todayOnly(request.resource.data.days.diff(resource.data.days).affectedKeys(), request.resource.data.days);
+        && todayOnly(request.resource.data.days.diff(resource.data.days).affectedKeys(), request.resource.data.days)
+        && request.resource.data.days.diff(resource.data.days).changedKeys().size() == 0;
     }
 
     // Home banners (ours now, paid ones later): managed by the owner (Firebase console).

@@ -702,6 +702,10 @@ describe('daily averages: today only, in the price range', () => {
     await assertSucceeds(setDoc(doc(user, P), { days: { [today]: 24100 } }, { merge: true }));
     await assertSucceeds(setDoc(doc(user, `prices/${id('new')}`), { days: { [today]: 24100 } }, { merge: true }));
   });
+  test("TC-RULES-ACT-06 one figure a day: once today's average is saved, another is refused", async () => {
+    await assertFails(setDoc(doc(user, P), { days: { [today]: 24200 } }, { merge: true }));
+    await assertFails(updateDoc(doc(user, P), { [`days.${today}`]: 24000 }));
+  });
 });
 
 test('only a phone login counts as a phone number', async () => {
