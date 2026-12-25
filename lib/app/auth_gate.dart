@@ -137,7 +137,7 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
     final was = Membership.active;
     Membership.access.value = access;
     if (access == Access.home) {
-      _prices ??= deps.ads.watchLive().listen((ads) => deps.prices.saveToday(statsByProduct(ads, DateTime.now())),
+      _prices ??= deps.ads.watchLive().listen((ads) => deps.prices.saveToday(publicAverages(ads, DateTime.now())),
           onError: (Object _) => _prices = null);
       // Badges are extra: without them the market still works, and the next answer tries again.
       _verified ??= deps.profiles.verifiedIds().then((ids) {

@@ -17,7 +17,11 @@ from the live ads, with the lowest and highest ad (one seller's price each) and 
 is not active may not read ads, and the free part must name no factory's price. Change: البورصة reads only the saved
 daily averages (`prices/{id}`): the latest day, its change since the day before and the 30-day chart. An active
 account's app saves today's averages from one listener on the live ads (in ProfileGate, not the filtered, paged
-market list). TC-WIDGET-037, 038, 094.
+market list). An average of one or two sellers would still be one seller's price, or let either work out the
+other's, so a day is saved only for a product priced by 3 different sellers (`publicAverages`). Days saved before
+this change stay as they are: the rules never let a past day change. Any active app may still write today's figure
+(only today's, only in the price range): moving it to a scheduled job needs Cloud Functions, so the Blaze plan.
+TC-WIDGET-037, 038, 094, TC-UNIT-112.
 
 **2. The market and طلباتي tabs were built for every account.** Why: the tabs stay alive in an `IndexedStack`, so the
 market listened to the ads as soon as حسابي or home showed, even for an account that would be refused. Change: until

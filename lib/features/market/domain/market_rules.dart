@@ -32,6 +32,22 @@ Map<String, Stats> statsByProduct(Iterable<Ad> ads, DateTime now) {
   return {for (final e in prices.entries) e.key: statsOf(e.value)!};
 }
 
+/// Different sellers a saved daily average must cover: with one it would be that seller's price, and with two
+/// either seller could work out the other's. Every account reads the saved averages (البورصة), market or not.
+const minSellers = 3;
+
+/// Today's averages to save for البورصة: only products priced by at least [minSellers] different sellers.
+Map<String, Stats> publicAverages(Iterable<Ad> ads, DateTime now) {
+  final sellers = <String, Set<String>>{};
+  for (final a in ads) {
+    if (a.price != null && a.isLiveAt(now)) (sellers[a.materialId] ??= {}).add(a.sellerId);
+  }
+  return {
+    for (final e in statsByProduct(ads, now).entries)
+      if (sellers[e.key]!.length >= minSellers) e.key: e.value,
+  };
+}
+
 /// What a buyer is looking for (the request form). A null [origin] or [packaging] means any.
 class Want {
   const Want({

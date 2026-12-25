@@ -23,6 +23,18 @@ void main() {
     expect([soy.avg, soy.count], [30000, 1]);
   });
 
+  test('TC-UNIT-112 a daily average is saved only when 3 different sellers price the product', () {
+    final s = publicAverages([
+      for (final p in [24000, 25000, 26000]) testAd(sellerId: 'a', price: p), // one seller, three ads
+      testAd(materialId: 'soy_46', sellerId: 'a', price: 30000),
+      testAd(materialId: 'soy_46', sellerId: 'b', price: 31000),
+      for (final x in ['a', 'b', 'c']) testAd(materialId: 'soy_44', sellerId: x, price: 28000),
+      testAd(materialId: 'soy_44', sellerId: 'd', price: null), // a hidden price is not a seller of the average
+    ], now);
+    expect(s.keys, ['soy_44']);
+    expect([s['soy_44']!.avg, s['soy_44']!.count], [28000, 3]);
+  });
+
   test('TC-UNIT-035 a product whose ads all hide the price has no figures', () {
     expect(statsByProduct([testAd(price: null)], now), isEmpty);
   });

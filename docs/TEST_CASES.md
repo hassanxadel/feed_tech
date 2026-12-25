@@ -24,7 +24,7 @@ The latest full run and its results: [TEST_REPORT.md](TEST_REPORT.md).
 | Notifications | 5 |  | 1 | 6 |
 | Photos | 3 |  |  | 3 |
 | Admin dashboard | 14 |  |  | 14 |
-| Account activation | 6 | 12 |  | 18 |
+| Account activation | 7 | 12 |  | 19 |
 | Accounts: sign up, sign in, sign out | 1 | 25 | 4 | 30 |
 | Request form |  | 7 | 1 | 8 |
 | Ad form |  | 6 | 1 | 7 |
@@ -37,7 +37,7 @@ The latest full run and its results: [TEST_REPORT.md](TEST_REPORT.md).
 | Reporting and blocking (App Store 1.2) |  | 5 |  | 5 |
 | Pull-to-refresh |  | 6 |  | 6 |
 | New version on the web |  | 1 |  | 1 |
-| **All** | **111** | **99** | **13** | **223** |
+| **All** | **112** | **99** | **13** | **224** |
 
 - **Unit** tests check one rule or calculation, without a screen.
 - **Widget** tests use one real screen with stand-ins for the server and the phone.
@@ -1079,6 +1079,15 @@ No preparation is needed for the unit tests.
 - **Test data:** 1800, 1,800, ١٨٠٠, ج.م, إنستاباي, InstaPay, ipn.eg, اشتراك, اشترك, ادفع, دفعت; in the activation screens and the banner also تجديد, الدفع, دفع, جنيه, شهر
 - **Expected result:** No hit. The scan itself finds each word in a sample, and skips comments
 - **Test:** `test/unit/no_payment_words_test.dart`, "TC-UNIT-111 the app names no price, plan or way to pay for FeedTech"; "TC-UNIT-111 the scan itself finds a price, InstaPay and "اشترك""
+
+### TC-UNIT-112: a daily average is saved only when 3 different sellers price the product
+
+- **Type / feature:** Unit / Account activation
+- **Preconditions:** None
+- **Steps:** Work out the averages to save from live ads: one seller with three ads, two sellers, three sellers (and a fourth whose price is hidden)
+- **Test data:** yellow_corn 24,000, 25,000 and 26,000 from seller a; soy_46 30,000 (a) and 31,000 (b); soy_44 28,000 from a, b and c, hidden from d
+- **Expected result:** Only soy_44 is saved, at 28,000 from 3 prices: البورصة, open to every account, never shows one seller's price, and no seller can work out another's
+- **Test:** `test/unit/prices_test.dart`, "TC-UNIT-112 a daily average is saved only when 3 different sellers price the product"
 
 ## Widget tests
 
