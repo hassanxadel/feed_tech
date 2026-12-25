@@ -19,7 +19,9 @@ abstract final class FeatureFlags {
   static bool staffFunctions = false;
 
   /// Who writes the notifications: the app (free plan) or the Cloud Functions (Blaze). Not set here: it is read
-  /// live from the Firestore document config/app, `notifications: 'app'` or `'functions'`, so it changes for
-  /// every installed app at once and nothing is sent twice. Without the document it stays off.
+  /// live from the Firestore document config/app, `notifications`, so it changes for every installed app at once and
+  /// nothing is sent twice. `functions`: they write and push. Anything else: the app writes, and the Apps Script pushes
+  /// (`appsScript`, or its older name `app`) or nobody does (`off`). Without the document it stays off
+  /// (docs/NOTIFICATIONS.md).
   static bool appNotifies = false;
 }

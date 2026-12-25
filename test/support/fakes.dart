@@ -27,6 +27,7 @@ import 'package:feedtech/features/market/domain/ad_search.dart';
 import 'package:feedtech/features/market/domain/market_rules.dart';
 import 'package:feedtech/features/home/domain/promo_banner.dart';
 import 'package:feedtech/features/notifications/domain/app_notification.dart';
+import 'package:feedtech/features/notifications/domain/reminders.dart';
 import 'package:feedtech/features/prices/domain/prices.dart';
 import 'package:feedtech/features/profile/domain/account.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
@@ -312,15 +313,21 @@ class FakeSearches implements SearchRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// This device's push notifications since useFakes().
+late FakePush push;
+
 class FakePush implements PushService {
+  /// What this device says, and what it says after the user answers the phone's question.
+  var now = PushStatus.on, answer = PushStatus.on;
+  bool broken = false; // allowed, but Firebase gave no token
   @override
-  Future<bool> allowed() async => true;
+  Future<PushStatus> status() async => now;
+  @override
+  Future<PushStatus> enable() async => broken ? throw StateError('no token') : now = answer;
   @override
   Future<void> forget() async {}
   @override
   Future<void> start({required void Function(String kind, String target, String id) onOpen}) async {}
-  @override
-  Future<void> show(AppNotification n) async {}
   @override
   void stop() {}
   @override
@@ -433,7 +440,13 @@ class FakeNotifications implements NotificationRepository {
   @override
   Stream<List<AppNotification>> watchMine() => again(() => mine, () => listens++);
   @override
-  Stream<Set<String>> watchMuted() => Stream.value(const {});
+  Stream<Set<String>> watchMuted() => Stream.value(const {'prices'});
+  final muted = <(String, bool)>[];
+  @override
+  Future<void> setMuted(String topic, bool off) async => muted.add((topic, off));
+  final reminders = <Reminder>[];
+  @override
+  Future<void> remind(Reminder r) async => reminders.add(r);
   @override
   Stream<bool> watchAppNotifies() => Stream.value(false);
   @override
@@ -526,7 +539,7 @@ final savedFiles = <(String, Uint8List)>[];
     requests: f.requests,
     deals: f.deals,
     notifications: notifications = FakeNotifications(),
-    push: FakePush(),
+    push: push = FakePush(),
     prices: FakePrices(),
     banners: _NoBanners(),
     payments: f.payments,

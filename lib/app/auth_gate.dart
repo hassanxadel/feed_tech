@@ -10,6 +10,7 @@ import 'package:feedtech/app/activity.dart';
 import 'package:feedtech/app/di.dart';
 import 'package:feedtech/app/main_shell.dart';
 import 'package:feedtech/app/self_reminders.dart';
+import 'package:feedtech/core/data/browser_push.dart';
 import 'package:feedtech/core/env/feature_flags.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/ios.dart';
@@ -190,19 +191,14 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
 
   void _remind() => _active && FeatureFlags.appNotifies ? _reminders.start() : _reminders.stop();
 
-  /// In front, the newest notification slides down from the top. Behind other apps, the phone's own list shows
-  /// each one (on Blaze the Cloud Functions push them there).
-  Future<void> _arrived(List<AppNotification> fresh) async {
+  /// In front, the newest notification slides down from the top at once; a web page adds the sound itself. Behind
+  /// other apps or closed, the phone's own list shows each one, pushed by the server (docs/NOTIFICATIONS.md).
+  void _arrived(List<AppNotification> fresh) {
     final state = WidgetsBinding.instance.lifecycleState;
-    if (state == null || state == AppLifecycleState.resumed || state == AppLifecycleState.inactive) {
-      final n = fresh.first;
-      return showTopBanner(n.title.isEmpty ? 'فيد تك' : n.title, n.text, onTap: () => _open(n.kind, n.target, n.id));
-    }
-    if (!FeatureFlags.appNotifies) return;
-    final muted = await deps.notifications.watchMuted().first.catchError((Object _) => <String>{});
-    for (final n in fresh.take(5)) {
-      if (!muted.contains(topicOf(n.type))) await deps.push.show(n);
-    }
+    if (state != null && state != AppLifecycleState.resumed && state != AppLifecycleState.inactive) return;
+    final n = fresh.first;
+    beep();
+    showTopBanner(n.title.isEmpty ? 'فيد تك' : n.title, n.text, onTap: () => _open(n.kind, n.target, n.id));
   }
 
   /// A tapped banner or phone notification.
@@ -213,8 +209,9 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
     open(c, screenFor(kind, target) ?? const NotificationsScreen());
   }
 
-  /// Once per sign-in, after the profile is loaded: phone notifications on this device, activated or not, so the
-  /// "account activated" notice can reach the phone.
+  /// Once per sign-in, after the profile and the account are loaded (a tap that started the app opens its screen, which
+  /// needs to know whether the account is active): phone notifications on this device, activated or not, so the "account
+  /// activated" notice can reach the phone.
   void _startPush() {
     if (_pushStarted) return;
     _pushStarted = true;
@@ -238,7 +235,6 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
               final me = s.data;
               if (me == null) return deps.profiles.deleting ? const Scaffold(body: LoadingView()) : const SignUpScreen();
               Me.profile = me;
-              _startPush();
               return StreamBuilder<Account?>(
                 stream: _account,
                 builder: (context, a) {
@@ -248,6 +244,7 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
                     return const Scaffold(body: LoadingView());
                   }
                   final access = accessFor(a.data, DateTime.now());
+                  _startPush();
                   _active = access == Access.home && !me.suspended;
                   _remind();
                   if (_active && !_reported) {

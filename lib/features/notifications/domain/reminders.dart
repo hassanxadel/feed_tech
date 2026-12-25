@@ -65,6 +65,10 @@ Reminder monthlyReport(DateTime now) {
       'ملف إكسل بمشترياتك ومبيعاتك والمدفوع في ${monthText(last.start)}. اضغط لتحميله.');
 }
 
+/// "جرّب التنبيه": at most one a minute (its key is the minute, and the same reminder is never written twice).
+Reminder testNotification(DateTime now) => Reminder('test', 'test', 'test', 'تنبيه تجريبي',
+    'التنبيهات تعمل على هذا الجهاز.', key: '${now.millisecondsSinceEpoch ~/ 60000}');
+
 /// This business's live ads in their last hours: once per 24 hours of life (renewing moves the end).
 List<Reminder> expiryReminders(Iterable<Ad> mine, DateTime now) => [
       for (final a in mine)

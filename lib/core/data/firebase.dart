@@ -38,5 +38,5 @@ Stream<T?> liveOne<T>(DocumentReference<Json> ref, T Function(Doc) map) =>
 Stream<bool> watchAppNotifies() => db
     .doc('config/app')
     .snapshots()
-    .map((d) => d.data()?['notifications'] == 'app')
+    .map((d) => d.exists && d.data()?['notifications'] != 'functions')
     .transform(StreamTransformer.fromHandlers(handleError: (_, __, sink) => sink.add(false)));

@@ -25,6 +25,7 @@ import 'package:feedtech/core/utils/validators.dart';
 import 'package:feedtech/core/widgets/step_flow.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/features/auth/data/manual_otp_service.dart';
+import 'package:feedtech/features/notifications/domain/app_notification.dart' show PushStatus;
 import 'package:feedtech/features/profile/data/firebase_profile_repository.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
 import 'package:feedtech/firebase_options.dart';
@@ -312,7 +313,7 @@ Future<void> signIn(WidgetTester tester, TestUser user) async {
 
 /// True when the next publish will ask "هل نرسل لك التنبيهات؟" (phones where notifications are not allowed yet).
 /// Checked before the tap, with the same rule the app uses, so the test knows whether to answer it.
-Future<bool> pushWillAsk() async => await Drafts.load('push-asked') == null && !await deps.push.allowed();
+Future<bool> pushWillAsk() async => await Drafts.load('push-asked') == null && await deps.push.status() == PushStatus.off;
 
 /// Answers the notifications question with "ليس الآن" when [asked].
 Future<void> answerPush(WidgetTester tester, bool asked) async {

@@ -1,5 +1,5 @@
-// In-app notifications. On the free plan the phone that changes the data writes them in the same batch
-// (data/notify.dart); on Blaze the Cloud Functions create them (functions/notify.js).
+// Notifications. On the free plan the phone that changes the data writes them in the same batch (data/notify.dart); on
+// Blaze the Cloud Functions create them (functions/notify.js). A server then pushes each one (docs/NOTIFICATIONS.md).
 
 import 'package:feedtech/features/notifications/domain/reminders.dart';
 
@@ -20,7 +20,7 @@ class AppNotification {
 }
 
 /// Kinds of phone notifications a business can switch off (Profile → التنبيهات). In-app notifications
-/// are always kept. The Cloud Functions use the same keys (topicOf in functions/index.js).
+/// are always kept. Which type belongs to which key: topicOf in functions/push-payload.js.
 const pushTopics = <String, (String, String)>{
   'requests': ('طلبات شراء جديدة', 'عندما يطلب مشترٍ منتجاً تبيعه'),
   'offers': ('العروض والتفاوض', 'عرض جديد، رد بسعر جديد، قبول أو رفض'),
@@ -30,17 +30,6 @@ const pushTopics = <String, (String, String)>{
   'searches': ('البحث المحفوظ', 'إعلان جديد يناسب بحثاً حفظته'),
   'account': ('الحساب', 'توثيق الحساب وما يخص حسابك'),
 };
-
-/// The [pushTopics] key of a notification type.
-String topicOf(String type) => switch (type) {
-      'request' => 'requests',
-      'offer' || 'counter' || 'accept' || 'decline' || 'cancel' => 'offers',
-      'price-request' || 'price-reply' => 'prices',
-      _ when type.startsWith('order') => 'orders',
-      'expiry' => 'ads',
-      'search' => 'searches',
-      _ => 'account',
-    };
 
 abstract class NotificationRepository {
   /// Newest first.
@@ -59,19 +48,31 @@ abstract class NotificationRepository {
   Future<void> remind(Reminder r);
 }
 
-/// Phone notifications on this device: pushed by the Cloud Functions (Firebase Cloud Messaging), or shown by
-/// the app itself while it still runs.
+/// Whether this phone or browser shows notifications while the app is closed.
+enum PushStatus {
+  on,
+
+  /// Not asked yet.
+  off,
+
+  /// Refused: only the phone's or the browser's settings can change it now.
+  blocked,
+
+  /// Safari on an iPhone: only for a site added to the home screen.
+  addToHome,
+  unsupported,
+}
+
+/// Push notifications on this device (Firebase Cloud Messaging).
 abstract class PushService {
-  Future<bool> allowed();
+  Future<PushStatus> status();
 
-  /// Asks the phone for permission. Returns null on success, or what the user should do.
-  Future<String?> enable();
+  /// Asks the phone for permission and saves this device. Throws when it was allowed but could not be saved.
+  Future<PushStatus> enable();
 
-  /// After sign-in: keeps this phone's token current; [onOpen] runs when a notification is tapped.
+  /// After sign-in: keeps this device's token current; [onOpen] runs when a notification is tapped, also the one that
+  /// opened the app.
   Future<void> start({required void Function(String kind, String target, String id) onOpen});
-
-  /// Shows [n] in the phone's notification list.
-  Future<void> show(AppNotification n);
   void stop();
 
   /// Before sign-out: this phone stops receiving the signed-out account's notifications.

@@ -50,6 +50,10 @@ if __name__ == "__main__":
         icon(s, False).save(WEB / "icons" / f"Icon-{s}.png")
         icon(s, True).save(WEB / "icons" / f"Icon-maskable-{s}.png")
     icon(64, False).save(WEB / "favicon.png")
+    # The small icon of browser notifications on Android, which uses only its shape: white on nothing.
+    badge = Image.new("RGBA", (96, 96), (0, 0, 0, 0))
+    grain(ImageDraw.Draw(badge), 48, 48, 84)
+    badge.save(WEB / "icons" / "badge-96.png")
     # Phones: a full-bleed 1024 tile (iOS rounds it itself and refuses transparency), the Android
     # adaptive-icon foreground (grain inside the 66% safe zone), and the splash mark.
     ASSETS.mkdir(parents=True, exist_ok=True)

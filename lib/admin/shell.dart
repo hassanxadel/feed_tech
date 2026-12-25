@@ -25,6 +25,7 @@ import 'package:feedtech/admin/pages/users.dart';
 import 'package:feedtech/admin/pages/verification.dart';
 import 'package:feedtech/admin/sign_in.dart';
 import 'package:feedtech/admin/ui.dart';
+import 'package:feedtech/core/data/browser_push.dart';
 import 'package:feedtech/core/env/app_env.dart';
 import 'package:feedtech/core/env/feature_flags.dart';
 import 'package:feedtech/core/widgets/app_logo.dart';

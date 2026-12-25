@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:web/web.dart' as web;
 
 import 'package:feedtech/admin/data.dart';
+import 'package:feedtech/core/data/browser_push.dart';
 
 /// The dashboard installed on a phone (Chrome → "Add to Home screen"), not a browser tab.
 bool get installedApp => web.window.matchMedia('(display-mode: standalone)').matches;
@@ -24,23 +25,8 @@ String? takeStartRequest() {
   return m.group(1);
 }
 
-/// Requests a tapped notification asks the open dashboard to show (the service worker posts {kind: otp, id}).
-Stream<String> requestsFromNotifications() {
-  final out = StreamController<String>.broadcast();
-  try {
-    final sw = web.window.navigator.serviceWorker;
-    sw.addEventListener(
-        'message',
-        ((web.MessageEvent e) {
-          final d = e.data.dartify();
-          if (d is Map && d['kind'] == 'otp' && d['id'] is String) out.add(d['id'] as String);
-        }).toJS);
-    sw.startMessages();
-  } catch (e) {
-    debugPrint('notification messages: $e'); // no service workers here (an old browser, or http)
-  }
-  return out.stream;
-}
+/// Requests a tapped notification asks the open dashboard to show.
+Stream<String> requestsFromNotifications() => tappedInWorker().where((d) => d['kind'] == 'otp').map((d) => d['id']!);
 
 /// Whether this page goes out of view within [wait]: the only sign a browser gives that a link to another app
 /// (WhatsApp) really opened. A blocked or failed open leaves the page in view.
@@ -61,28 +47,6 @@ Future<bool> _visibility({required bool hidden, required Duration wait}) {
     timer.cancel();
     web.document.removeEventListener('visibilitychange', listener);
   });
-}
-
-web.AudioContext? _audio;
-
-/// Two short rising tones. Browsers play sound only after the first click on the page.
-void beep() {
-  try {
-    final ctx = _audio ??= web.AudioContext();
-    ctx.resume();
-    final t = ctx.currentTime;
-    final o = ctx.createOscillator(), g = ctx.createGain();
-    o.connect(g);
-    g.connect(ctx.destination);
-    o.frequency.setValueAtTime(880, t);
-    o.frequency.setValueAtTime(1320, t + 0.18);
-    g.gain.setValueAtTime(0.3, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
-    o.start(t);
-    o.stop(t + 0.7);
-  } catch (e) {
-    debugPrint('beep: $e');
-  }
 }
 
 /// A system notification for request [id], when the dashboard is open but not in view; the same tag as the push,

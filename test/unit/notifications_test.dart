@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:feedtech/features/market/domain/ad_search.dart';
@@ -35,11 +37,48 @@ void main() {
     expect(notificationText('renewed', until: until).$2, contains('2027'));
   });
 
-  test('TC-UNIT-063 each type belongs to a switch the user can turn off', () {
-    for (final t in ['request', 'cancel', 'price-reply', 'order-new', 'expiry', 'search', 'verified', 'revoked']) {
-      expect(pushTopics, contains(topicOf(t)), reason: t);
+  test('TC-UNIT-063 the phone shows the same titles as the app', () {
+    // One place for the words on the lock screen, used by both senders (docs/NOTIFICATIONS.md).
+    final payload = File('functions/push-payload.js').readAsStringSync();
+    for (final t in [
+      'offer', 'counter', 'accept', 'decline', 'cancel', 'price-request', 'price-reply', 'order-new', 'order-confirmed', //
+      'order-delivered', 'order-cancelled', 'activated', 'renewed', 'renew-soon', 'renew-today', 'verified', 'revoked', 'papers',
+    ]) {
+      expect(payload, contains("  '$t': ['${notificationText(t).$1}', "), reason: t);
     }
-    expect([topicOf('accept'), topicOf('order-cancelled'), topicOf('papers')], ['offers', 'orders', 'account']);
+    expect(payload, contains("? '${notificationText('offer', toBuyer: true).$1}'"));
+    for (final topic in pushTopics.keys) {
+      expect(payload, contains("return '$topic'"), reason: 'the switch "$topic" has types');
+    }
+  });
+
+  test('TC-UNIT-116 the iPhone, Android and web apps are built with push notifications', () {
+    String read(String path) => File(path).readAsStringSync();
+    // The iPhone: nothing changes in the code after the Apple Developer account; only the TestFlight build keeps the
+    // entitlement (a free Apple ID cannot sign it).
+    expect(read('ios/Runner/Info.plist'), matches(RegExp(r'UIBackgroundModes</key>\s*<array>\s*<string>remote-notification')));
+    expect(read('ios/Runner/Info.plist'), isNot(contains('FirebaseAppDelegateProxyEnabled')), reason: 'on by default');
+    expect(read('ios/Runner/Runner.entitlements'), contains('<key>aps-environment</key>'));
+    expect(RegExp('CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;').allMatches(read('ios/Runner.xcodeproj/project.pbxproj')),
+        hasLength(greaterThanOrEqualTo(3)), reason: 'Debug, Profile and Release');
+    final [testFlight, sideloadly] = read('codemagic.yaml').split('  ios-unsigned:');
+    expect(testFlight, isNot(contains('cat > ios/Runner/Runner.entitlements')));
+    expect(sideloadly, contains('cat > ios/Runner/Runner.entitlements'));
+    // Android: the channel the messages name is made by the app, and is the default.
+    final manifest = read('android/app/src/main/AndroidManifest.xml');
+    for (final meta in ['channel_id" android:value="feedtech"', 'icon" android:resource="@drawable/ic_notification"',
+      'color" android:resource="@color/ic_launcher_background"']) {
+      expect(manifest.replaceAll(RegExp(r'\s+'), ' '), contains('com.google.firebase.messaging.default_notification_$meta'));
+    }
+    expect(read('android/app/src/main/kotlin/com/feedtech/app/MainActivity.kt'), contains('NotificationChannel("feedtech"'));
+    expect(read('functions/push-payload.js'), contains("channelId: 'feedtech'"));
+    // The web: a new worker replaces the installed one at once, and handles the tap before Firebase's own.
+    final worker = read('web/firebase-messaging-sw.js');
+    expect(worker, allOf(contains('skipWaiting()'), contains('clients.claim()')));
+    expect(worker.indexOf("addEventListener('notificationclick'"), lessThan(worker.indexOf('importScripts(')));
+    for (final icon in ['Icon-192.png', 'badge-96.png']) {
+      expect(File('web/icons/$icon').existsSync(), isTrue, reason: icon);
+    }
   });
 
   test('TC-UNIT-064 requests: only open ones, from others, for what I sell', () {
