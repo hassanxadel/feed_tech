@@ -73,7 +73,8 @@ It is the project "FeedTech OTP" of [MANUAL_OTP.md](MANUAL_OTP.md), with the sam
    minute.
 
 The first run starts from now: nothing old is sent. After a stop longer than an hour, only the last hour is sent; the
-rest stays in the app's list. The place it reached is the script property `PUSH_FROM`, which it makes itself.
+rest stays in the app's list. It keeps its place and the day's count in two script properties it makes itself, `PUSH_FROM`
+and `PUSH_SENT`.
 
 ### Limits and capacity (free plans)
 
@@ -85,7 +86,8 @@ rest stays in the app's list. The place it reached is the script property `PUSH_
 | Firestore writes | 20,000 | 1 per notification |
 | FCM | no daily limit | |
 
-So about **15,000 pushes a day**, and Firestore's own limits come first. A notification waits up to a minute, plus a few
+The script stops at **12,000 pushes a day** (`PUSH_PER_DAY`), so the sign-up codes always have their web calls;
+Firestore's own limits usually come first. A notification waits up to a minute, plus a few
 seconds. A burst sends one person at most 5 per 100 new notifications; the rest are in the list. An account that
 floods the list on purpose: suspend it in the dashboard, and the rules refuse its writes at once. Past these numbers, or
 when a minute is too long, it is time for Blaze: the function sends within seconds.
@@ -141,7 +143,7 @@ Nothing else, and no code changes.
 ## Tests
 
 - Payload: `functions/test/push.test.js` (TC-PUSH-01 to 05). The script as pasted, on the Firestore emulator:
-  `tool/push-sender.test.mjs` (TC-PUSH-06 to 12).
+  `tool/push-sender.test.mjs` (TC-PUSH-06 to 13).
 - Rules: TC-RULES-PUSH-01 to 03. The app: TC-UNIT-063, 116 and TC-WIDGET-114 to 117.
 - By hand on 26 Dec 2026, with real FCM messages and local test data: on an Android 13 emulator with the app closed, a
   new order was on the phone within 5 seconds, the script run by hand, and the tap opened it; in Chrome with the tab closed, the

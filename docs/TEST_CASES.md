@@ -2384,6 +2384,7 @@ counted in the summary above. The attacks and what each proves are in [SECURITY.
 | TC-PUSH-10 config/app says who sends | `tool/push-sender.test.mjs` | one switch, one sender |
 | TC-PUSH-11 the first run starts from now; after a long stop only the last hour is sent | `tool/push-sender.test.mjs` | no flood of old news |
 | TC-PUSH-12 a busy minute: every page is read, and one person gets at most 5 of a page | `tool/push-sender.test.mjs` | nothing is skipped when it is busy |
+| TC-PUSH-13 a daily budget: past it nothing is pushed, so the sign-up codes keep their web calls | `tool/push-sender.test.mjs` | nobody can use up the calls the codes need |
 | a member reports once per thing under its own name; only the reporter and staff read it | `tool/rules.test.mjs` | App Store 1.2: reports |
 | staff hide a reported ad and close the report only with a log entry against its owner | `tool/rules.test.mjs` | 1.2: staff action |
 | a business blocks another: private to it, and the blocked one sends it no offers or price questions | `tool/rules.test.mjs` | 1.2: blocking |

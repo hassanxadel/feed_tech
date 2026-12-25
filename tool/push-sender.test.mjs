@@ -140,3 +140,17 @@ test('TC-PUSH-12 a busy minute: every page is read, and one person gets at most 
   assert.equal(run().length, 10, '5 for each of two devices');
   assert.deepEqual(run(), []);
 });
+
+test('TC-PUSH-13 a daily budget: past it nothing is pushed, so the sign-up codes keep their web calls', async () => {
+  const day = (ms = 0) => new Date(Date.now() - ms).toISOString().slice(0, 10);
+  props.set('PUSH_SENT', `${day()} 11997`);
+  await note('n1');
+  assert.equal(run().length, 2);
+  assert.equal(props.get('PUSH_SENT'), `${day()} 11999`);
+  await note('n2'); // two devices, one send left
+  assert.deepEqual(run(), []);
+  props.set('PUSH_SENT', `${day(24 * 3600e3)} 12000`); // yesterday's
+  await note('n3');
+  assert.deepEqual(run(), ['aliPhone n3', 'aliWeb n3']);
+  assert.equal(props.get('PUSH_SENT'), `${day()} 2`);
+});

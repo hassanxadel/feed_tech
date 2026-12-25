@@ -11,14 +11,21 @@ var PUSH_PAGE = 100; // notifications read at once
 var PUSH_OVERLAP_MS = 2 * 60000; // looks back this far, for one saved a moment after a newer one
 var PUSH_STALE_MS = 3600000; // after an hour without a run, older ones stay in the app's list only
 var PUSH_PER_PERSON = 5; // of one page: a burst does not ring twenty times
+var PUSH_PER_DAY = 12000; // of Google's 20,000 web calls: the sign-up codes always have theirs
 var PUSH_MAX_RUN_MS = 4 * 60000; // Google stops a run at 6 minutes
 
-/** One run: where the last one ended is kept in the script property PUSH_FROM. */
+/** One run. Script properties: PUSH_FROM is where the last one ended, PUSH_SENT the day (UTC) and its sends so far. */
 function runPushes_(cfg) {
   var props = PropertiesService.getScriptProperties();
   var saved = props.getProperty('PUSH_FROM');
-  var next = sendPushes_(cfg, saved || new Date().toISOString()); // the first run: only what comes from now on
-  if (next !== saved) props.setProperty('PUSH_FROM', next);
+  var day = new Date().toISOString().slice(0, 10), sent = (props.getProperty('PUSH_SENT') || '').split(' ');
+  var left = cfg.left = PUSH_PER_DAY - (sent[0] === day ? Number(sent[1]) : 0);
+  try {
+    var next = sendPushes_(cfg, saved || new Date().toISOString()); // the first run: only what comes from now on
+    if (next !== saved) props.setProperty('PUSH_FROM', next);
+  } finally {
+    if (cfg.left !== left) props.setProperty('PUSH_SENT', day + ' ' + (PUSH_PER_DAY - cfg.left));
+  }
 }
 
 /** Sends what was saved since [from] (an ISO time) and has not been sent. Returns where the next run starts. */
@@ -88,7 +95,13 @@ function sendPage_(cfg, docs, root, page) {
   var mine = ready.filter(function (x, i) {
     if ((claims.status[i] || {}).code) return false; // changed meanwhile (read, deleted): the next run looks again
     sentTo[x.n.to] = (sentTo[x.n.to] || 0) + 1;
-    return sentTo[x.n.to] <= PUSH_PER_PERSON;
+    if (sentTo[x.n.to] > PUSH_PER_PERSON) return false;
+    if (x.tokens.length > cfg.left) {
+      console.error('push ' + x.id + ': the ' + PUSH_PER_DAY + ' of today are used, it stays in the app only');
+      return false;
+    }
+    cfg.left -= x.tokens.length;
+    return true;
   });
 
   var sends = [];
