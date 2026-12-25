@@ -370,8 +370,8 @@ service cloud.firestore {
 
     // ── The marketplace (the app) ───────────────────────────────────────────────────────────────
 
-    // config/app: {notifications: 'app' | 'functions'} says who writes notifications: the phones ('app', Spark plan)
-    // or the Cloud Functions (Blaze). Changed in the Firebase console or by tool/seed.mjs only.
+    // config/app: {notifications: 'appsScript' | 'functions' | 'off'} says who writes and pushes notifications
+    // (docs/NOTIFICATIONS.md). Changed in the Firebase console or by tool/seed.mjs only.
     // config/subscription: the one plan (name, price in EGP, months, features, InstaPay link and handle, the
     // WhatsApp header image, support contacts). The backend and the dashboard use all of it for the WhatsApp messages;
     // the app reads only the support contacts. The owner edits it in the dashboard.
@@ -577,8 +577,11 @@ service cloud.firestore {
     }
 
     // Staff look phone numbers up (users and subscribers pages): collectionGroup('private').orderBy('phone').
+    // Not the push tokens beside them. shortcut: a staff list query still could (rules cannot tell the documents of such
+    // a query apart); a token is no use without the service account's key. Move the tokens if staff grow beyond a few.
     match /{path=**}/private/{docId} {
-      allow read: if isAdmin();
+      allow get: if isAdmin() && docId == 'contact';
+      allow list: if isAdmin();
     }
 
     // Compressed product photos and profile photos (free-plan substitute for Storage). The whole free database is
@@ -900,8 +903,8 @@ service cloud.firestore {
       }
       function reminderToSelf(n) {
         return n.to == me() && onlyKeys(n, ['title', 'text']) && str(n, 'title', 1, 120) && str(n, 'text', 1, 500)
-          && n.type in ['request', 'search', 'expiry', 'report']
-          && n.kind == {'request': 'request', 'search': 'ad', 'expiry': 'myAds', 'report': 'report'}[n.type]
+          && n.type in ['request', 'search', 'expiry', 'report', 'test']
+          && n.kind == {'request': 'request', 'search': 'ad', 'expiry': 'myAds', 'report': 'report', 'test': 'test'}[n.type]
           && str(n, 'target', 1, 60) && id.matches(me() + '_' + n.type + '_[A-Za-z0-9_-]{1,80}');
       }
       function allowed(n) {
@@ -909,7 +912,7 @@ service cloud.firestore {
           : n.type in ['order-new', 'order-confirmed', 'order-delivered', 'order-cancelled'] ? orderMove(n)
           : n.type == 'price-request' ? priceAsked(n)
           : n.type == 'price-reply' ? priceAnswered(n)
-          : n.type in ['request', 'search', 'expiry', 'report'] ? reminderToSelf(n)
+          : n.type in ['request', 'search', 'expiry', 'report', 'test'] ? reminderToSelf(n)
           : n.type in ['activated', 'renewed'] ? activationNotice(n)
           : staffDecision(n);
       }
@@ -923,7 +926,10 @@ service cloud.firestore {
           && a.accountStatus == 'active' && log.by == me() && log.target == n.to && log.at == request.time
           && log.action in (n.type == 'activated' ? ['activate', 'reactivate'] : ['extend']);
       }
-      allow create: if (active() || isAdmin()) && request.resource.data.from == me() && request.resource.data.read == false
+      // "جرّب التنبيه" works before the account is activated too: the first notice it waits for is the activation.
+      // pushedAt (sent to the reader's phones) is in no list above: only the server writes it (docs/NOTIFICATIONS.md).
+      allow create: if (active() || isAdmin() || (signedIn() && proved() && request.resource.data.type == 'test'))
+        && request.resource.data.from == me() && request.resource.data.read == false
         && request.resource.data.at == request.time && allowed(request.resource.data);
       // A missing one reads as missing, so a reminder can check whether it was already written.
       allow read: if signedIn() && (resource == null || resource.data.to == me());

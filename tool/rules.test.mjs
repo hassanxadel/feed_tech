@@ -861,6 +861,49 @@ describe('notifications written by phones (Spark plan)', () => {
     await assertFails(updateDoc(doc(user, `notifications/${N}`), { text: 'changed' }));
     await assertSucceeds(updateDoc(doc(user, `notifications/${N}`), { read: true }));
   });
+  test('TC-RULES-PUSH-01 "جرّب التنبيه": to myself only, before activation too, with a proved phone', async () => {
+    const P = id('pushpending'), O = id('pushowner');
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), `accounts/${P}`),
+      { accountStatus: 'pending', createdAt: Timestamp.now(), statusUpdatedAt: Timestamp.now() }));
+    const waiting = as(P, { phoneVerified: true }).firestore(), noPhone = as(O).firestore();
+    const trial = (uid, over = {}) => ({ ...note(uid, uid, 'test', 'test', 'test', { title: 'تنبيه تجريبي', text: 'نص' }), ...over });
+    await assertSucceeds(put(user, `${U1}_test_1`, trial(U1)));
+    await assertSucceeds(put(waiting, `${P}_test_1`, trial(P)));
+    await assertFails(put(waiting, `${P}_test_1`, trial(P))); // the same minute again
+    await assertFails(put(noPhone, `${O}_test_1`, trial(O)));
+    await assertFails(put(waiting, `${P}_test_2`, trial(P, { to: U1 })));
+    await assertFails(put(waiting, `${U1}_test_2`, trial(P, { to: U1 })));
+    await assertFails(put(waiting, `${P}_test_3`, trial(P, { kind: 'order' })));
+    // Only the test: a waiting account still writes no other kind.
+    await assertFails(put(waiting, `${P}_request_1`, { ...trial(P), type: 'request', kind: 'request' }));
+  });
+  test('TC-RULES-PUSH-02 only the server says a notification was pushed', async () => {
+    const trial = { ...note(U1, U1, 'test', 'test', 'test', { title: 'تنبيه', text: 'نص' }) };
+    await assertFails(put(user, `${U1}_test_p1`, { ...trial, pushedAt: serverTimestamp() })); // it would never be sent
+    await assertFails(put(user, `${U1}_test_p1`, { ...trial, pushedAt: null }));
+    await assertSucceeds(put(user, `${U1}_test_p1`, trial));
+    await assertFails(updateDoc(doc(user, `notifications/${U1}_test_p1`), { pushedAt: serverTimestamp() }));
+    await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), `notifications/${U1}_test_p1`), { pushedAt: Timestamp.now() }));
+    await assertFails(updateDoc(doc(user, `notifications/${U1}_test_p1`), { pushedAt: deleteField() })); // it would be sent again
+    await assertSucceeds(updateDoc(doc(user, `notifications/${U1}_test_p1`), { read: true }));
+  });
+  test("TC-RULES-PUSH-03 push tokens: a business writes and reads its own; nobody else, staff neither, reads or writes them", async () => {
+    const path = `users/${U1}/private/push`, token = { tokens: ['t1'], platform: 'android', at: serverTimestamp() };
+    await assertSucceeds(setDoc(doc(user, path), token, { merge: true }));
+    await assertSucceeds(getDoc(doc(user, path)));
+    await assertSucceeds(setDoc(doc(user, path), { tokens: [] }, { merge: true })); // sign-out
+    await assertFails(setDoc(doc(user, path), { tokens: ['x'.repeat(20001)] }, { merge: true }));
+    await assertFails(setDoc(doc(user, path), { pushedAt: serverTimestamp() }, { merge: true }));
+    for (const db of [phoneSeller, stranger, owner, manager]) {
+      await assertFails(getDoc(doc(db, path)));
+      await assertFails(setDoc(doc(db, path), token, { merge: true })); // it would send this business's news to them
+      await assertFails(deleteDoc(doc(db, path)));
+    }
+    await assertFails(getDocs(collectionGroup(stranger, 'private')));
+    // The dashboard's phone numbers still open.
+    await assertSucceeds(getDoc(doc(manager, `users/${U2}/private/contact`)));
+    await assertSucceeds(getDocs(query(collectionGroup(manager, 'private'), orderBy('phone'))));
+  });
 });
 
 describe('photos cannot fill the free 1 GiB', () => {
