@@ -35,12 +35,13 @@ const _hairline = BorderSide(color: C.line, width: 0.6);
 /// navigation bar on scroll; pushed screens get a "رجوع" back button and swipe-back.
 /// [refreshable] adds pull-to-refresh: every Live() on the page listens again (Firestore reads it from the server),
 /// and [onRefresh] reloads what is not a Live(): a list controller, a report read once. Then "تم التحديث", or what
-/// went wrong.
+/// went wrong. [slivers] instead of [children]: a page with its own pinned header under the bar (home).
 class IosPage extends StatefulWidget {
   const IosPage({
     super.key,
     required this.title,
     this.children = const [],
+    this.slivers,
     this.trailing,
     this.leading,
     this.refreshable = false,
@@ -52,6 +53,7 @@ class IosPage extends StatefulWidget {
   });
   final String title;
   final List<Widget> children;
+  final List<Widget>? slivers;
   final Widget? trailing, leading, bottomBar, titleWidget;
   final bool refreshable, large;
   final EdgeInsets padding;
@@ -120,10 +122,8 @@ class _IosPageState extends State<IosPage> {
   @override
   Widget build(BuildContext context) {
     final canPop = ModalRoute.of(context)?.canPop ?? false;
-    final body = SliverPadding(
-      padding: widget.padding,
-      sliver: SliverList.list(children: widget.children),
-    );
+    final body = widget.slivers ??
+        [SliverPadding(padding: widget.padding, sliver: SliverList.list(children: widget.children))];
     if (!widget.large) {
       return Scaffold(
         appBar: CupertinoNavigationBar(
@@ -133,14 +133,14 @@ class _IosPageState extends State<IosPage> {
           previousPageTitle: canPop ? 'رجوع' : null,
           automaticallyImplyLeading: canPop,
           backgroundColor: const Color(0xF2FFFFFF),
-          border: const Border(bottom: _hairline),
+          border: widget.slivers == null ? const Border(bottom: _hairline) : null, // else the pinned header has it
         ),
         body: _scope(CustomScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           physics: pagePhysics,
           slivers: [
             if (_iosControl) CupertinoSliverRefreshControl(onRefresh: _refresh, builder: _spinner),
-            body,
+            ...body,
             _bottomSpace(context),
           ],
         )),
@@ -165,7 +165,7 @@ class _IosPageState extends State<IosPage> {
             stretch: !_iosControl, // a stretching title would take the pull, and the spinner never showed
           ),
           if (_iosControl) CupertinoSliverRefreshControl(onRefresh: _refresh, builder: _spinner),
-          body,
+          ...body,
           _bottomSpace(context),
         ],
       )),
@@ -362,7 +362,7 @@ class IosTile extends StatelessWidget {
   }
 }
 
-/// A small gold count badge ("3").
+/// A small red count badge ("3").
 class CountBadge extends StatelessWidget {
   const CountBadge(this.n, {super.key});
   final int n;
@@ -370,8 +370,8 @@ class CountBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         constraints: const BoxConstraints(minWidth: 26),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: const BoxDecoration(color: C.gold, borderRadius: BorderRadius.all(Radius.circular(13))),
-        child: Text('$n', textAlign: TextAlign.center, style: _tt(context).labelSmall?.copyWith(color: C.ink)),
+        decoration: const BoxDecoration(color: C.alert, borderRadius: BorderRadius.all(Radius.circular(13))),
+        child: Text('$n', textAlign: TextAlign.center, style: _tt(context).labelSmall?.copyWith(color: Colors.white)),
       );
 }
 

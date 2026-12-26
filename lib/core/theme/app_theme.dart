@@ -19,6 +19,8 @@ class C {
   static const pressed = Color(0xFFE6E8EC); // a row while it is being pressed
   static const red = Color(0xFFB91C1C); // errors, destructive actions and falling prices only
   static const redBg = Color(0xFFFEE2E2);
+  static const alert = Color(0xFFD32F2F); // something new waits: every badge and count, unread notifications (5:1)
+  static const alertBg = Color(0xFFFFF5F5);
 }
 
 /// One radius family, like iOS: small controls 10, rows and fields 12, buttons 14, cards and groups 16.
@@ -186,8 +188,8 @@ ThemeData buildTheme() {
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(R.card), side: const BorderSide(color: C.line, width: 1)),
     ),
-    // Gold, not red: red is kept for errors and falling prices (DESIGN.md).
-    badgeTheme: BadgeThemeData(backgroundColor: C.gold, textColor: C.ink, textStyle: _cairo(12, FontWeight.w800)),
+    badgeTheme:
+        BadgeThemeData(backgroundColor: C.alert, textColor: Colors.white, textStyle: _cairo(12, FontWeight.w800)),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: Colors.white,
       dragHandleColor: Color(0xFFC7CBD1),

@@ -411,8 +411,9 @@ class _Badge extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minWidth: 26),
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-          decoration: BoxDecoration(color: C.gold, borderRadius: BorderRadius.circular(20)),
-          child: Text(n > 99 ? '99+' : '$n', textAlign: TextAlign.center, style: tt(context).labelSmall),
+          decoration: BoxDecoration(color: C.alert, borderRadius: BorderRadius.circular(20)),
+          child: Text(n > 99 ? '99+' : '$n',
+              textAlign: TextAlign.center, style: tt(context).labelSmall?.copyWith(color: Colors.white)),
         ),
       );
 }
