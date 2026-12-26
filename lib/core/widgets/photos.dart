@@ -14,6 +14,7 @@ import 'package:feedtech/core/widgets/ios.dart';
 import 'package:feedtech/core/data/photo_store.dart';
 import 'package:feedtech/core/constants/app_constants.dart';
 import 'package:feedtech/core/theme/app_theme.dart';
+import 'package:feedtech/core/utils/arabic.dart';
 
 /// Lets the user take or choose a photo, resized and compressed to [maxBytes]. Returns its bytes.
 Future<Uint8List?> pickPhoto(BuildContext context, {double maxSide = 1000, int maxBytes = maxPhotoBytes}) async {
@@ -71,6 +72,10 @@ Future<Uint8List> cropSquare(Uint8List bytes, {int size = 256}) async {
   return (await out.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
 }
 
+/// How the app asks for the business's photo, the same everywhere.
+const photoLabel = 'أضف صورة أو لوجو شركتك';
+const photoHint = 'استخدم لوجو شركتك أو صورة تعبر عن نشاطك';
+
 /// A logo or personal photo: picked, cropped to the middle square and made small. Returns its bytes.
 Future<Uint8List?> pickAvatar(BuildContext context) async {
   final b = await pickPhoto(context, maxSide: 800, maxBytes: 500 * 1024); // cropSquare makes it small
@@ -95,11 +100,17 @@ Future<String?> addPhoto(BuildContext context) async {
 /// A photo from the `photos` collection, or a clear placeholder when there is none.
 class PhotoBox extends StatelessWidget {
   const PhotoBox(this.id,
-      {super.key, this.size = 84, this.icon = Symbols.image_rounded, this.label = 'لا توجد صورة', this.circle = false});
+      {super.key,
+      this.size = 84,
+      this.icon = Symbols.image_rounded,
+      this.label = 'لا توجد صورة',
+      this.circle = false,
+      this.letters = ''});
   final String? id;
   final double size;
   final IconData icon;
   final String label;
+  final String letters; // in a circle instead of the icon
   final bool circle;
 
   Widget _frame(Widget child) => ClipRRect(
@@ -109,12 +120,21 @@ class PhotoBox extends StatelessWidget {
 
   Widget _placeholder(BuildContext context) => _frame(ColoredBox(
         color: circle ? C.greenBg : C.group,
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        child: letters.isNotEmpty ? _letters(context) : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           Icon(icon, size: size * (circle ? 0.5 : 0.36), color: circle ? C.green : C.edge),
           if (size >= 80 && !circle && label.isNotEmpty)
             Text(label, style: tt(context).labelSmall?.copyWith(color: C.muted), textAlign: TextAlign.center),
         ]),
       ));
+
+  Widget _letters(BuildContext context) => Center(
+        child: ExcludeSemantics(
+          child: Text(letters,
+              textScaler: TextScaler.noScaling, // it fills its circle already
+              style: tt(context).titleMedium?.copyWith(
+                  color: C.green, fontSize: size * 0.36, fontWeight: FontWeight.w800, height: 1.2)),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -128,13 +148,15 @@ class PhotoBox extends StatelessWidget {
   }
 }
 
-/// A business's round photo or logo; the placeholder shows what kind of business it is.
+/// A business's round photo or logo; the placeholder shows its initials when [name] is given, else what kind of
+/// business it is.
 class Avatar extends StatelessWidget {
-  const Avatar(this.photoId, {super.key, this.size = 48, this.kind});
+  const Avatar(this.photoId, {super.key, this.size = 48, this.kind, this.name = ''});
   final String? photoId;
   final double size;
   final String? kind;
+  final String name;
   @override
   Widget build(BuildContext context) =>
-      PhotoBox(photoId, size: size, circle: true, icon: kinds[kind]?.icon ?? Symbols.storefront_rounded);
+      PhotoBox(photoId, size: size, circle: true, icon: kinds[kind]?.icon ?? Symbols.storefront_rounded, letters: initials(name));
 }

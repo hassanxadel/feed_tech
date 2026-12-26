@@ -46,3 +46,27 @@ bool matchesSearch(String text, List<String> tokens) {
   final h = normalizeArabic(text);
   return tokens.every(h.contains);
 }
+
+final _spaces = RegExp(r'\s+');
+
+/// Words that are not a name by themselves: titles, and the first half of compound names.
+const _notAlone = {
+  'الحاج', 'حاج', 'الشيخ', 'شيخ', 'الأستاذ', 'أستاذ', 'المهندس', 'مهندس', 'الدكتور', 'دكتور', //
+  'م', 'م.', 'م/', 'د', 'د.', 'د/', 'أ', 'أ.', 'أ/', 'عبد', 'أبو', 'ابو', 'أم', 'ام',
+};
+
+/// What to call someone: "محمود", but "الحاج محمود" and "عبد الرحمن" stay whole.
+String firstName(String full) {
+  final w = full.trim().split(_spaces);
+  var n = 1;
+  while (n < w.length && _notAlone.contains(w[n - 1])) {
+    n++;
+  }
+  return w.take(n).join(' ');
+}
+
+/// The first letters of the first two words ("النور للأعلاف" → "ن ل"), apart so Arabic does not join them.
+String initials(String name) => [
+      for (final w in name.trim().split(_spaces).take(2))
+        if (w.isNotEmpty) String.fromCharCode((w.length > 3 && w.startsWith('ال') ? w.substring(2) : w).runes.first),
+    ].join(' ').toUpperCase();

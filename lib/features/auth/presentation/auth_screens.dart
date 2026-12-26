@@ -1153,13 +1153,12 @@ class _SignUpScreenState extends State<SignUpScreen> with DraftForm {
             ),
           ]),
         5 => Column(children: [
-            const Ask('صورة الحساب (اختياري)',
-                hint: 'شعار المصنع أو الشركة، أو صورتك الشخصية. تظهر في حسابك وعلى إعلاناتك.'),
+            const Ask('$photoLabel (اختياري)', hint: '$photoHint. تظهر في حسابك وعلى إعلاناتك.'),
             const SizedBox(height: 8),
             Center(
               child: Semantics(
                 button: true,
-                label: _photo == null ? 'أضف صورة' : 'غيّر الصورة',
+                label: _photo == null ? photoLabel : 'غيّر الصورة',
                 child: InkWell(
                   customBorder: const CircleBorder(),
                   onTap: () async {
