@@ -96,6 +96,10 @@ when a minute is too long, it is time for Blaze: the function sends within secon
 about to end). Each business's own app writes them, so they appear when it next opens. Offers, answers, orders, price
 requests and account notices reach a closed app. On Blaze the functions write the reminders too.
 
+**Never pushed, on any plan:** "كمّل بياناتك" (type `profile`), which lists what the profile still misses. The business's own
+app keeps one, `notifications/{uid}_profile`, changes it with the profile and removes it when nothing is missing. A script
+pasted before 26 Dec 2026's home redesign does not know this type: paste the new `push-payload.js` (step 3 above).
+
 ## Android
 
 - Needs nothing more for Google Play. On Android 13 and later "فعّل التنبيهات" shows the system's question.
@@ -144,7 +148,7 @@ Nothing else, and no code changes.
 
 - Payload: `functions/test/push.test.js` (TC-PUSH-01 to 05). The script as pasted, on the Firestore emulator:
   `tool/push-sender.test.mjs` (TC-PUSH-06 to 13).
-- Rules: TC-RULES-PUSH-01 to 03. The app: TC-UNIT-063, 116 and TC-WIDGET-114 to 117.
+- Rules: TC-RULES-PUSH-01 to 04. The app: TC-UNIT-063, 116, 119 and TC-WIDGET-114 to 117, 123, 126.
 - By hand on 26 Dec 2026, with real FCM messages and local test data: on an Android 13 emulator with the app closed, a
   new order was on the phone within 5 seconds, the script run by hand, and the tap opened it; in Chrome with the tab closed, the
   service worker received it and asked Chrome to show it with the right text. Nothing appeared on the screen, because

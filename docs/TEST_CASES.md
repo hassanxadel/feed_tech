@@ -12,8 +12,9 @@ The latest full run and its results: [TEST_REPORT.md](TEST_REPORT.md).
 |---|---:|---:|---:|---:|
 | Input checks | 7 |  |  | 7 |
 | Phone and WhatsApp links | 9 |  |  | 9 |
-| Arabic text | 4 |  |  | 4 |
-| Profile and papers | 7 | 10 | 2 | 19 |
+| Arabic text | 5 |  |  | 5 |
+| Profile and papers | 8 | 10 | 2 | 20 |
+| Home |  | 8 |  | 8 |
 | Ad expiry and renewal | 2 |  | 1 | 3 |
 | Market prices | 6 |  |  | 6 |
 | Smart matching | 8 |  |  | 8 |
@@ -21,7 +22,7 @@ The latest full run and its results: [TEST_REPORT.md](TEST_REPORT.md).
 | Negotiation and orders | 9 |  | 1 | 10 |
 | Publishing ads and requests | 5 |  |  | 5 |
 | Hidden prices | 1 |  | 1 | 2 |
-| Notifications | 6 | 4 | 1 | 11 |
+| Notifications | 7 | 6 | 1 | 14 |
 | Photos | 3 |  |  | 3 |
 | Admin dashboard | 14 |  |  | 14 |
 | Account activation | 7 | 12 |  | 19 |
@@ -35,10 +36,10 @@ The latest full run and its results: [TEST_REPORT.md](TEST_REPORT.md).
 | Contact buttons |  | 7 |  | 7 |
 | Reports, payments and Excel | 15 | 6 |  | 21 |
 | Reporting and blocking (App Store 1.2) |  | 5 |  | 5 |
-| Pull-to-refresh |  | 6 |  | 6 |
+| Pull-to-refresh |  | 7 |  | 7 |
 | New version on the web |  | 1 |  | 1 |
 | The keyboard | 3 | 10 |  | 13 |
-| **All** | **117** | **113** | **13** | **243** |
+| **All** | **120** | **124** | **13** | **257** |
 
 - **Unit** tests check one rule or calculation, without a screen.
 - **Widget** tests use one real screen with stand-ins for the server and the phone.
@@ -1135,6 +1136,33 @@ No preparation is needed for the unit tests.
 - **Expected result:** The login name's phone, unless there is a real number; nothing for a Gmail address, which proves a phone first
 - **Test:** `test/unit/phone_test.dart`, "TC-UNIT-117 a saved sign-in keeps its phone: the login name counts when Android gives an empty number"
 
+### TC-UNIT-118: what a profile still misses
+
+- **Type / feature:** Unit / Profile and papers
+- **Preconditions:** None
+- **Steps:** Work out what is missing from a new profile, a full one, and one whose papers were sent
+- **Test data:** Only the sign-up answers; everything filled in; papers under review, approved and refused; a description of spaces
+- **Expected result:** The photo first, then products, years, description, papers and product photos; a full profile is 100%; papers under review count as sent, refused ones are asked for again
+- **Test:** `test/unit/completeness_test.dart`, "TC-UNIT-118 a new business misses what sign-up does not ask for, the photo first; a full one misses nothing"; "TC-UNIT-118 papers under review count as sent; refused ones are asked for again"
+
+### TC-UNIT-119: the "كمّل بياناتك" notification says what is missing and opens the first
+
+- **Type / feature:** Unit / Notifications
+- **Preconditions:** Run from the project folder
+- **Steps:** Make the notification for missing items, for none and for all; read firestore.rules
+- **Test data:** Years and description; nothing; every item
+- **Expected result:** It names each item and opens the first; none when nothing is missing; it fits the limit in the rules, and the rules list every item
+- **Test:** `test/unit/completeness_test.dart`, "TC-UNIT-119 the notification says what is missing and opens the first; the rules know every item"
+
+### TC-UNIT-120: the first name and the initials
+
+- **Type / feature:** Unit / Arabic text
+- **Preconditions:** None
+- **Steps:** Take the first name and the initials
+- **Test data:** محمود عبد الله, عبد الله محمود, الحاج أحمد علي; مصنع النور للأعلاف, Delta Feed; empty names
+- **Expected result:** محمود, عبد الله, الحاج أحمد; م ن, D F; nothing for an empty name
+- **Test:** `test/unit/completeness_test.dart`, "TC-UNIT-120 the greeting uses the first name, with its title; the avatar uses the initials"
+
 ## Widget tests
 
 Before each widget test the saved drafts are empty and the server is a stand-in that records what it is asked to save.
@@ -2184,6 +2212,105 @@ The app no longer shows a price, a plan or a way to pay on any platform: see TC-
 - **Expected result:** Each switch is saved; the list offers "فعّل التنبيهات" only while they are off
 - **Test:** `test/widget/push_test.dart`, "TC-WIDGET-117 a switch for each kind; the list offers to turn notifications on only while they are off"
 
+### TC-WIDGET-118: the bar with the logo, the name and the bell never moves
+
+- **Type / feature:** Widget / Home
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Open home; scroll down; tap the bell
+- **Test data:** An iPhone 15 with its notch
+- **Expected result:** The bar is under the notch, the name on the right and the bell on the left on one level; both stay in place while scrolling, and the bell opens the notifications
+- **Test:** `test/widget/home_test.dart`, "TC-WIDGET-118 the logo, the name and the bell stay in the bar while the page scrolls"
+
+### TC-WIDGET-119: "اطلب بضاعتك" and "اعرض بضاعتك" shrink into pinned pills and grow back
+
+- **Type / feature:** Widget / Home
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Tap a card; scroll part of the way, then down; tap a pill; scroll to the top
+- **Test data:** An active account
+- **Expected result:** Two equal cards with their descriptions at the top; in between part of the way; 48 px pills under the bar when scrolled; both open the same screens as before; the full cards again at the top
+- **Test:** `test/widget/home_test.dart`, "TC-WIDGET-119 the two actions shrink into pinned pills, grow back at the top, and open in both states"
+
+### TC-WIDGET-120: the two actions of an account that is not active
+
+- **Type / feature:** Widget / Home
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Tap each action
+- **Test data:** A pending account
+- **Expected result:** The activation popup, as before
+- **Test:** `test/widget/home_test.dart`, "TC-WIDGET-120 an account that is not active gets the activation popup from both, as before"
+
+### TC-WIDGET-121: the price grid
+
+- **Type / feature:** Widget / Home
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Open home with five products, then with four, then on a tablet; tap a box and "عرض كل الأسعار"
+- **Test data:** Five products with 28 days of averages
+- **Expected result:** Two equal boxes a row, the sixth "عرض كل الأسعار"; each has the icon, name, price, day, sparkline and the change in green or red; a box opens its product, the last one opens all. Four products: the last box takes the whole row. A tablet: three a row
+- **Test:** `test/widget/home_test.dart`, "TC-WIDGET-121 the price grid two equal boxes a row with everything the row showed; the sixth opens all prices"; "TC-WIDGET-121 the price grid four products: the last box takes the whole row; three columns on a tablet"
+
+### TC-WIDGET-122: "كمّل بياناتك" on home
+
+- **Type / feature:** Widget / Home
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Open home; tap "كمّل دلوقتي"; tap ✕; open the app again
+- **Test data:** A new business; one that misses only the photo; a complete one
+- **Expected result:** The first two missing things and the percentage; the button opens the first; ✕ hides the card and the phone remembers it; no card for a complete profile
+- **Test:** `test/widget/home_test.dart`, "TC-WIDGET-122 "كمّل بياناتك" on home names the first two missing things and opens the first; ✕ hides it for a day, not for good"; "TC-WIDGET-122 "كمّل بياناتك" on home only the photo is missing: only the photo is asked for"; "TC-WIDGET-122 "كمّل بياناتك" on home nothing is missing: no card"
+
+### TC-WIDGET-123: counts and unread notifications are red
+
+- **Type / feature:** Widget / Notifications
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Look at the bell and the home tab; open the notifications
+- **Test data:** Three unread notifications and a read one
+- **Expected result:** `C.alert` with a white number on both; a red side and a red dot on the unread ones only, said to screen readers as "غير مقروء"
+- **Test:** `test/widget/home_test.dart`, "TC-WIDGET-123 counts are red with a white number; an unread notification has a red side and dot"
+
+### TC-WIDGET-124: the photo is the company's photo or logo
+
+- **Type / feature:** Widget / Home
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Tap the avatar beside the greeting
+- **Test data:** A business without a photo
+- **Expected result:** Its initials in the avatar; the edit screen asks "أضف صورة أو لوجو شركتك" with "استخدم لوجو شركتك أو صورة تعبر عن نشاطك"; "مصنعك" is nowhere
+- **Test:** `test/widget/home_test.dart`, "TC-WIDGET-124 the photo is asked for as the company's photo or logo; the avatar opens it"
+
+### TC-WIDGET-125: "عن فيد تك"
+
+- **Type / feature:** Widget / Home
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Open it from the services strip, then from حسابي
+- **Test data:** None
+- **Expected result:** Who it is for, how it works, verification, the price index, WhatsApp support, privacy and terms; حسابي also has the completeness card, without the ✕
+- **Test:** `test/widget/home_test.dart`, "TC-WIDGET-125 "عن فيد تك" opens from home and from حسابي, with support and the legal pages"
+
+### TC-WIDGET-126: one "كمّل بياناتك" notification for each business
+
+- **Type / feature:** Widget / Notifications
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Send the profile again and again as it fills up
+- **Test data:** New, the same again, with a photo, complete
+- **Expected result:** Written once, changed when the missing things change, removed when nothing is missing
+- **Test:** `test/widget/home_test.dart`, "TC-WIDGET-126 one "كمّل بياناتك" notification: written once, changed with what is missing, then removed"
+
+### TC-WIDGET-127: home fits every screen
+
+- **Type / feature:** Widget / Home
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Scroll home from top to bottom
+- **Test data:** iPhone SE, iPhone 15, Android 360, 320 px, iPad; the phone's largest text on the two smallest
+- **Expected result:** Nothing runs out of its place, the end can be reached, and the main targets are at least 44 px tall
+- **Test:** `test/widget/home_test.dart`, "TC-WIDGET-127 home fits, down to the bottom iPhone SE"; "TC-WIDGET-127 home fits, down to the bottom iPhone 15"; "TC-WIDGET-127 home fits, down to the bottom Android"; "TC-WIDGET-127 home fits, down to the bottom the narrowest phone"; "TC-WIDGET-127 home fits, down to the bottom iPad"; "TC-WIDGET-127 home fits, down to the bottom iPhone SE with large text"; "TC-WIDGET-127 home fits, down to the bottom the narrowest phone with large text"
+
+### TC-WIDGET-128: pull-to-refresh on home
+
+- **Type / feature:** Widget / Pull-to-refresh
+- **Preconditions:** The screen runs with stand-ins for the server and the phone; nothing is saved from earlier
+- **Steps:** Pull home down
+- **Test data:** None
+- **Expected result:** "تم التحديث", and the prices are still there
+- **Test:** `test/widget/home_test.dart`, "TC-WIDGET-128 pulling home down still refreshes it"
+
 ## Integration tests
 
 Before each integration test nobody is signed in and the app has no drafts; the photo picker returns a generated picture.
@@ -2372,6 +2499,7 @@ counted in the summary above. The attacks and what each proves are in [SECURITY.
 | TC-RULES-PUSH-01 "جرّب التنبيه": to myself only, before activation too, with a proved phone | `tool/rules.test.mjs` | nobody rings another business's phone with a test |
 | TC-RULES-PUSH-02 only the server says a notification was pushed | `tool/rules.test.mjs` | a client cannot stop a push or have it sent again |
 | TC-RULES-PUSH-03 push tokens: a business writes and reads its own; nobody else, staff neither, reads or writes them | `tool/rules.test.mjs` | tokens stay private; the dashboard still reads phone numbers |
+| TC-RULES-PUSH-04 "كمّل بياناتك": one, my own, about my own profile, and only its words change | `tool/rules.test.mjs` | the reminder cannot be used to write anything else, or to anyone else |
 | TC-PUSH-01 the iPhone, Android and web fields of a message | `functions/test/push.test.js` | what the App Store, Google Play and web builds need from the sender |
 | TC-PUSH-02 Arabic title and body: what happened, with whom, about which product | `functions/test/push.test.js` | the words, and the same text from both senders |
 | TC-PUSH-03 nothing private on the lock screen: no price, quantity, reason or phone number | `functions/test/push.test.js` | the lock screen stays private |

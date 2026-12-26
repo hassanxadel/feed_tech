@@ -2,6 +2,31 @@
 
 Each entry: the issue, why it mattered, and what changed. Newest work first.
 
+## The new home page, red counts and "كمّل بياناتك" (26 Dec 2026)
+
+Home from the top: a bar that never moves (logo, name, bell), the greeting with the company's photo, "اطلب بضاعتك" and
+"اعرض بضاعتك" as large cards that shrink into pinned pills, "كمّل بياناتك", the banners, the prices as a grid, the newest
+ads, and a short "خدماتنا" that opens the new page "عن فيد تك". What a profile misses is worked out in one place
+(`completeness`, lib/features/profile/domain/completeness.dart) for the card, حسابي and the notification.
+
+Found and fixed on the way:
+
+**1. A price row ran out of its box on 360 px phones**, the most common Android width. Why: the price, the sparkline and
+the change had fixed widths side by side. Change: the grid's lines shrink to their box (TC-WIDGET-127).
+
+**2. A banner's button and text ran over each other on small phones and with large text.** Why: the banner's height is
+fixed, its text was not. Change: both get smaller where there is no room (TC-WIDGET-127).
+
+**3. The bar's buttons broke for a moment while a page opened** ("No Material widget found", in debug builds). Why: on the
+iPhone's navigation bar they fly above both pages, outside the page that draws their touch effect. Change: `LabeledIcon`
+brings its own, for every screen (TC-WIDGET-118).
+
+**4. Counts were gold, like the cards that only decorate.** Why: one colour had two meanings, so a new notification did not
+stand out. Change: `C.alert` (red) for every count, in the app and the dashboard, and for unread notifications.
+
+**5. "كمّل بياناتك" would have rung the phone.** Why: the push sender sends every new notification. Change: it leaves this
+type out (TC-PUSH-04). The Apps Script copy needs the new `push-payload.js` pasted once (docs/NOTIFICATIONS.md).
+
 ## The keyboard closes everywhere, and notifications reach a closed app (26 Dec 2026)
 
 ### The keyboard
