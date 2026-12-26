@@ -17,6 +17,7 @@ import 'package:feedtech/features/deals/presentation/my_orders_screen.dart';
 import 'package:feedtech/features/market/presentation/market_screens.dart';
 import 'package:feedtech/features/notifications/domain/app_notification.dart';
 import 'package:feedtech/features/notifications/domain/reminders.dart';
+import 'package:feedtech/features/profile/domain/completeness.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/features/profile/presentation/profile_screens.dart';
 import 'package:feedtech/features/reports/domain/report.dart';
@@ -38,6 +39,7 @@ IconData notificationIcon(String type) => switch (type) {
       'price-reply' => Symbols.price_check_rounded,
       'search' => Symbols.manage_search_rounded,
       'report' => Symbols.table_view_rounded,
+      'profile' => Symbols.person_edit_rounded,
       _ when type.startsWith('order') => Symbols.receipt_long_rounded,
       _ => Symbols.notifications_rounded,
     };
@@ -50,6 +52,8 @@ Widget? screenFor(String? kind, String target) => switch (kind) {
       'ad' when target.isNotEmpty => AdScreen(id: target),
       'myAds' => target.isEmpty ? const MyOrdersScreen(initialTab: 1) : AdScreen(id: target),
       'priceRequest' when target.isNotEmpty => PriceRequestScreen(id: target),
+      // "كمّل بياناتك" names what is missing; anything else about the account opens حسابي.
+      'profile' when ProfileItem.values.asNameMap()[target] != null => profileItemScreen(ProfileItem.values.byName(target)),
       'profile' || 'verification' => ProfileScreen(uid: Me.uid),
       'report' => ExportScreen(period: ReportPeriod.ofMonth(target)),
       _ => null,
@@ -115,15 +119,30 @@ class _NotificationTile extends StatelessWidget {
   const _NotificationTile(this.n);
   final AppNotification n;
   @override
-  Widget build(BuildContext context) => IosTile(
-        key: ValueKey('notification-${n.id}'),
-        icon: notificationIcon(n.type),
-        iconColor: n.read ? C.muted : C.green,
-        title: n.title.isEmpty ? n.text : n.title,
-        subtitle: n.title.isEmpty ? ago(n.at) : '${n.text}\n${ago(n.at)}',
-        selected: !n.read,
-        badge: n.read ? 0 : 1,
-        onTap: () => openNotification(context, n),
+  Widget build(BuildContext context) => DecoratedBox(
+        // Unread: a red bar at the side reading starts, a light tint and a red dot.
+        decoration: BoxDecoration(
+          color: n.read ? null : C.alertBg,
+          border: n.read ? null : const BorderDirectional(start: BorderSide(color: C.alert, width: 4)),
+        ),
+        child: IosTile(
+          key: ValueKey('notification-${n.id}'),
+          icon: notificationIcon(n.type),
+          iconColor: n.read ? C.muted : C.green,
+          title: n.title.isEmpty ? n.text : n.title,
+          subtitle: n.title.isEmpty ? ago(n.at) : '${n.text}\n${ago(n.at)}',
+          trailing: n.read
+              ? null
+              : Semantics(
+                  label: 'غير مقروء',
+                  child: const SizedBox.square(
+                    dimension: 11,
+                    child: DecoratedBox(decoration: BoxDecoration(color: C.alert, shape: BoxShape.circle)),
+                  ),
+                ),
+          chevron: true,
+          onTap: () => openNotification(context, n),
+        ),
       );
 }
 

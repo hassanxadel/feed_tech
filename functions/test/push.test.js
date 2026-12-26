@@ -64,6 +64,7 @@ test('TC-PUSH-04 each type follows its switch; the test notification follows non
   assert.deepEqual(pushTokens(offer, { tokens: ['a'], muted: ['offers'] }), []);
   assert.deepEqual(pushTokens({ ...offer, read: true }, { tokens: ['a'] }), []);
   assert.deepEqual(pushTokens({ type: 'test' }, { tokens: ['a'], muted: ['account', 'offers'] }), ['a']);
+  assert.deepEqual(pushTokens({ type: 'profile' }, { tokens: ['a'] }), []); // "كمّل بياناتك" never rings a phone
   assert.deepEqual(pushTokens(offer, undefined), []);
   // A list stuffed with made-up devices costs 10 sends, not thousands.
   const many = Array.from({ length: 5000 }, (_, i) => `t${i}`);

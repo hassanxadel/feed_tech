@@ -12,6 +12,8 @@ import 'package:feedtech/core/env/app_env.dart';
 import 'package:feedtech/features/market/domain/ad.dart';
 import 'package:feedtech/features/market/domain/ad_search.dart';
 import 'package:feedtech/features/notifications/domain/reminders.dart';
+import 'package:feedtech/features/profile/domain/business.dart';
+import 'package:feedtech/features/profile/domain/completeness.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 
 /// How far back a phone looks for what it missed, and how many it tells about at once.
@@ -28,6 +30,41 @@ Future<void> remindMonthlyReport(DateTime now) async {
     await deps.notifications.remind(r);
     await Drafts.save(key, {'at': now.millisecondsSinceEpoch});
   } catch (_) {} // extra: the next start tries again
+}
+
+/// Keeps "كمّل بياناتك" true to the profile, from the start of the app: there while something is missing, gone when
+/// nothing is. Like the report's, written whatever FeatureFlags.appNotifies says: no server writes it.
+class ProfileReminder {
+  StreamSubscription<PaperReview?>? _sub;
+  Business? _me;
+  PaperReview? _papers;
+  var _known = false; // the papers' status has come: before it, sent papers would look missing
+  String? _written;
+  Future<void> _last = Future.value(); // one write after the other
+
+  void update(Business me) {
+    _me = me;
+    _sub ??= deps.profiles.watchPapers().listen((p) {
+      _papers = p;
+      _known = true;
+      _sync();
+    }, onError: (Object _) {});
+    _sync();
+  }
+
+  void _sync() {
+    if (!_known || deps.profiles.deleting) return; // an account being deleted gets nothing new
+    final r = profileReminder(completeness(_me!, _papers).missing);
+    final now = r?.text ?? '';
+    if (now == _written) return;
+    _written = now;
+    // Extra: a failed one is tried again with the next change, or the next start.
+    _last = _last.then((_) => deps.notifications.setProfileReminder(r)).catchError((Object _) {
+      _written = null;
+    });
+  }
+
+  void stop() => _sub?.cancel();
 }
 
 class SelfReminders with WidgetsBindingObserver {

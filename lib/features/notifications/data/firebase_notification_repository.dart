@@ -75,8 +75,11 @@ class FirebaseNotificationRepository implements NotificationRepository {
   Future<void> remind(Reminder r) {
     final ref = _all.doc('${authUid}_${r.type}_${r.key}');
     return db.runTransaction((tx) async {
-      if ((await tx.get(ref)).exists) return;
-      tx.set(ref, {
+      if (!(await tx.get(ref)).exists) tx.set(ref, _new(r));
+    });
+  }
+
+  Json _new(Reminder r) => {
         'to': authUid,
         'from': authUid,
         'type': r.type,
@@ -86,7 +89,20 @@ class FirebaseNotificationRepository implements NotificationRepository {
         'text': r.text,
         'read': false,
         'at': FieldValue.serverTimestamp(),
-      });
+      };
+
+  @override
+  Future<void> setProfileReminder(Reminder? r) {
+    final ref = _all.doc('${authUid}_profile');
+    return db.runTransaction((tx) async {
+      final old = await tx.get(ref);
+      if (r == null) {
+        if (old.exists) tx.delete(ref);
+      } else if (!old.exists) {
+        tx.set(ref, _new(r));
+      } else if (old.data()?['text'] != r.text || old.data()?['target'] != r.target) {
+        tx.update(ref, {'text': r.text, 'target': r.target});
+      }
     });
   }
 }

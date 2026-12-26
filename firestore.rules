@@ -907,8 +907,19 @@ service cloud.firestore {
           && n.kind == {'request': 'request', 'search': 'ad', 'expiry': 'myAds', 'report': 'report', 'test': 'test'}[n.type]
           && str(n, 'target', 1, 60) && id.matches(me() + '_' + n.type + '_[A-Za-z0-9_-]{1,80}');
       }
+      // "كمّل بياناتك": one per business, about its own profile, written by its own app. [target]: what is missing first
+      // (ProfileItem in lib/features/profile/domain/completeness.dart).
+      function profileReminder(n) {
+        return n.to == me() && n.kind == 'profile' && id == me() + '_profile'
+          && onlyKeys(n, ['title', 'text']) && str(n, 'title', 1, 120) && profileMissing(n);
+      }
+      function profileMissing(n) {
+        return str(n, 'text', 1, 500)
+          && n.target in ['photo', 'products', 'years', 'about', 'papers', 'gallery', 'company', 'name', 'place'];
+      }
       function allowed(n) {
-        return n.type in ['offer', 'counter', 'accept', 'decline', 'cancel'] ? dealStep(n)
+        return n.type == 'profile' ? profileReminder(n)
+          : n.type in ['offer', 'counter', 'accept', 'decline', 'cancel'] ? dealStep(n)
           : n.type in ['order-new', 'order-confirmed', 'order-delivered', 'order-cancelled'] ? orderMove(n)
           : n.type == 'price-request' ? priceAsked(n)
           : n.type == 'price-reply' ? priceAnswered(n)
@@ -926,15 +937,19 @@ service cloud.firestore {
           && a.accountStatus == 'active' && log.by == me() && log.target == n.to && log.at == request.time
           && log.action in (n.type == 'activated' ? ['activate', 'reactivate'] : ['extend']);
       }
-      // "جرّب التنبيه" works before the account is activated too: the first notice it waits for is the activation.
+      // "جرّب التنبيه" works before the account is activated too: the first notice it waits for is the activation. So does
+      // "كمّل بياناتك": a new business fills in its profile while it waits.
       // pushedAt (sent to the reader's phones) is in no list above: only the server writes it (docs/NOTIFICATIONS.md).
-      allow create: if (active() || isAdmin() || (freeWriter() && request.resource.data.type == 'test'))
+      allow create: if (active() || isAdmin() || (freeWriter() && request.resource.data.type in ['test', 'profile']))
         && request.resource.data.from == me() && request.resource.data.read == false
         && request.resource.data.at == request.time && allowed(request.resource.data);
       // A missing one reads as missing, so a reminder can check whether it was already written.
       allow read: if signedIn() && (resource == null || resource.data.to == me());
       allow delete: if signedIn() && resource.data.to == me();
       allow update: if signedIn() && resource.data.to == me() && changesOnly(['read']) && request.resource.data.read == true;
+      // Something else is missing now: the same reminder, with its new words. No other notification can be rewritten.
+      allow update: if freeWriter() && id == me() + '_profile' && resource.data.to == me()
+        && resource.data.type == 'profile' && changesOnly(['text', 'target']) && profileMissing(request.resource.data);
     }
   }
 }

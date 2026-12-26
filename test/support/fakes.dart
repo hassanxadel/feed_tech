@@ -447,6 +447,9 @@ class FakeNotifications implements NotificationRepository {
   final reminders = <Reminder>[];
   @override
   Future<void> remind(Reminder r) async => reminders.add(r);
+  final profile = <Reminder?>[]; // each setProfileReminder, null for "removed"
+  @override
+  Future<void> setProfileReminder(Reminder? r) async => profile.add(r);
   @override
   Stream<bool> watchAppNotifies() => Stream.value(false);
   @override
@@ -525,6 +528,7 @@ final savedFiles = <(String, Uint8List)>[];
     reports: FakeReports(),
   );
   final unused = Unused();
+  banners = const [];
   AppEnv.otpProvider = OtpProvider.manual;
   forgetSwitches(); // config/auth is read again, from this test's FakeAuth
   savedFiles.clear();
@@ -541,7 +545,7 @@ final savedFiles = <(String, Uint8List)>[];
     notifications: notifications = FakeNotifications(),
     push: push = FakePush(),
     prices: FakePrices(),
-    banners: _NoBanners(),
+    banners: _TestBanners(),
     payments: f.payments,
     reports: f.reports,
     moderation: moderation = FakeModeration(),
@@ -565,9 +569,12 @@ class FakePrices implements PriceRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _NoBanners implements BannerRepository {
+/// The home banners; none unless a test adds them.
+var banners = const <PromoBanner>[];
+
+class _TestBanners implements BannerRepository {
   @override
-  Stream<List<PromoBanner>> watch() => Stream.value(const []);
+  Stream<List<PromoBanner>> watch() => Stream.value(banners);
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

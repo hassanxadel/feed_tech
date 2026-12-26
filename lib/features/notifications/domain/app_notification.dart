@@ -46,6 +46,10 @@ abstract class NotificationRepository {
 
   /// Writes a reminder to the signed-in business, unless it already has it.
   Future<void> remind(Reminder r);
+
+  /// The one "كمّل بياناتك" of the signed-in business: written, its text changed when something else is missing (it
+  /// stays read if it was), or, with null, removed.
+  Future<void> setProfileReminder(Reminder? r);
 }
 
 /// Whether this phone or browser shows notifications while the app is closed.

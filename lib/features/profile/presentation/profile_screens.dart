@@ -26,18 +26,41 @@ import 'package:feedtech/features/catalog/domain/product.dart';
 import 'package:feedtech/features/catalog/presentation/product_style.dart';
 import 'package:feedtech/features/deals/presentation/deals_screens.dart';
 import 'package:feedtech/features/deals/presentation/my_orders_screen.dart';
+import 'package:feedtech/features/home/presentation/about_screen.dart';
 import 'package:feedtech/features/market/domain/ad.dart';
 import 'package:feedtech/features/market/presentation/market_screens.dart';
 import 'package:feedtech/features/notifications/presentation/notifications_screen.dart';
 import 'package:feedtech/features/moderation/presentation/moderation_widgets.dart';
 import 'package:feedtech/features/profile/domain/account.dart';
 import 'package:feedtech/features/profile/domain/business.dart';
+import 'package:feedtech/features/profile/domain/completeness.dart';
 import 'package:feedtech/features/profile/domain/me.dart';
 import 'package:feedtech/features/profile/presentation/activation.dart';
+import 'package:feedtech/features/profile/presentation/completeness_card.dart';
 import 'package:feedtech/features/profile/presentation/verification_screens.dart';
 import 'package:feedtech/features/reports/presentation/report_screens.dart';
 import 'package:feedtech/features/requests/presentation/requests_screens.dart';
 import 'package:feedtech/core/widgets/keyboard.dart';
+
+/// The screen that fills in [item] of my own profile.
+Widget profileItemScreen(ProfileItem item) => switch (item) {
+      ProfileItem.papers => const PapersScreen(),
+      ProfileItem.gallery => ProfileScreen(uid: Me.uid),
+      _ => EditProfileScreen(profile: Me.profile, focus: item),
+    };
+
+/// "كمّل دلوقتي": straight to what is missing.
+void openProfileItem(BuildContext context, ProfileItem item) =>
+    item == ProfileItem.gallery ? addProductPhoto(context) : open(context, profileItemScreen(item));
+
+/// Takes or picks a photo of the goods for my company page.
+Future<void> addProductPhoto(BuildContext context) async {
+  final id = await addPhoto(context);
+  if (id == null || !context.mounted) return;
+  if (await attempt(context, () => deps.profiles.addToGallery(id)) && context.mounted) {
+    showDone(context, 'تمت إضافة الصورة');
+  }
+}
 
 /// A company page: info, logo, product photos. Your own page (حسابي) also has your lists, settings and sign-out;
 /// another business's page belongs to the market, so it is for activated accounts.
@@ -97,6 +120,7 @@ class ProfileScreen extends StatelessWidget with MembersOnly {
             ),
             if (mine) ...[
               const SizedBox(height: 16),
+              CompletenessCard(profile: u),
               const ActivationCard(),
               VerificationCard(user: u),
               const SizedBox(height: 8),
@@ -118,13 +142,7 @@ class ProfileScreen extends StatelessWidget with MembersOnly {
               if (mine)
                 InkWell(
                   borderRadius: BorderRadius.circular(R.field),
-                  onTap: () async {
-                    final id = await addPhoto(context);
-                    if (id == null || !context.mounted) return;
-                    if (await attempt(context, () => deps.profiles.addToGallery(id)) && context.mounted) {
-                      showDone(context, 'تمت إضافة الصورة');
-                    }
-                  },
+                  onTap: () => addProductPhoto(context),
                   child: const PhotoBox(null, size: 104, icon: Symbols.add_a_photo_rounded, label: 'أضف صورة'),
                 )
               else if (gallery.isEmpty)
@@ -201,6 +219,13 @@ class ProfileScreen extends StatelessWidget with MembersOnly {
                 ),
               ]),
               Section(header: 'المساعدة والخصوصية', inset: 66, children: [
+                IosTile(
+                  key: const Key('account-about'),
+                  icon: Symbols.info_rounded,
+                  title: 'عن فيد تك',
+                  subtitle: 'إزاي تشتري وتبيع وتتفاوض',
+                  onTap: () => open(context, const AboutScreen()),
+                ),
                 IosTile(
                   icon: Symbols.privacy_tip_rounded,
                   title: 'سياسة الخصوصية',
@@ -509,10 +534,11 @@ class SuspendedScreen extends StatelessWidget {
       );
 }
 
-/// Edit company info. Saved as a draft while typing, so nothing is lost.
+/// Edit company info, scrolled to [focus]. Saved as a draft while typing, so nothing is lost.
 class EditProfileScreen extends StatefulWidget {
-  const EditProfileScreen({super.key, required this.profile});
+  const EditProfileScreen({super.key, required this.profile, this.focus});
   final Business profile;
+  final ProfileItem? focus;
   @override
   State<EditProfileScreen> createState() => _EditProfileScreenState();
 }
@@ -535,6 +561,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
       'logo': p.logo,
     };
   }
+
+  final _target = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = _target.currentContext;
+      if (c != null) Scrollable.ensureVisible(c, alignment: 0.05, duration: Motion.of(c), curve: Motion.curve);
+    });
+  }
+
+  Widget _part(ProfileItem item, Widget child) => KeyedSubtree(key: item == widget.focus ? _target : null, child: child);
 
   // A draft saved before several kinds were allowed has `kind` instead.
   List<String> get _kinds => sortedKinds([for (final k in (v['kinds'] as List?) ?? [v['kind'] ?? 'trader']) '$k']);
@@ -601,7 +640,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
         large: false,
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         bottomBar: BottomActions(children: [ActionButton(key: const Key('profile-save'), onPressed: _save, label: 'احفظ')]),
-        children: [
+        // One column, so every part is built and can be scrolled to.
+        children: [Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (restoredBanner != null) restoredBanner!,
           Center(
             child: InkWell(
@@ -617,7 +657,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
                 child: Column(children: [
                   Avatar(v['logo'] as String?, size: 104, kind: v['kind'] as String?),
                   const SizedBox(height: 6),
-                  Text('غيّر الصورة أو الشعار', style: tt(context).labelLarge?.copyWith(color: C.green)),
+                  Text((v['logo'] as String? ?? '').isEmpty ? photoLabel : 'غيّر الصورة أو اللوجو',
+                      textAlign: TextAlign.center, style: tt(context).labelLarge?.copyWith(color: C.green)),
+                  Text(photoHint, textAlign: TextAlign.center, style: tt(context).bodySmall),
                 ]),
               ),
             ),
@@ -640,7 +682,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
             // At least one stays chosen.
             onChanged: (l) => l.isEmpty ? Haptic.warn() : set('kinds', l),
           ),
-          Section(header: 'المنتجات التي تتعاملون فيها', inset: 66, children: [
+          _part(ProfileItem.products, Section(header: 'المنتجات التي تتعاملون فيها', inset: 66, children: [
             for (final c in Catalog.all)
               OptionTile(
                 multi: true,
@@ -653,13 +695,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> with DraftForm {
                   set('materials', l);
                 },
               ).asRow(),
-          ]),
-          Text('منذ كم سنة في السوق؟', style: tt(context).titleMedium),
+          ])),
+          _part(ProfileItem.years, Text('منذ كم سنة في السوق؟', style: tt(context).titleMedium)),
           const SizedBox(height: 8),
           NumberStepper(value: v['years'] as int, min: 0, max: 100, unit: 'سنة', onChanged: (x) => set('years', x)),
           const SizedBox(height: 16),
-          _field('about', 'نبذة عن الشركة (اختياري)', lines: 4, max: Limits.about),
+          _part(ProfileItem.about, _field('about', 'نبذة عن الشركة (اختياري)', lines: 4, max: Limits.about)),
           FieldError(error, tick: errorTick),
-        ],
+        ])],
       );
 }

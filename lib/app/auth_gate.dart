@@ -99,6 +99,7 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
   late final StreamSubscription<bool> _switch;
   late final StreamSubscription<Map<String, String>> _blocks;
   final _reminders = SelfReminders();
+  final _profileReminder = ProfileReminder();
   bool _pushStarted = false;
   bool _active = false; // activated, not expired and not suspended
   bool _reported = false; // the monthly report reminder was looked at this sign-in
@@ -183,6 +184,7 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
     _blocks.cancel();
     Blocked.clear();
     _reminders.stop();
+    _profileReminder.stop();
     deps.push.stop();
     _activityOrNull?.dispose();
     Membership.access.value = Access.pending;
@@ -193,7 +195,10 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
 
   /// In front, the newest notification slides down from the top at once; a web page adds the sound itself. Behind
   /// other apps or closed, the phone's own list shows each one, pushed by the server (docs/NOTIFICATIONS.md).
-  void _arrived(List<AppNotification> fresh) {
+  void _arrived(List<AppNotification> arrived) {
+    // "كمّل بياناتك" is the app's own note, on home already: nothing arrived.
+    final fresh = arrived.where((n) => n.type != 'profile').toList();
+    if (fresh.isEmpty) return;
     final state = WidgetsBinding.instance.lifecycleState;
     if (state != null && state != AppLifecycleState.resumed && state != AppLifecycleState.inactive) return;
     final n = fresh.first;
@@ -260,6 +265,7 @@ class _ProfileGateState extends State<ProfileGate> with WidgetsBindingObserver {
                     _toFirst();
                     return const SuspendedScreen();
                   }
+                  _profileReminder.update(me);
                   if (Me.weakPassword) {
                     WidgetsBinding.instance.addPostFrameCallback((_) {
                       final c = appNavigator.currentContext;

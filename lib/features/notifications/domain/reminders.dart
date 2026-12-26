@@ -7,6 +7,7 @@ import 'package:feedtech/features/catalog/domain/product.dart';
 import 'package:feedtech/features/market/domain/ad.dart';
 import 'package:feedtech/features/market/domain/ad_search.dart';
 import 'package:feedtech/features/market/domain/market_rules.dart';
+import 'package:feedtech/features/profile/domain/completeness.dart';
 import 'package:feedtech/features/reports/domain/report.dart';
 import 'package:feedtech/features/requests/domain/buy_request.dart';
 
@@ -68,6 +69,13 @@ Reminder monthlyReport(DateTime now) {
 /// "جرّب التنبيه": at most one a minute (its key is the minute, and the same reminder is never written twice).
 Reminder testNotification(DateTime now) => Reminder('test', 'test', 'test', 'تنبيه تجريبي',
     'التنبيهات تعمل على هذا الجهاز.', key: '${now.millisecondsSinceEpoch ~/ 60000}');
+
+/// "كمّل بياناتك": what the profile still misses, first the one it opens. Null when nothing is missing. A business has
+/// one, updated in place ([NotificationRepository.setProfileReminder]).
+Reminder? profileReminder(List<ProfileItem> missing) => missing.isEmpty
+    ? null
+    : Reminder('profile', 'profile', missing.first.name, 'كمّل بياناتك',
+        'لسه ناقص: ${missing.map((m) => m.label).join('، ')}. اضغط لتكمّلها.');
 
 /// This business's live ads in their last hours: once per 24 hours of life (renewing moves the end).
 List<Reminder> expiryReminders(Iterable<Ad> mine, DateTime now) => [

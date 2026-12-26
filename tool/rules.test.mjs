@@ -897,6 +897,48 @@ describe('notifications written by phones (Spark plan)', () => {
     await assertFails(updateDoc(doc(user, `notifications/${U1}_test_p1`), { pushedAt: deleteField() })); // it would be sent again
     await assertSucceeds(updateDoc(doc(user, `notifications/${U1}_test_p1`), { read: true }));
   });
+  test('TC-RULES-PUSH-04 "كمّل بياناتك": one, my own, about my own profile, and only its words change', async () => {
+    const P = id('profilepending');
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), `accounts/${P}`),
+      { accountStatus: 'pending', createdAt: Timestamp.now(), statusUpdatedAt: Timestamp.now() }));
+    const waiting = as(P, { phoneVerified: true }).firestore();
+    const fill = (uid, over = {}) => ({ ...note(uid, uid, 'profile', 'profile', 'photo', { title: 'كمّل بياناتك', text: 'لسه ناقص: الصورة' }), ...over });
+    const mine = `${P}_profile`;
+    // Not another id, reader, kind, item or extra field; and nothing in another business's list.
+    await assertFails(put(waiting, `${P}_profile_2`, fill(P)));
+    await assertFails(put(waiting, `${U1}_profile`, fill(P, { to: U1 })));
+    await assertFails(put(waiting, mine, fill(P, { to: U1 })));
+    await assertFails(put(waiting, mine, fill(P, { from: U1 })));
+    await assertFails(put(waiting, mine, fill(P, { kind: 'order' })));
+    await assertFails(put(waiting, mine, fill(P, { target: 'https://example.com' })));
+    await assertFails(put(waiting, mine, fill(P, { text: 'x'.repeat(501) })));
+    await assertFails(put(waiting, mine, fill(P, { price: 1 })));
+    await assertFails(put(waiting, mine, fill(P, { read: true })));
+    await assertSucceeds(put(waiting, mine, fill(P)));
+    await assertSucceeds(put(user, `${U1}_profile`, fill(U1)));
+    // What is missing changed: the words and what it opens, nothing else, and by nobody else.
+    const ref = doc(waiting, `notifications/${mine}`);
+    await assertSucceeds(updateDoc(ref, { text: 'لسه ناقص: المنتجات', target: 'products' }));
+    await assertFails(updateDoc(ref, { target: 'elsewhere' }));
+    await assertFails(updateDoc(ref, { title: 'غيره' }));
+    await assertFails(updateDoc(ref, { text: 'نص', type: 'offer' }));
+    await assertFails(updateDoc(ref, { text: 'نص', at: serverTimestamp() }));
+    await assertFails(updateDoc(ref, { text: '' }));
+    await assertFails(updateDoc(doc(user, `notifications/${mine}`), { text: 'نص' }));
+    await assertFails(getDoc(doc(user, `notifications/${mine}`)));
+    await assertFails(deleteDoc(doc(user, `notifications/${mine}`)));
+    await assertSucceeds(updateDoc(ref, { read: true }));
+    // Another notification of mine can still not be rewritten.
+    await assertSucceeds(put(waiting, `${P}_test_9`, { ...note(P, P, 'test', 'test', 'test', { title: 'ت', text: 'ن' }) }));
+    await assertFails(updateDoc(doc(waiting, `notifications/${P}_test_9`), { text: 'نص', target: 'photo' }));
+    // Complete: gone.
+    await assertSucceeds(deleteDoc(ref));
+    // A stopped account writes none.
+    const S = id('profilestopped');
+    await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), `accounts/${S}`),
+      { accountStatus: 'suspended', createdAt: Timestamp.now(), statusUpdatedAt: Timestamp.now() }));
+    await assertFails(put(as(S, { phoneVerified: true }).firestore(), `${S}_profile`, fill(S)));
+  });
   test("TC-RULES-PUSH-03 push tokens: a business writes and reads its own; nobody else, staff neither, reads or writes them", async () => {
     const path = `users/${U1}/private/push`, token = { tokens: ['t1'], platform: 'android', at: serverTimestamp() };
     await assertSucceeds(setDoc(doc(user, path), token, { merge: true }));
