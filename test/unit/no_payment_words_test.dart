@@ -21,6 +21,7 @@ final _banned = RegExp('1800|1,800|١٨٠٠|ج\\.م|إنستاباي|انستا�
 /// The activation screens and the banner: not even the general words.
 const _activation = {
   'lib/features/profile/presentation/activation.dart',
+  'lib/features/home/presentation/about_screen.dart',
   'lib/features/home/presentation/banners.dart',
   'lib/features/profile/domain/account.dart',
 };
