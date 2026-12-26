@@ -147,4 +147,6 @@ Nothing else, and no code changes.
 - Rules: TC-RULES-PUSH-01 to 03. The app: TC-UNIT-063, 116 and TC-WIDGET-114 to 117.
 - By hand on 26 Dec 2026, with real FCM messages and local test data: on an Android 13 emulator with the app closed, a
   new order was on the phone within 5 seconds, the script run by hand, and the tap opened it; in Chrome with the tab closed, the
-  service worker received and showed it. Not tested on a real iPhone: that needs the Apple account.
+  service worker received it and asked Chrome to show it with the right text. Nothing appeared on the screen, because
+  Windows had notifications off for Chrome on that laptop, and the tap there was simulated. Not tested on a real iPhone:
+  that needs the Apple account.
