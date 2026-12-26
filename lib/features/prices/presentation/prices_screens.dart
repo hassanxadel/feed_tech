@@ -3,6 +3,8 @@
 // price, so it is open to every account, activated or not (firestore.rules); active businesses' apps save the figures
 // (lib/app/auth_gate.dart).
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
@@ -14,6 +16,7 @@ import 'package:feedtech/core/widgets/charts.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/info_widgets.dart';
 import 'package:feedtech/core/widgets/ios.dart';
+import 'package:feedtech/core/widgets/motion.dart';
 import 'package:feedtech/core/widgets/pickers.dart';
 import 'package:feedtech/core/widgets/skeleton.dart';
 import 'package:feedtech/features/catalog/domain/product.dart';
@@ -53,7 +56,7 @@ Widget _withMarket(Widget Function(BuildContext, _Market) builder, {Widget loadi
 String _dayLabel((DateTime, int) l) =>
     dayKey(l.$1) == dayKey(DateTime.now()) ? 'متوسط اليوم' : 'آخر متوسط: ${dateText(l.$1)}';
 
-/// Home section "أسعار اليوم": one big chart with a product selector, then the most traded products.
+/// Home section "أسعار اليوم": one big chart with a product selector, then a grid of the most traded products.
 class TodayPricesSection extends StatefulWidget {
   const TodayPricesSection({super.key});
   @override
@@ -69,7 +72,7 @@ class _TodayPricesSectionState extends State<TodayPricesSection> {
             sub: 'متوسط سعر الطن في السوق',
             action: 'عرض الكل',
             onAction: () => open(context, const PriceAnalysisScreen())),
-        _withMarket(loading: const SizedBox(height: 420, child: SkeletonCard()), (context, m) {
+        _withMarket(loading: const SkeletonPrices(), (context, m) {
           // Products with an average first, in the catalogue's order.
           final ranked = [...Catalog.all.where((c) => m.latest(c.id) != null), ...Catalog.all.where((c) => m.latest(c.id) == null)];
           if (ranked.isEmpty) return const SizedBox();
@@ -91,8 +94,14 @@ class _TodayPricesSectionState extends State<TodayPricesSection> {
                 ]),
             ),
             const SizedBox(height: 12),
-            Section(inset: 64, children: [
-              for (final c in ranked.take(5)) _PriceRow(c: c, m: m, onTap: () => open(context, PriceAnalysisScreen(focus: c.id))),
+            _PriceGrid([
+              for (final c in ranked.take(5))
+                _PriceBox(
+                    key: ValueKey('price-${c.id}'),
+                    c: c,
+                    m: m,
+                    onTap: () => open(context, PriceAnalysisScreen(focus: c.id))),
+              const _AllPrices(),
             ]),
           ]);
         }),
@@ -156,43 +165,129 @@ class _Headline extends StatelessWidget {
   }
 }
 
-/// One product in a compact row: name, 30-day sparkline, today's average and its change.
-class _PriceRow extends StatelessWidget {
-  const _PriceRow({required this.c, required this.m, required this.onTap});
+/// Two boxes a row, three on wide screens, one when the phone's text is very large; the last one takes what is left of
+/// its row, so there is never a hole.
+class _PriceGrid extends StatelessWidget {
+  const _PriceGrid(this.boxes);
+  final List<Widget> boxes;
+  static const _gap = 12.0;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final room = box.maxWidth / (MediaQuery.textScalerOf(context).scale(16) / 16);
+        final cols = room >= 600 ? 3 : (room >= 250 ? 2 : 1);
+        final one = (box.maxWidth - _gap * (cols - 1)) / cols;
+        return Column(children: [
+          for (var i = 0; i < boxes.length; i += cols) ...[
+            if (i > 0) const SizedBox(height: _gap),
+            IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                for (var j = i; j < i + cols && j < boxes.length; j++) ...[
+                  if (j > i) const SizedBox(width: _gap),
+                  j == boxes.length - 1 ? Expanded(child: boxes[j]) : SizedBox(width: one, child: boxes[j]),
+                ],
+              ]),
+            ),
+          ],
+        ]);
+      });
+}
+
+/// A white box of the grid that opens something.
+class _Box extends StatelessWidget {
+  const _Box({super.key, required this.onTap, required this.child, this.color = Colors.white});
+  final VoidCallback onTap;
+  final Widget child;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => PressScale(
+        child: Panel(
+          padding: EdgeInsets.zero,
+          color: color,
+          child: Semantics(
+            button: true,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: () {
+                  Haptic.tap();
+                  onTap();
+                },
+                borderRadius: BorderRadius.circular(R.card),
+                highlightColor: C.pressed,
+                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12), child: child),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// One product: its icon and name, the latest average with its 30-day sparkline, the change, and the average's day.
+/// Every line keeps its height whatever is in it, so all the boxes are equally tall.
+class _PriceBox extends StatelessWidget {
+  const _PriceBox({super.key, required this.c, required this.m, required this.onTap});
   final Commodity c;
   final _Market m;
   final VoidCallback onTap;
+
+  // On one line, smaller when the box is narrow: a number is never cut or broken.
+  static Widget _line(Widget child) => Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: FittedBox(fit: BoxFit.scaleDown, child: child),
+      );
+
   @override
   Widget build(BuildContext context) {
     final l = m.latest(c.id);
     final (fg, bg) = commodityColors(c.icon);
-    return InkWell(
+    final name = tt(context).labelMedium!.copyWith(fontSize: 16, height: 1.3);
+    return _Box(
       onTap: onTap,
-      highlightColor: C.pressed,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 68),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        ConstrainedBox(
+          // Room for a name of two lines; a third, on the narrowest phones, rather than losing the grade ("36%").
+          constraints: BoxConstraints(minHeight: MediaQuery.textScalerOf(context).scale(16 * 1.3) * 2 + 2),
           child: Row(children: [
-            IconCircle(commodityIcon(c.icon), size: 38, color: fg, bg: bg),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(c.name, style: tt(context).titleSmall, maxLines: 2),
-                Text(l == null ? 'لا أسعار بعد' : _dayLabel(l), style: tt(context).bodySmall),
-              ]),
-            ),
-            Sparkline(m.series(c.id), color: changeColor(m.change(c.id)) == C.red ? C.red : C.green, width: 56),
-            const SizedBox(width: 10),
-            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(l == null ? '—' : fmt(l.$2), style: tt(context).titleMedium),
-              ChangeText(m.change(c.id), m.previous(c.id)),
-            ]),
+            IconCircle(commodityIcon(c.icon), size: 30, color: fg, bg: bg),
+            const SizedBox(width: 6),
+            Expanded(child: Text(c.name, maxLines: 3, style: name)),
           ]),
         ),
-      ),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: _line(Text(l == null ? '—' : fmt(l.$2), maxLines: 1,
+                style: tt(context).titleLarge?.copyWith(fontWeight: FontWeight.w800, height: 1.3))),
+          ),
+          const SizedBox(width: 6),
+          Sparkline(m.series(c.id), color: changeColor(m.change(c.id)) == C.red ? C.red : C.green, width: 52, height: 28),
+        ]),
+        SizedBox(
+          height: math.max(24, MediaQuery.textScalerOf(context).scale(21)),
+          child: _line(ChangeText(m.change(c.id), m.previous(c.id))),
+        ),
+        const SizedBox(height: 2),
+        _line(Text(l == null ? 'لا أسعار بعد' : _dayLabel(l), maxLines: 1, style: tt(context).bodySmall)),
+      ]),
     );
   }
+}
+
+/// The grid's last box: every product's prices.
+class _AllPrices extends StatelessWidget {
+  const _AllPrices();
+  @override
+  Widget build(BuildContext context) => _Box(
+        key: const Key('price-all'),
+        color: C.greenBg,
+        onTap: () => open(context, const PriceAnalysisScreen()),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          const IconCircle(Symbols.query_stats_rounded, size: 44, bg: Colors.white),
+          const SizedBox(height: 8),
+          Text('عرض كل الأسعار',
+              textAlign: TextAlign.center, style: tt(context).labelMedium?.copyWith(color: C.green, height: 1.3)),
+        ]),
+      );
 }
 
 /// All products: the latest average, its change and a 30-day chart.

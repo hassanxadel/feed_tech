@@ -19,6 +19,7 @@ import 'package:feedtech/core/theme/app_theme.dart';
 import 'package:feedtech/core/widgets/feedback.dart';
 import 'package:feedtech/core/widgets/ios.dart';
 import 'package:feedtech/core/widgets/motion.dart';
+import 'package:feedtech/core/widgets/skeleton.dart';
 import 'package:feedtech/features/home/domain/promo_banner.dart';
 import 'package:feedtech/features/market/presentation/my_ads_screens.dart';
 import 'package:feedtech/features/prices/presentation/prices_screens.dart';
@@ -86,58 +87,59 @@ class _BannerCarouselState extends State<BannerCarousel> {
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<Access>(
-        valueListenable: Membership.access,
-        builder: (context, _, __) => Live<List<PromoBanner>>(
-        deps.banners.watch(),
-        loading: const SizedBox(height: 200),
-        builder: (context, all) {
-          final now = DateTime.now();
-          final banners = [
-            if (!Membership.active) activationBanner(MediaQuery.devicePixelRatioOf(context)),
-            for (final b in all)
-              if (b.showingAt(now)) b,
-          ];
-          if (_at >= banners.length) _at = 0;
-          _count = banners.length;
-          if (banners.isEmpty) return const SizedBox();
-          return LayoutBuilder(builder: (context, box) {
-            final h = (box.maxWidth * 0.52).clamp(170.0, 260.0);
-            return Column(children: [
-              SizedBox(
-                height: h,
-                child: PageView.builder(
-                  controller: _page,
-                  itemCount: banners.length,
-                  onPageChanged: (i) => setState(() => _at = i),
-                  itemBuilder: (context, i) => Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: _BannerCard(b: banners[i]),
-                  ),
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final h = (box.maxWidth * 0.52).clamp(170.0, 260.0);
+        return ValueListenableBuilder<Access>(
+          valueListenable: Membership.access,
+          builder: (context, _, __) => Live<List<PromoBanner>>(
+            deps.banners.watch(),
+            loading: Padding(padding: const EdgeInsets.only(bottom: 16), child: SkeletonBlock(height: h)),
+            builder: (context, all) => _carousel(context, all, h),
+          ),
+        );
+      });
+
+  Widget _carousel(BuildContext context, List<PromoBanner> all, double h) {
+    final now = DateTime.now();
+    final banners = [
+      if (!Membership.active) activationBanner(MediaQuery.devicePixelRatioOf(context)),
+      for (final b in all)
+        if (b.showingAt(now)) b,
+    ];
+    if (_at >= banners.length) _at = 0;
+    _count = banners.length;
+    if (banners.isEmpty) return const SizedBox(width: double.infinity);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(children: [
+        SizedBox(
+          height: h,
+          child: PageView.builder(
+            controller: _page,
+            itemCount: banners.length,
+            onPageChanged: (i) => setState(() => _at = i),
+            itemBuilder: (context, i) => _BannerCard(b: banners[i]),
+          ),
+        ),
+        if (banners.length > 1) ...[
+          const SizedBox(height: 10),
+          Semantics(
+            label: 'إعلان ${_at + 1} من ${banners.length}',
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (var i = 0; i < banners.length; i++)
+                AnimatedContainer(
+                  duration: Motion.of(context),
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  width: i == _at ? 20 : 7,
+                  height: 7,
+                  decoration: BoxDecoration(color: i == _at ? C.green : C.edge, borderRadius: BorderRadius.circular(4)),
                 ),
-              ),
-              if (banners.length > 1) ...[
-                const SizedBox(height: 10),
-                Semantics(
-                  label: 'إعلان ${_at + 1} من ${banners.length}',
-                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    for (var i = 0; i < banners.length; i++)
-                      AnimatedContainer(
-                        duration: Motion.of(context),
-                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                        width: i == _at ? 22 : 9,
-                        height: 9,
-                        decoration: BoxDecoration(
-                            color: i == _at ? C.green : C.edge, borderRadius: BorderRadius.circular(5)),
-                      ),
-                  ]),
-                ),
-              ],
-            ]);
-          });
-        },
-      ),
-      );
+            ]),
+          ),
+        ],
+      ]),
+    );
+  }
 }
 
 class _BannerCard extends StatelessWidget {
@@ -179,25 +181,45 @@ class _BannerCard extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(10, 14, 16, 14),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(title,
-                              maxLines: 3,
-                              style: tt(context).titleMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w800, height: 1.3)),
-                          if ((b.sub ?? '').isNotEmpty) ...[
-                            const SizedBox(height: 4),
-                            Text(b.sub!,
-                                maxLines: 2,
-                                style: tt(context).bodySmall?.copyWith(color: const Color(0xFFE8F5EC), height: 1.3)),
-                          ],
-                          const Spacer(),
+                          // The banner's height is fixed: large text gets smaller here instead of running over the button.
+                          Expanded(
+                            child: LayoutBuilder(
+                              builder: (context, box) => FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.topStart,
+                                child: SizedBox(
+                                  width: box.maxWidth,
+                                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                    Text(title,
+                                        maxLines: 3,
+                                        style: tt(context)
+                                            .titleMedium
+                                            ?.copyWith(color: Colors.white, fontWeight: FontWeight.w800, height: 1.3)),
+                                    if ((b.sub ?? '').isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      Text(b.sub!,
+                                          maxLines: 2,
+                                          style: tt(context).bodySmall?.copyWith(color: const Color(0xFFE8F5EC), height: 1.3)),
+                                    ],
+                                  ]),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
                           if ((b.button ?? '').isNotEmpty)
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                               decoration: BoxDecoration(color: C.gold, borderRadius: BorderRadius.circular(12)),
-                              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                Text(b.button!, style: tt(context).labelMedium?.copyWith(color: C.ink)),
-                                const SizedBox(width: 4),
-                                Icon(forwardIcon(context), color: C.ink, size: 22),
-                              ]),
+                              // Smaller on a narrow phone instead of running out of its button.
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                  Text(b.button!, style: tt(context).labelMedium?.copyWith(color: C.ink)),
+                                  const SizedBox(width: 4),
+                                  Icon(forwardIcon(context), color: C.ink, size: 22),
+                                ]),
+                              ),
                             ),
                         ]),
                       ),

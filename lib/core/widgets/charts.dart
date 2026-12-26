@@ -26,10 +26,14 @@ class ChangeText extends StatelessWidget {
     if (ch == null) return Text('—', style: style);
     if (ch == 0) return Text('بدون تغيير', style: style);
     final p = previous == null || previous == 0 ? '' : ' (${pct(ch * 100 / previous!)})';
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(ch > 0 ? Symbols.arrow_drop_up_rounded : Symbols.arrow_drop_down_rounded, color: changeColor(ch), size: big ? 30 : 24),
-      Text('${fmt(ch.abs())}$p', style: style, textDirection: TextDirection.ltr),
-    ]);
+    // Smaller where there is no room (a narrow phone with large text), never cut.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(ch > 0 ? Symbols.arrow_drop_up_rounded : Symbols.arrow_drop_down_rounded, color: changeColor(ch), size: big ? 30 : 24),
+        Text('${fmt(ch.abs())}$p', style: style, textDirection: TextDirection.ltr),
+      ]),
+    );
   }
 }
 
@@ -88,8 +92,11 @@ class PriceChart extends StatelessWidget {
             ]),
             const Divider(height: 12),
             Row(children: [
-              Text(dateText(first.$1), textDirection: TextDirection.rtl, style: tt(context).bodySmall),
-              const Spacer(),
+              Expanded(
+                child: Text(dateText(first.$1),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.rtl, textAlign: TextAlign.left,
+                    style: tt(context).bodySmall),
+              ),
               Text('اليوم', textDirection: TextDirection.rtl, style: tt(context).bodySmall),
             ]),
           ]),

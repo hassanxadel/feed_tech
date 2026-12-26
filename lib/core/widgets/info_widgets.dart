@@ -1,4 +1,4 @@
-// Layout pieces: titles, detail rows, pills, prices, ad times, big buttons and labelled icons.
+// Layout pieces: titles, detail rows, pills, prices, ad times and labelled icons.
 
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -20,7 +20,7 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(4, 8, 0, 10),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(title, style: tt(context).titleLarge),
@@ -142,27 +142,31 @@ class LabeledIcon extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
         button: true,
         label: badge > 0 ? '$label، $badge جديدة' : label,
-        child: InkWell(
-          onTap: () {
-            Haptic.tap();
-            onTap();
-          },
-          borderRadius: BorderRadius.circular(22),
-          highlightColor: C.pressed,
-          child: ExcludeSemantics(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Badge(
-                    isLabelVisible: badge > 0,
-                    label: Text('$badge'),
-                    child: Icon(icon, size: 28, color: C.green),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(label, style: tt(context).labelMedium?.copyWith(color: C.green)),
-                ]),
+        // Its own Material: while a page opens, the bar's buttons fly above both pages, outside theirs.
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: () {
+              Haptic.tap();
+              onTap();
+            },
+            borderRadius: BorderRadius.circular(22),
+            highlightColor: C.pressed,
+            child: ExcludeSemantics(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Badge(
+                      isLabelVisible: badge > 0,
+                      label: Text('$badge'),
+                      child: Icon(icon, size: 28, color: C.green),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(label, style: tt(context).labelMedium?.copyWith(color: C.green)),
+                  ]),
+                ),
               ),
             ),
           ),
@@ -205,51 +209,5 @@ class IconCircle extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
         child: Icon(icon, size: size * 0.54, color: color),
-      );
-}
-
-/// One of the two home actions (اطلب بضاعة / اعرض بضاعتك), shown side by side.
-class BigButton extends StatelessWidget {
-  const BigButton({
-    super.key,
-    required this.icon,
-    required this.title,
-    required this.color,
-    required this.onColor,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String title;
-  final Color color, onColor;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        child: Material(
-          color: color,
-          borderRadius: BorderRadius.circular(R.card),
-          child: InkWell(
-            onTap: () {
-              Haptic.tap();
-              onTap();
-            },
-            highlightColor: const Color(0x22000000),
-            borderRadius: BorderRadius.circular(R.card),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 72),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                child: Row(children: [
-                  Icon(icon, color: onColor, size: 30, fill: 1),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(title,
-                        style: tt(context).titleSmall?.copyWith(color: onColor, fontWeight: FontWeight.w800)),
-                  ),
-                ]),
-              ),
-            ),
-          ),
-        ),
       );
 }

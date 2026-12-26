@@ -117,3 +117,31 @@ class SkeletonList extends StatelessWidget {
   Widget build(BuildContext context) =>
       _Pulse(child: Column(children: [for (var i = 0; i < count; i++) const SkeletonCard()]));
 }
+
+/// Placeholder for home's prices: the chart, then the grid.
+class SkeletonPrices extends StatelessWidget {
+  const SkeletonPrices({super.key});
+  @override
+  Widget build(BuildContext context) => _Pulse(
+        child: Column(children: [
+          const Bone(height: 380, radius: R.card),
+          for (var i = 0; i < 3; i++)
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: Row(children: [
+                Expanded(child: Bone(height: 160, radius: R.card)),
+                SizedBox(width: 12),
+                Expanded(child: Bone(height: 160, radius: R.card)),
+              ]),
+            ),
+        ]),
+      );
+}
+
+/// Placeholder for one block of [height], such as the banners.
+class SkeletonBlock extends StatelessWidget {
+  const SkeletonBlock({super.key, required this.height});
+  final double height;
+  @override
+  Widget build(BuildContext context) => _Pulse(child: Bone(height: height, radius: R.card));
+}
