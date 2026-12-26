@@ -948,7 +948,7 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.to == me();
       allow update: if signedIn() && resource.data.to == me() && changesOnly(['read']) && request.resource.data.read == true;
       // Something else is missing now: the same reminder, with its new words. No other notification can be rewritten.
-      allow update: if freeWriter() && id == me() + '_profile' && resource.data.to == me()
+      allow update: if (active() || freeWriter()) && id == me() + '_profile' && resource.data.to == me()
         && resource.data.type == 'profile' && changesOnly(['text', 'target']) && profileMissing(request.resource.data);
     }
   }

@@ -916,6 +916,7 @@ describe('notifications written by phones (Spark plan)', () => {
     await assertFails(put(waiting, mine, fill(P, { read: true })));
     await assertSucceeds(put(waiting, mine, fill(P)));
     await assertSucceeds(put(user, `${U1}_profile`, fill(U1)));
+    await assertSucceeds(updateDoc(doc(user, `notifications/${U1}_profile`), { text: 'لسه ناقص: النبذة', target: 'about' })); // active, its phone proved long ago
     // What is missing changed: the words and what it opens, nothing else, and by nobody else.
     const ref = doc(waiting, `notifications/${mine}`);
     await assertSucceeds(updateDoc(ref, { text: 'لسه ناقص: المنتجات', target: 'products' }));
